@@ -31,8 +31,11 @@
 #include <csignal>
 #include <thread>
 #include <unordered_map>
+#include <mutex>
+#include <atomic>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <sys/select.h>
 #include <unistd.h>
 #include <fcntl.h>
 
@@ -45,13 +48,20 @@ static std::thread* g_server_thread = nullptr;
 static websocketpp::connection_hdl g_client_hdl;
 static bool g_client_connected = false;
 
+// Thread synchronization
+static std::mutex g_state_mutex;  // Protects g_client_hdl, g_client_connected, and g_subscriptions
+
 // Subscription management
-static std::unordered_map<uint64_t, std::string> g_subscriptions;  // id -> method
+// Changed to: connection_hdl -> (request_id -> method)
+static std::unordered_map<websocketpp::connection_hdl, std::unordered_map<uint64_t, std::string>, std::hash<websocketpp::connection_hdl>> g_subscriptions;
 static uint64_t g_subscription_counter = 1000;
 
 // Control socket for IPC
 static int g_control_socket = -1;
 static const char* CONTROL_SOCKET_PATH = "/tmp/mock_websocket_server.sock";
+
+// Control thread stop flag
+static std::atomic<bool> g_control_thread_stop{false};
 
 void signalHandler(int signal) {
     if (g_server) {
@@ -120,28 +130,57 @@ void handleControlCommand(const std::string& command) {
 }
 
 void controlSocketThread() {
-    while (true) {
-        // Accept connection
+    while (!g_control_thread_stop) {
+        // Accept connection with timeout via select/poll
         struct sockaddr_un client_addr;
         socklen_t client_len = sizeof(client_addr);
+        
+        // Use select to check if socket is readable with timeout
+        fd_set read_fds;
+        FD_ZERO(&read_fds);
+        FD_SET(g_control_socket, &read_fds);
+        
+        struct timeval timeout;
+        timeout.tv_sec = 1;
+        timeout.tv_usec = 0;
+        
+        int select_result = select(g_control_socket + 1, &read_fds, nullptr, nullptr, &timeout);
+        
+        if (select_result < 0) {
+            if (g_control_socket < 0 || g_control_thread_stop) {
+                // Socket closed or stop requested, exit thread
+                break;
+            }
+            std::cerr << "select error on control socket" << std::endl;
+            continue;
+        }
+        
+        if (select_result == 0) {
+            // Timeout, check stop flag again
+            continue;
+        }
+        
         int client_fd = accept(g_control_socket, (struct sockaddr*)&client_addr, &client_len);
 
         if (client_fd < 0) {
-            if (g_control_socket < 0) {
-                // Socket closed, exit thread
+            if (g_control_socket < 0 || g_control_thread_stop) {
+                // Socket closed or stop requested, exit thread
                 break;
             }
             std::cerr << "Failed to accept control connection" << std::endl;
             continue;
         }
 
-        // Read command
+        // Read command - accumulate bytes until EOF
+        std::string command;
         char buffer[4096];
-        ssize_t bytes_read = read(client_fd, buffer, sizeof(buffer) - 1);
-
-        if (bytes_read > 0) {
-            buffer[bytes_read] = '\0';
-            std::string command(buffer);
+        ssize_t bytes_read;
+        
+        while ((bytes_read = read(client_fd, buffer, sizeof(buffer))) > 0) {
+            command.append(buffer, bytes_read);
+        }
+        
+        if (!command.empty()) {
             handleControlCommand(command);
         }
 
@@ -151,13 +190,22 @@ void controlSocketThread() {
 
 void onWebSocketConnected(websocketpp::connection_hdl hdl) {
     std::cout << "WebSocket client connected" << std::endl;
+    std::lock_guard<std::mutex> lock(g_state_mutex);
     g_client_hdl = hdl;
     g_client_connected = true;
 }
 
 void onWebSocketDisconnected(websocketpp::connection_hdl hdl) {
     std::cout << "WebSocket client disconnected" << std::endl;
-    g_client_connected = false;
+    std::lock_guard<std::mutex> lock(g_state_mutex);
+    
+    // Remove all subscriptions for this connection
+    g_subscriptions.erase(hdl);
+    
+    // Update client state if this was the active client
+    if (g_client_hdl.lock() == hdl.lock()) {
+        g_client_connected = false;
+    }
 }
 
 void sendJsonRpcResponse(websocketpp::connection_hdl hdl, uint64_t id, const json& result) {
@@ -196,14 +244,16 @@ void onMessage(websocketpp::connection_hdl hdl, server::message_ptr msg) {
                 sendJsonRpcResponse(hdl, id, "TestDevice");
             }
             else if (method == "device.onNameChanged") {
-                g_subscriptions[id] = method;
+                std::lock_guard<std::mutex> lock(g_state_mutex);
+                g_subscriptions[hdl][id] = method;
                 sendJsonRpcResponse(hdl, id, json::object());
             }
             else if (method == "localization.timeZone") {
                 sendJsonRpcResponse(hdl, id, "America/New_York");
             }
             else if (method == "localization.onTimeZoneChanged") {
-                g_subscriptions[id] = method;
+                std::lock_guard<std::mutex> lock(g_state_mutex);
+                g_subscriptions[hdl][id] = method;
                 sendJsonRpcResponse(hdl, id, json::object());
             }
             else if (method == "videooutput.resolution") {
@@ -213,22 +263,26 @@ void onMessage(websocketpp::connection_hdl hdl, server::message_ptr msg) {
                 sendJsonRpcResponse(hdl, id, "hdcp2.2");
             }
             else if (method == "videooutput.onResolutionChanged") {
-                g_subscriptions[id] = method;
+                std::lock_guard<std::mutex> lock(g_state_mutex);
+                g_subscriptions[hdl][id] = method;
                 sendJsonRpcResponse(hdl, id, json::object());
             }
             else if (method == "videooutput.onHdcpChanged") {
-                g_subscriptions[id] = method;
+                std::lock_guard<std::mutex> lock(g_state_mutex);
+                g_subscriptions[hdl][id] = method;
                 sendJsonRpcResponse(hdl, id, json::object());
             }
             else if (method == "lifecycle.state") {
                 sendJsonRpcResponse(hdl, id, {{"state", "FOREGROUND"}});
             }
             else if (method == "lifecycle.onStateChanged") {
-                g_subscriptions[id] = method;
+                std::lock_guard<std::mutex> lock(g_state_mutex);
+                g_subscriptions[hdl][id] = method;
                 sendJsonRpcResponse(hdl, id, json::object());
             }
             else if (method == "lifecycle2.onStateChanged") {
-                g_subscriptions[id] = method;
+                std::lock_guard<std::mutex> lock(g_state_mutex);
+                g_subscriptions[hdl][id] = method;
                 sendJsonRpcResponse(hdl, id, json::object());
             }
             else if (method == "accessibility.audioDescription") {
@@ -337,14 +391,16 @@ void onMessage(websocketpp::connection_hdl hdl, server::message_ptr msg) {
                 sendJsonRpcResponse(hdl, id, true);
             }
             else if (method == "network.onStatusChanged") {
-                g_subscriptions[id] = method;
+                std::lock_guard<std::mutex> lock(g_state_mutex);
+                g_subscriptions[hdl][id] = method;
                 sendJsonRpcResponse(hdl, id, json::object());
             }
             else if (method == "shared.configuration") {
                 sendJsonRpcResponse(hdl, id, {{"key", "value"}});
             }
             else if (method == "shared.onConfigurationChanged") {
-                g_subscriptions[id] = method;
+                std::lock_guard<std::mutex> lock(g_state_mutex);
+                g_subscriptions[hdl][id] = method;
                 sendJsonRpcResponse(hdl, id, json::object());
             }
             else {
@@ -388,43 +444,80 @@ void startServer(int port) {
 
     g_server->run();
 
-    // Cleanup
-    close(g_control_socket);
-    g_control_socket = -1;
-    cleanupControlSocket();
+    // Signal control thread to stop
+    g_control_thread_stop = true;
+    
+    // Wake up accept() by connecting to the socket
+    int wake_sock = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (wake_sock >= 0) {
+        struct sockaddr_un addr;
+        memset(&addr, 0, sizeof(addr));
+        addr.sun_family = AF_UNIX;
+        strncpy(addr.sun_path, CONTROL_SOCKET_PATH, sizeof(addr.sun_path) - 1);
+        connect(wake_sock, (struct sockaddr*)&addr, sizeof(addr));
+        close(wake_sock);
+    }
 
+    // Cleanup
     if (control_thread.joinable()) {
         control_thread.join();
     }
+    
+    close(g_control_socket);
+    g_control_socket = -1;
+    cleanupControlSocket();
 }
 
 void emitEvent(const std::string& method, const json& params) {
+    std::lock_guard<std::mutex> lock(g_state_mutex);
+    
     if (!g_client_connected) {
         std::cerr << "No client connected, cannot emit event" << std::endl;
         return;
     }
 
-    // Find the subscription ID for this method
-    for (const auto& [id, sub_method] : g_subscriptions) {
-        if (sub_method == method) {
-            json event = {
-                {"jsonrpc", "2.0"},
-                {"id", id},
-                {"result", params}
-            };
-            try {
-                g_server->send(g_client_hdl, event.dump(), websocketpp::frame::opcode::text);
-                std::cout << "Emitted event for " << method << ": " << event.dump() << std::endl;
-            } catch (const std::exception& e) {
-                std::cerr << "Error emitting event: " << e.what() << std::endl;
+    bool found_subscription = false;
+    
+    // Iterate over all connections and their subscriptions
+    for (const auto& [conn_hdl, subscriptions] : g_subscriptions) {
+        for (const auto& [id, sub_method] : subscriptions) {
+            if (sub_method == method) {
+                json event = {
+                    {"jsonrpc", "2.0"},
+                    {"id", id},
+                    {"result", params}
+                };
+                try {
+                    g_server->send(conn_hdl, event.dump(), websocketpp::frame::opcode::text);
+                    std::cout << "Emitted event for " << method << " to subscription " << id << ": " << event.dump() << std::endl;
+                    found_subscription = true;
+                } catch (const std::exception& e) {
+                    std::cerr << "Error emitting event: " << e.what() << std::endl;
+                }
             }
-            return;
         }
     }
-    std::cerr << "No subscription found for method: " << method << std::endl;
+    
+    if (!found_subscription) {
+        std::cerr << "No subscription found for method: " << method << std::endl;
+    }
 }
 
 void stopServer() {
+    // Signal control thread to stop
+    g_control_thread_stop = true;
+    
+    // Wake up accept() by connecting to the socket
+    int wake_sock = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (wake_sock >= 0) {
+        struct sockaddr_un addr;
+        memset(&addr, 0, sizeof(addr));
+        addr.sun_family = AF_UNIX;
+        strncpy(addr.sun_path, CONTROL_SOCKET_PATH, sizeof(addr.sun_path) - 1);
+        connect(wake_sock, (struct sockaddr*)&addr, sizeof(addr));
+        close(wake_sock);
+    }
+    
     if (g_server) {
         g_server->stop();
         delete g_server;
