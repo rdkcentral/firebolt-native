@@ -39,6 +39,11 @@ TEST(Lifecycle2Integration, EventInjection_StateChanged)
         received_payload = payload;
     });
 
+    ASSERT_TRUE(subscription.IsActive());
+
+    // Reset flag before injecting event
+    event_received = false;
+
     // Inject event notification as JSON-RPC (no id, just method + params)
     std::string event_json = R"({"method": "lifecycle2.onStateChanged", "params": {"oldState": "paused", "newState": "active"}})";
     transport->InjectMessage(event_json);
@@ -47,6 +52,8 @@ TEST(Lifecycle2Integration, EventInjection_StateChanged)
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
+    ASSERT_EQ(received_payload.oldState, lifecycle2::LifecycleState::Paused);
+    ASSERT_EQ(received_payload.newState, lifecycle2::LifecycleState::Active);
 }
 
 } // namespace test

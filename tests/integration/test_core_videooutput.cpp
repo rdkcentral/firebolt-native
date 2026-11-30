@@ -39,6 +39,11 @@ TEST(VideoOutputIntegration, EventInjection_ResolutionChanged)
         received_payload = payload;
     });
 
+    ASSERT_TRUE(subscription.IsActive());
+
+    // Reset flag before injecting event
+    event_received = false;
+
     // Inject event notification as JSON-RPC (no id, just method + params)
     std::string event_json = R"({"method": "videooutput.onResolutionChanged", "params": {"width": 1920, "height": 1080}})";
     transport->InjectMessage(event_json);
@@ -47,6 +52,8 @@ TEST(VideoOutputIntegration, EventInjection_ResolutionChanged)
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
+    ASSERT_EQ(received_payload.width, 1920);
+    ASSERT_EQ(received_payload.height, 1080);
 }
 
 
@@ -65,6 +72,11 @@ TEST(VideoOutputIntegration, EventInjection_HdcpChanged)
         received_payload = payload;
     });
 
+    ASSERT_TRUE(subscription.IsActive());
+
+    // Reset flag before injecting event
+    event_received = false;
+
     // Inject event notification as JSON-RPC (no id, just method + params)
     std::string event_json = R"({"method": "videooutput.onHdcpChanged", "params": "hdcp1.4"})";
     transport->InjectMessage(event_json);
@@ -73,6 +85,7 @@ TEST(VideoOutputIntegration, EventInjection_HdcpChanged)
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
+    ASSERT_EQ(received_payload, videooutput::HdcpType::Hdcp1_4);
 }
 
 } // namespace test

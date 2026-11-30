@@ -31,6 +31,10 @@
 #include <csignal>
 #include <thread>
 #include <unordered_map>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+#include <fcntl.h>
 
 typedef websocketpp::server<websocketpp::config::asio> server;
 
@@ -45,9 +49,103 @@ static bool g_client_connected = false;
 static std::unordered_map<uint64_t, std::string> g_subscriptions;  // id -> method
 static uint64_t g_subscription_counter = 1000;
 
+// Control socket for IPC
+static int g_control_socket = -1;
+static const char* CONTROL_SOCKET_PATH = "/tmp/mock_websocket_server.sock";
+
 void signalHandler(int signal) {
     if (g_server) {
         g_server->stop();
+    }
+}
+
+// Forward declaration
+void emitEvent(const std::string& method, const json& params);
+
+void cleanupControlSocket() {
+    unlink(CONTROL_SOCKET_PATH);
+}
+
+bool createControlSocket() {
+    // Remove existing socket file if present
+    cleanupControlSocket();
+
+    // Create Unix domain socket
+    g_control_socket = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (g_control_socket < 0) {
+        std::cerr << "Failed to create control socket" << std::endl;
+        return false;
+    }
+
+    struct sockaddr_un addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sun_family = AF_UNIX;
+    strncpy(addr.sun_path, CONTROL_SOCKET_PATH, sizeof(addr.sun_path) - 1);
+
+    // Bind socket
+    if (bind(g_control_socket, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
+        std::cerr << "Failed to bind control socket" << std::endl;
+        close(g_control_socket);
+        g_control_socket = -1;
+        return false;
+    }
+
+    // Listen for connections
+    if (listen(g_control_socket, 5) < 0) {
+        std::cerr << "Failed to listen on control socket" << std::endl;
+        close(g_control_socket);
+        g_control_socket = -1;
+        return false;
+    }
+
+    std::cout << "Control socket listening on " << CONTROL_SOCKET_PATH << std::endl;
+    return true;
+}
+
+void handleControlCommand(const std::string& command) {
+    try {
+        json cmd = json::parse(command);
+        std::string action = cmd["action"].get<std::string>();
+
+        if (action == "emit") {
+            std::string method = cmd["method"].get<std::string>();
+            json params = cmd["params"];
+            emitEvent(method, params);
+        } else {
+            std::cerr << "Unknown control command: " << action << std::endl;
+        }
+    } catch (const std::exception& e) {
+        std::cerr << "Error parsing control command: " << e.what() << std::endl;
+    }
+}
+
+void controlSocketThread() {
+    while (true) {
+        // Accept connection
+        struct sockaddr_un client_addr;
+        socklen_t client_len = sizeof(client_addr);
+        int client_fd = accept(g_control_socket, (struct sockaddr*)&client_addr, &client_len);
+
+        if (client_fd < 0) {
+            if (g_control_socket < 0) {
+                // Socket closed, exit thread
+                break;
+            }
+            std::cerr << "Failed to accept control connection" << std::endl;
+            continue;
+        }
+
+        // Read command
+        char buffer[4096];
+        ssize_t bytes_read = read(client_fd, buffer, sizeof(buffer) - 1);
+
+        if (bytes_read > 0) {
+            buffer[bytes_read] = '\0';
+            std::string command(buffer);
+            handleControlCommand(command);
+        }
+
+        close(client_fd);
     }
 }
 
@@ -146,7 +244,7 @@ void onMessage(websocketpp::connection_hdl hdl, server::message_ptr msg) {
                 sendJsonRpcResponse(hdl, id, {{"enabled", false}, {"rate", 1.0}, {"navigationHints", true}});
             }
             else if (method == "actions.intent") {
-                sendJsonRpcResponse(hdl, id, {{"intentId", 123}, {"intent", "test.intent"}});
+                sendJsonRpcResponse(hdl, id, {{"intentId", 123}, {"intent", {{"action", "play"}}}});
             }
             else if (method == "actions.start") {
                 sendJsonRpcResponse(hdl, id, json::object());
@@ -163,34 +261,55 @@ void onMessage(websocketpp::connection_hdl hdl, server::message_ptr msg) {
             else if (method == "metrics.error") {
                 sendJsonRpcResponse(hdl, id, "success");
             }
-            else if (method == "metrics.medialoadstart") {
+            else if (method == "metrics.ready") {
                 sendJsonRpcResponse(hdl, id, json::object());
             }
-            else if (method == "metrics.mediaplay") {
+            else if (method == "metrics.signIn") {
                 sendJsonRpcResponse(hdl, id, json::object());
             }
-            else if (method == "metrics.mediaplaying") {
+            else if (method == "metrics.signOut") {
                 sendJsonRpcResponse(hdl, id, json::object());
             }
-            else if (method == "metrics.mediapause") {
+            else if (method == "metrics.startContent") {
                 sendJsonRpcResponse(hdl, id, json::object());
             }
-            else if (method == "metrics.mediawaiting") {
+            else if (method == "metrics.stopContent") {
                 sendJsonRpcResponse(hdl, id, json::object());
             }
-            else if (method == "metrics.mediaseeking") {
+            else if (method == "metrics.mediaLoadStart") {
                 sendJsonRpcResponse(hdl, id, json::object());
             }
-            else if (method == "metrics.mediaseeked") {
+            else if (method == "metrics.mediaPlay") {
                 sendJsonRpcResponse(hdl, id, json::object());
             }
-            else if (method == "metrics.mediaratechanged") {
+            else if (method == "metrics.mediaPlaying") {
                 sendJsonRpcResponse(hdl, id, json::object());
             }
-            else if (method == "metrics.mediarenditionchanged") {
+            else if (method == "metrics.mediaPause") {
                 sendJsonRpcResponse(hdl, id, json::object());
             }
-            else if (method == "metrics.mediaended") {
+            else if (method == "metrics.mediaWaiting") {
+                sendJsonRpcResponse(hdl, id, json::object());
+            }
+            else if (method == "metrics.mediaSeeking") {
+                sendJsonRpcResponse(hdl, id, json::object());
+            }
+            else if (method == "metrics.mediaSeeked") {
+                sendJsonRpcResponse(hdl, id, json::object());
+            }
+            else if (method == "metrics.mediaRateChanged") {
+                sendJsonRpcResponse(hdl, id, json::object());
+            }
+            else if (method == "metrics.mediaRenditionChanged") {
+                sendJsonRpcResponse(hdl, id, json::object());
+            }
+            else if (method == "metrics.mediaEnded") {
+                sendJsonRpcResponse(hdl, id, json::object());
+            }
+            else if (method == "metrics.event") {
+                sendJsonRpcResponse(hdl, id, json::object());
+            }
+            else if (method == "metrics.appInfo") {
                 sendJsonRpcResponse(hdl, id, json::object());
             }
             else if (method == "metrics.event") {
@@ -213,6 +332,9 @@ void onMessage(websocketpp::connection_hdl hdl, server::message_ptr msg) {
             }
             else if (method == "network.status") {
                 sendJsonRpcResponse(hdl, id, {{"type", "WIFI"}, {"state", "CONNECTED"}});
+            }
+            else if (method == "network.connected") {
+                sendJsonRpcResponse(hdl, id, true);
             }
             else if (method == "network.onStatusChanged") {
                 g_subscriptions[id] = method;
@@ -238,6 +360,15 @@ void startServer(int port) {
     signal(SIGINT, signalHandler);
     signal(SIGTERM, signalHandler);
 
+    // Create control socket for IPC
+    if (!createControlSocket()) {
+        std::cerr << "Failed to create control socket" << std::endl;
+        return;
+    }
+
+    // Start control socket thread
+    std::thread control_thread(controlSocketThread);
+
     g_server = new server();
 
     g_server->set_access_channels(websocketpp::log::alevel::all);
@@ -256,6 +387,15 @@ void startServer(int port) {
     std::cout << "WebSocket endpoint: ws://localhost:" << port << "/" << std::endl;
 
     g_server->run();
+
+    // Cleanup
+    close(g_control_socket);
+    g_control_socket = -1;
+    cleanupControlSocket();
+
+    if (control_thread.joinable()) {
+        control_thread.join();
+    }
 }
 
 void emitEvent(const std::string& method, const json& params) {
@@ -297,6 +437,13 @@ void stopServer() {
         g_server_thread = nullptr;
     }
 
+    // Cleanup control socket
+    if (g_control_socket >= 0) {
+        close(g_control_socket);
+        g_control_socket = -1;
+        cleanupControlSocket();
+    }
+
     std::cout << "Mock WebSocket server stopped" << std::endl;
 }
 
@@ -328,7 +475,35 @@ int main(int argc, char** argv) {
         }
         std::string method = argv[2];
         json params = json::parse(argv[3]);
-        emitEvent(method, params);
+
+        // Connect to control socket
+        int sock = socket(AF_UNIX, SOCK_STREAM, 0);
+        if (sock < 0) {
+            std::cerr << "Failed to create socket" << std::endl;
+            return 1;
+        }
+
+        struct sockaddr_un addr;
+        memset(&addr, 0, sizeof(addr));
+        addr.sun_family = AF_UNIX;
+        strncpy(addr.sun_path, CONTROL_SOCKET_PATH, sizeof(addr.sun_path) - 1);
+
+        if (connect(sock, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
+            std::cerr << "Failed to connect to control socket. Is the server running?" << std::endl;
+            close(sock);
+            return 1;
+        }
+
+        // Send emit command
+        json cmd = {
+            {"action", "emit"},
+            {"method", method},
+            {"params", params}
+        };
+        std::string cmd_str = cmd.dump();
+        write(sock, cmd_str.c_str(), cmd_str.length());
+
+        close(sock);
         return 0;
     }
     else {

@@ -120,7 +120,11 @@ void FireboltClient::OnTransportMessage(const std::string& message) {
             
             // Deliver to all matching subscriptions
             for (auto& subscription : matchingSubscriptions) {
-                subscription->DeliverEvent(message);
+                try {
+                    subscription->DeliverEvent(message);
+                } catch (const std::exception& e) {
+                    // Log error but don't prevent other subscriptions from receiving the event
+                }
             }
         }
     } catch (const std::exception& e) {

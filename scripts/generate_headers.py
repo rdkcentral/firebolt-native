@@ -1375,6 +1375,11 @@ TEST({module_name}Integration, EventInjection_{event_method_name})
         received_payload = payload;
     }});
 
+    ASSERT_TRUE(subscription.IsActive());
+
+    // Reset flag before injecting event
+    event_received = false;
+
     // Inject event notification as JSON-RPC (no id, just method + params)
     std::string event_json = R"({{"method": "{jsonrpc_method}", "params": {params_field}}})";
     transport->InjectMessage(event_json);
@@ -1382,10 +1387,64 @@ TEST({module_name}Integration, EventInjection_{event_method_name})
     // Wait for event to be processed
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
-    ASSERT_TRUE(event_received);
-}}
+    ASSERT_TRUE(event_received);"""
 
-"""
+            # Add payload field assertions for structured payloads
+            if isinstance(example_data, dict) and example_data:
+                # Check if payload is a struct with properties
+                if payload_def.get("type") == "object" and "properties" in payload_def:
+                    # Get property definitions
+                    props = payload_def["properties"]
+                    prop_map = {p["name"]: p for p in props}
+                    
+                    for key, value in example_data.items():
+                        prop_def = prop_map.get(key, {})
+                        # Check if this property is an enum type
+                        is_enum_field = is_enum_type(prop_def, module_types)
+                        
+                        if is_enum_field:
+                            # For enum fields, use the enum value
+                            enum_name = None
+                            if "$ref" in prop_def:
+                                ref = prop_def["$ref"]
+                                if ref.startswith("#/types/"):
+                                    enum_name = ref.replace("#/types/", "")
+                            if enum_name:
+                                safe_enum_name = sanitize_identifier(value)
+                                event_tests += f'\n    ASSERT_EQ(received_payload.{key}, {module_lower}::{enum_name}::{safe_enum_name});'
+                            else:
+                                # Fallback to string comparison if we can't determine the enum type
+                                event_tests += f'\n    // TODO: Add enum assertion for {key}'
+                        elif isinstance(value, str):
+                            event_tests += f'\n    ASSERT_EQ(received_payload.{key}, "{value}");'
+                        elif isinstance(value, bool):
+                            event_tests += f'\n    ASSERT_EQ(received_payload.{key}, {str(value).lower()});'
+                        elif isinstance(value, (int, float)):
+                            event_tests += f'\n    ASSERT_EQ(received_payload.{key}, {value});'
+                else:
+                    # Fallback for non-struct payloads
+                    for key, value in example_data.items():
+                        if isinstance(value, str):
+                            event_tests += f'\n    ASSERT_EQ(received_payload.{key}, "{value}");'
+                        elif isinstance(value, bool):
+                            event_tests += f'\n    ASSERT_EQ(received_payload.{key}, {str(value).lower()});'
+                        elif isinstance(value, (int, float)):
+                            event_tests += f'\n    ASSERT_EQ(received_payload.{key}, {value});'
+            elif is_enum and isinstance(example_data, str):
+                # Payload is directly an enum type
+                enum_name = None
+                if "$ref" in payload_def:
+                    ref = payload_def["$ref"]
+                    if ref.startswith("#/types/"):
+                        enum_name = ref.replace("#/types/", "")
+                if enum_name:
+                    safe_enum_name = sanitize_identifier(example_data)
+                    event_tests += f'\n    ASSERT_EQ(received_payload, {module_lower}::{enum_name}::{safe_enum_name});'
+                else:
+                    # Fallback to string comparison if we can't determine the enum type
+                    event_tests += f'\n    // TODO: Add enum assertion for payload'
+
+            event_tests += "\n}\n\n"
     
     test_content = f"""/*
  * Integration test for core path using ExampleTransport
