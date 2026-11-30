@@ -63,7 +63,7 @@ struct ClosedCaptionsSettings : public FireboltModel<ClosedCaptionsSettings> {
 
 struct VoiceGuidanceSettings : public FireboltModel<VoiceGuidanceSettings> {
     bool enabled;
-    double rate;  // Constraints: {constraint}
+    double rate;  // Constraints: minimum=0.1, maximum=10
     bool navigationHints;
 
     void write(FireboltObject& object) const {

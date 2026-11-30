@@ -91,7 +91,7 @@ class IDiscovery {
 public:
     virtual ~IDiscovery() = default;
 
-    virtual FireboltOperation<std::string> Watched(std::string entityId, std::optional<double> progress = std::nullopt, std::optional<bool> completed = std::nullopt, std::optional<std::string> watchedOn = std::nullopt, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
+    virtual FireboltOperation<void> Watched(std::string entityId, std::optional<double> progress = std::nullopt, std::optional<bool> completed = std::nullopt, std::optional<std::string> watchedOn = std::nullopt, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
 
 };
 
@@ -102,7 +102,7 @@ public:
     {{
     }}
 
-    FireboltOperation<std::string> Watched(std::string entityId, std::optional<double> progress = std::nullopt, std::optional<bool> completed = std::nullopt, std::optional<std::string> watchedOn = std::nullopt, std::optional<shared::AgePolicy> agePolicy = std::nullopt) override
+    FireboltOperation<void> Watched(std::string entityId, std::optional<double> progress = std::nullopt, std::optional<bool> completed = std::nullopt, std::optional<std::string> watchedOn = std::nullopt, std::optional<shared::AgePolicy> agePolicy = std::nullopt) override
     {{
         WatchedParams params;
         params.entityId = entityId;
@@ -112,7 +112,7 @@ public:
         params.agePolicy = agePolicy;
         FireboltObject request;
         params.write(request);
-        return m_client.Send<std::string>("discovery.watched", request);
+        return m_client.Send<void>("discovery.watched", request);
     }}
 
 private:

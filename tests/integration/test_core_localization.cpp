@@ -33,12 +33,17 @@ TEST(LocalizationIntegration, EventInjection_TimeZoneChanged)
 
     // Subscribe to event
     bool event_received = false;
-    auto subscription = localization.OnTimeZoneChanged([&event_received](const std::string& payload) {
+    std::string received_payload;
+    auto subscription = localization.OnTimeZoneChanged([&event_received, &received_payload](const std::string& payload) {
         event_received = true;
+        received_payload = payload;
     });
 
-    // Inject event with result field (preferred over params)
-    // Event has result field in examples - prefer result over params
+    // Inject event notification
+    transport->InjectNotification("localization.onTimeZoneChanged", "Europe/London");
+
+    // Wait for event to be processed
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
 }

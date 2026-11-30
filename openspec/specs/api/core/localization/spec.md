@@ -68,9 +68,9 @@ events:
     since: "9.0.0"
     platform: native
     params: []
-    result:
+    payload:
       type: string
     examples:
       - description: Time zone changed
-        result: "Europe/London"
+        params: "Europe/London"
 ---

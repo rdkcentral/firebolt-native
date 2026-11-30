@@ -95,9 +95,9 @@ public:
 
     virtual FireboltOperation<std::string> GetHdcp() = 0;
 
-virtual FireboltSubscription OnResolutionChanged(std::function<void(const std::string&)> listener) = 0;
+virtual FireboltSubscription OnResolutionChanged(std::function<void(const VideoResolution&)> listener) = 0;
 
-virtual FireboltSubscription OnHdcpChanged(std::function<void(const std::string&)> listener) = 0;
+virtual FireboltSubscription OnHdcpChanged(std::function<void(const HdcpType&)> listener) = 0;
 
 };
 
@@ -118,14 +118,14 @@ public:
         return m_client.Send<std::string>("videooutput.hdcp", FireboltObject{});
     }}
 
-    FireboltSubscription OnResolutionChanged(std::function<void(const std::string&)> listener) override
+    FireboltSubscription OnResolutionChanged(std::function<void(const VideoResolution&)> listener) override
     {{
-        return m_client.Subscribe<std::string>("videooutput.onResolutionChanged", std::move(listener));
+        return m_client.Subscribe<VideoResolution>("videooutput.onResolutionChanged", std::move(listener));
     }}
 
-    FireboltSubscription OnHdcpChanged(std::function<void(const std::string&)> listener) override
+    FireboltSubscription OnHdcpChanged(std::function<void(const HdcpType&)> listener) override
     {{
-        return m_client.Subscribe<std::string>("videooutput.onHdcpChanged", std::move(listener));
+        return m_client.Subscribe<HdcpType>("videooutput.onHdcpChanged", std::move(listener));
     }}
 
 private:

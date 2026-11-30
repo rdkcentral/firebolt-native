@@ -43,7 +43,7 @@ actions:
         description: |
           Age policy applied by the app to this content.
           Valid values: "app:adult", "app:child", "app:teen"
-    result: none
+    result: null
     examples:
       - description: Report partial watch with adult age policy
         params:

@@ -33,12 +33,17 @@ TEST(VideoOutputIntegration, EventInjection_ResolutionChanged)
 
     // Subscribe to event
     bool event_received = false;
-    auto subscription = videooutput.OnResolutionChanged([&event_received](const std::string& payload) {
+    VideoResolution received_payload;
+    auto subscription = videooutput.OnResolutionChanged([&event_received, &received_payload](const VideoResolution& payload) {
         event_received = true;
+        received_payload = payload;
     });
 
-    // Inject event with result field (preferred over params)
-    // Event has result field in examples - prefer result over params
+    // Inject event notification
+    transport->InjectNotification("videooutput.onResolutionChanged", {});
+
+    // Wait for event to be processed
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
 }
@@ -53,12 +58,17 @@ TEST(VideoOutputIntegration, EventInjection_HdcpChanged)
 
     // Subscribe to event
     bool event_received = false;
-    auto subscription = videooutput.OnHdcpChanged([&event_received](const std::string& payload) {
+    HdcpType received_payload;
+    auto subscription = videooutput.OnHdcpChanged([&event_received, &received_payload](const HdcpType& payload) {
         event_received = true;
+        received_payload = payload;
     });
 
-    // Inject event with result field (preferred over params)
-    // Event has result field in examples - prefer result over params
+    // Inject event notification
+    transport->InjectNotification("videooutput.onHdcpChanged", {});
+
+    // Wait for event to be processed
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
 }

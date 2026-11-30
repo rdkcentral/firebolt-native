@@ -33,11 +33,17 @@ TEST(Lifecycle2Integration, EventInjection_StateChanged)
 
     // Subscribe to event
     bool event_received = false;
-    auto subscription = lifecycle2.OnStateChanged([&event_received](const StateChangedEvent& payload) {
+    StateChangedEvent received_payload;
+    auto subscription = lifecycle2.OnStateChanged([&event_received, &received_payload](const StateChangedEvent& payload) {
         event_received = true;
+        received_payload = payload;
     });
 
-    // Inject event with result field (preferred over params)
+    // Inject event notification
+    transport->InjectNotification("lifecycle2.onStateChanged", {});
+
+    // Wait for event to be processed
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
 }

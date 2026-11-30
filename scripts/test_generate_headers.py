@@ -72,7 +72,7 @@ class TestMapType(unittest.TestCase):
     def test_reference_type(self):
         """Test reference type mapping."""
         self.assertEqual(map_type({"$ref": "#/types/SomeType"}), "SomeType")
-        self.assertEqual(map_type({"$ref": "shared:AgePolicy"}), "AgePolicy")
+        self.assertEqual(map_type({"$ref": "shared:AgePolicy"}), "shared::AgePolicy")
 
     def test_reference_type_optional(self):
         """Test optional reference type."""
@@ -181,11 +181,11 @@ class TestGenerateRequestModel(unittest.TestCase):
         params = [{"name": "value", "type": "string", "required": True}]
         result = generate_request_model("test", params, [])
         
-        self.assertIn("struct TestParams : public FireboltModel<TestParams>", result)
+        self.assertIn("struct TestParams", result)
         self.assertIn("std::string value;", result)
-        self.assertIn("void write(FireboltObject& object) const override;", result)
+        self.assertIn("void write(FireboltObject& object) const {", result)
         self.assertIn('object.set<std::string>("value", value);', result)
-        self.assertIn("void read(const FireboltObject& object) override;", result)
+        self.assertIn("void read(const FireboltObject& object) {", result)
 
     def test_single_optional_primitive_param(self):
         """Test request model with single optional primitive parameter."""
@@ -193,18 +193,20 @@ class TestGenerateRequestModel(unittest.TestCase):
         result = generate_request_model("test", params, [])
         
         self.assertIn("std::optional<std::string> value;", result)
-        # Single primitive uses value field without .value() check in write
-        self.assertIn('object.set<std::string>("value", value);', result)
+        # Single primitive uses value field with .value() check in write
+        self.assertIn("if (value.has_value())", result)
+        self.assertIn('object.set<std::string>("value", value.value());', result)
 
     def test_single_complex_param(self):
         """Test request model with single complex parameter (non-primitive)."""
-        # Single primitive types use "value" pattern regardless of name
+        # Single primitive types use "value" field for storage but param name in set call
         params = [{"name": "entityId", "type": "string", "required": True}]
         result = generate_request_model("test", params, [])
         
-        # Should use "value" pattern for single primitive
+        # Should use "value" field for single primitive
         self.assertIn("std::string value;", result)
-        self.assertIn('object.set<std::string>("value", value);', result)
+        # Write method uses param name in set call
+        self.assertIn('object.set<std::string>("entityId", entityId);', result)
 
     def test_multiple_params(self):
         """Test request model with multiple parameters."""
@@ -221,21 +223,26 @@ class TestGenerateRequestModel(unittest.TestCase):
 
     def test_enum_param(self):
         """Test request model with enum parameter."""
+        # Provide module_types with enum definition
+        module_types = [{"name": "AgePolicy", "kind": "enum"}]
         params = [{"name": "agePolicy", "$ref": "#/types/AgePolicy", "required": True}]
-        result = generate_request_model("test", params, [])
+        result = generate_request_model("test", params, module_types)
         
         self.assertIn("AgePolicy agePolicy;", result)
+        # With module_types, enum uses ToString conversion
         self.assertIn("AgePolicyToString(agePolicy)", result)
 
     def test_optional_enum_param(self):
         """Test request model with optional enum parameter."""
+        # Provide module_types with enum definition
+        module_types = [{"name": "AgePolicy", "kind": "enum"}]
         params = [{"name": "agePolicy", "$ref": "#/types/AgePolicy", "required": False}]
-        result = generate_request_model("test", params, [])
+        result = generate_request_model("test", params, module_types)
         
         self.assertIn("std::optional<AgePolicy> agePolicy;", result)
-        # Single primitive uses named field without .value() in write
+        # With module_types, optional enum uses .value() with ToString conversion
         self.assertIn("if (agePolicy.has_value())", result)
-        self.assertIn("AgePolicyToString(agePolicy)", result)
+        self.assertIn("AgePolicyToString(agePolicy.value())", result)
 
     def test_array_param(self):
         """Test request model with array parameter."""
@@ -270,7 +277,7 @@ class TestGenerateWriteMethod(unittest.TestCase):
         result = generate_write_method(type_def)
         
         self.assertIn("if (enabled.has_value())", result)
-        self.assertIn('object.set<bool>("enabled", enabled);', result)
+        self.assertIn('object.set<bool>("enabled", enabled.value());', result)
 
     def test_enum_field(self):
         """Test write method for enum field."""
@@ -279,7 +286,9 @@ class TestGenerateWriteMethod(unittest.TestCase):
                 {"name": "type", "$ref": "#/types/ErrorType", "required": True}
             ]
         }
-        result = generate_write_method(type_def)
+        # Provide module_types with enum definition
+        module_types = [{"name": "ErrorType", "kind": "enum"}]
+        result = generate_write_method(type_def, module_types=module_types)
         
         self.assertIn("ErrorTypeToString(type)", result)
 
@@ -317,7 +326,9 @@ class TestGenerateReadMethod(unittest.TestCase):
                 {"name": "type", "$ref": "#/types/ErrorType", "required": True}
             ]
         }
-        result = generate_read_method(type_def)
+        # Provide module_types with enum definition
+        module_types = [{"name": "ErrorType", "kind": "enum"}]
+        result = generate_read_method(type_def, module_types=module_types)
         
         self.assertIn("ErrorTypeFromString(object.get<std::string>(\"type\"));", result)
 

@@ -44,11 +44,11 @@ using FireboltString = std::string;
 
 struct IntentPayload : public FireboltModel<IntentPayload> {
     uint64_t intentId;
-    std::string intent;
+    FireboltObject intent;
 
     void write(FireboltObject& object) const {
         object.set<uint64_t>("intentId", intentId);
-        object.set<std::string>("intent", intent);
+        object.set<FireboltObject>("intent", intent);
     }
 
     void read(const FireboltObject& object) {
@@ -56,17 +56,17 @@ struct IntentPayload : public FireboltModel<IntentPayload> {
             intentId = object.get<uint64_t>("intentId");
         }
         if (object.has("intent")) {
-            intent = object.get<std::string>("intent");
+            intent = object.get<FireboltObject>("intent");
         }
     }
 };
 
 struct StartParams {
-    std::string intent;
+    FireboltObject intent;
     std::optional<std::string> handlerAppId;
 
     void write(FireboltObject& object) const {
-        object.set<std::string>("intent", intent);
+        object.set<FireboltObject>("intent", intent);
         if (handlerAppId.has_value()) {
             object.set<std::string>("handlerAppId", handlerAppId.value());
         }
@@ -74,7 +74,7 @@ struct StartParams {
 
     void read(const FireboltObject& object) {
         if (object.has("intent")) {
-            intent = object.get<std::string>("intent");
+            intent = object.get<FireboltObject>("intent");
         }
         if (object.has("handlerAppId")) {
             handlerAppId = object.get<std::string>("handlerAppId");
@@ -89,7 +89,7 @@ public:
 
     virtual FireboltOperation<IntentPayload> GetIntent() = 0;
 
-    virtual FireboltOperation<void> Start(std::string intent, std::optional<std::string> handlerAppId = std::nullopt) = 0;
+    virtual FireboltOperation<void> Start(FireboltObject intent, std::optional<std::string> handlerAppId = std::nullopt) = 0;
 
 };
 
@@ -105,7 +105,7 @@ public:
         return m_client.Send<IntentPayload>("actions.intent", FireboltObject{});
     }}
 
-    FireboltOperation<void> Start(std::string intent, std::optional<std::string> handlerAppId = std::nullopt) override
+    FireboltOperation<void> Start(FireboltObject intent, std::optional<std::string> handlerAppId = std::nullopt) override
     {{
         StartParams params;
         params.intent = intent;

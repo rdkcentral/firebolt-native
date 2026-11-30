@@ -132,7 +132,7 @@ struct ErrorParams {
     std::string code;
     std::string description;
     bool visible;
-    std::optional<std::string> parameters;
+    std::optional<FireboltObject> parameters;
     std::optional<shared::AgePolicy> agePolicy;
 
     void write(FireboltObject& object) const {
@@ -141,7 +141,7 @@ struct ErrorParams {
         object.set<std::string>("description", description);
         object.set<bool>("visible", visible);
         if (parameters.has_value()) {
-            object.set<std::string>("parameters", parameters.value());
+            object.set<FireboltObject>("parameters", parameters.value());
         }
         if (agePolicy.has_value()) {
             object.set<std::string>("agePolicy", shared::AgePolicyToString(agePolicy.value()));
@@ -162,7 +162,7 @@ struct ErrorParams {
             visible = object.get<bool>("visible");
         }
         if (object.has("parameters")) {
-            parameters = object.get<std::string>("parameters");
+            parameters = object.get<FireboltObject>("parameters");
         }
         if (object.has("agePolicy")) {
             agePolicy = shared::AgePolicyFromString(object.get<std::string>("agePolicy"));
@@ -431,7 +431,7 @@ struct EventParams {
         }
     }
 };
-struct AppInfoParams {
+struct AppInfoParamsBuild {
     std::string build;
 
     void write(FireboltObject& object) const {
@@ -441,6 +441,20 @@ struct AppInfoParams {
     void read(const FireboltObject& object) {
         if (object.has("build")) {
             build = object.get<std::string>("build");
+        }
+    }
+};
+
+struct AppInfoParams {
+    AppInfoParamsBuild build;
+
+    void write(FireboltObject& object) const {
+        build.write(object);
+    }
+
+    void read(const FireboltObject& object) {
+        if (object.has("build")) {
+            build.read(object);
         }
     }
 };
@@ -462,7 +476,7 @@ public:
 
     virtual FireboltOperation<std::string> Page(std::string pageId, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
 
-    virtual FireboltOperation<std::string> Error(ErrorType type, std::string code, std::string description, bool visible, std::optional<std::string> parameters = std::nullopt, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
+    virtual FireboltOperation<std::string> Error(ErrorType type, std::string code, std::string description, bool visible, std::optional<FireboltObject> parameters = std::nullopt, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
 
     virtual FireboltOperation<void> Medialoadstart(std::string entityId, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
 
@@ -486,7 +500,7 @@ public:
 
     virtual FireboltOperation<std::string> Event(std::string schema, std::string data, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
 
-    virtual FireboltOperation<std::string> Appinfo(std::string build) = 0;
+    virtual FireboltOperation<std::string> Appinfo(AppInfoParamsBuild build) = 0;
 
 };
 
@@ -542,7 +556,7 @@ public:
         return m_client.Send<std::string>("metrics.page", request);
     }}
 
-    FireboltOperation<std::string> Error(ErrorType type, std::string code, std::string description, bool visible, std::optional<std::string> parameters = std::nullopt, std::optional<shared::AgePolicy> agePolicy = std::nullopt) override
+    FireboltOperation<std::string> Error(ErrorType type, std::string code, std::string description, bool visible, std::optional<FireboltObject> parameters = std::nullopt, std::optional<shared::AgePolicy> agePolicy = std::nullopt) override
     {{
         ErrorParams params;
         params.type = type;
@@ -674,7 +688,7 @@ public:
         return m_client.Send<std::string>("metrics.event", request);
     }}
 
-    FireboltOperation<std::string> Appinfo(std::string build) override
+    FireboltOperation<std::string> Appinfo(AppInfoParamsBuild build) override
     {{
         AppInfoParams params;
         params.build = build;

@@ -128,11 +128,11 @@ events:
     description: Event for when Device.name changed.
     since: "9.0.0"
     params: []
-    result:
+    payload:
       type: string
     examples:
       - description: Device name changed
-        result: "Bedroom TV"
+        params: "Bedroom TV"
 
 types:
   - name: DeviceClass

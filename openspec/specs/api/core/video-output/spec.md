@@ -40,11 +40,11 @@ events:
     description: Event for when VideoOutput.resolution changed.
     since: "8.0.0"
     params: []
-    result:
+    payload:
       $ref: "#/types/VideoResolution"
     examples:
       - description: Resolution changed to 1080p
-        result:
+        params:
           width: 1920
           height: 1080
 
@@ -56,11 +56,12 @@ events:
       TV device: returns direct.
     since: "9.0.0"
     params: []
-    result:
+    payload:
       $ref: "#/types/HdcpType"
     examples:
       - description: HDCP state changed
-        result: "hdcp1.4"
+        params:
+          "hdcp1.4"
 
 types:
   - name: VideoResolution
