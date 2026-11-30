@@ -19,6 +19,7 @@
 #pragma once
 
 #include <string>
+#include <type_traits>
 
 #include "FireboltObject.h"
 #include "FireboltResult.h"
@@ -49,7 +50,11 @@ FireboltResult<T> ParseJsonRpcResult(const std::string& jsonRpc) {
         }
 
         T model;
-        model.fromObject(envelope.getObject("result"));
+        if constexpr (std::is_same_v<T, std::string>) {
+            model = envelope.get<std::string>("result");
+        } else {
+            model.fromObject(envelope.getObject("result"));
+        }
         return FireboltResult<T>::Success(model);
     } catch (const std::exception& error) {
         return FireboltResult<T>::Failure(error.what());
@@ -86,7 +91,11 @@ FireboltResult<T> ParseJsonRpcEvent(const std::string& jsonRpc) {
         try {
             if (envelope.has("result")) {
                 T model;
-                model.fromObject(envelope.getObject("result"));
+                if constexpr (std::is_same_v<T, std::string>) {
+                    model = envelope.get<std::string>("result");
+                } else {
+                    model.fromObject(envelope.getObject("result"));
+                }
                 return FireboltResult<T>::Success(model);
             }
         } catch (const std::exception&) {
@@ -96,7 +105,11 @@ FireboltResult<T> ParseJsonRpcEvent(const std::string& jsonRpc) {
         try {
             if (envelope.has("params")) {
                 T model;
-                model.fromObject(envelope.getObject("params"));
+                if constexpr (std::is_same_v<T, std::string>) {
+                    model = envelope.get<std::string>("params");
+                } else {
+                    model.fromObject(envelope.getObject("params"));
+                }
                 return FireboltResult<T>::Success(model);
             }
         } catch (const std::exception&) {

@@ -42,10 +42,51 @@ using common::FireboltModel;
 // Primitive type definition
 using FireboltString = std::string;
 
-struct IntentPayload {
+struct IntentPayload : public FireboltModel<IntentPayload> {
     uint64_t intentId;
     std::string intent;
+
+    void write(FireboltObject& object) const;
+    void read(const FireboltObject& object);
 };
+
+void IntentPayload::write(FireboltObject& object) const {
+    object.set<uint64_t>("intentId", intentId);
+    object.set<std::string>("intent", intent);
+}
+
+void IntentPayload::read(const FireboltObject& object) {
+    if (object.has("intentId")) {
+        intentId = object.get<uint64_t>("intentId");
+    }
+    if (object.has("intent")) {
+        intent = object.get<std::string>("intent");
+    }
+}
+
+struct StartParams : public FireboltModel<StartParams> {
+    std::string intent;
+    std::optional<std::string> handlerAppId;
+
+    void write(FireboltObject& object) const;
+    void read(const FireboltObject& object);
+};
+
+void StartParams::write(FireboltObject& object) const {
+    object.set<std::string>("intent", intent);
+    if (handlerAppId.has_value()) {
+        object.set<std::string>("handlerAppId", handlerAppId.value());
+    }
+}
+
+void StartParams::read(const FireboltObject& object) {
+    if (object.has("intent")) {
+        intent = object.get<std::string>("intent");
+    }
+    if (object.has("handlerAppId")) {
+        handlerAppId = object.get<std::string>("handlerAppId");
+    }
+}
 
 
 class IActions {
@@ -72,7 +113,12 @@ public:
 
     FireboltOperation<void> Start(std::string intent, std::optional<std::string> handlerAppId = std::nullopt) override
     {{
-        return m_client.Send<void>("actions.start", FireboltObject{});
+        StartParams params;
+        params.intent = intent;
+        params.handlerAppId = handlerAppId;
+        FireboltObject request;
+        params.write(request);
+        return m_client.Send<void>("actions.start", request);
     }}
 
 private:

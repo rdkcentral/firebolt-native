@@ -105,18 +105,23 @@ if(WebSocketPP_FOUND AND Asio_FOUND AND BUILD_TESTING)
     add_executable(mock_websocket_server
         tests/integration/mock_websocket_server.cpp
     )
-    
+
     target_include_directories(mock_websocket_server PRIVATE
         ${WebSocketPP_INCLUDE_DIRS}
         ${Asio_INCLUDE_DIRS}
     )
-    
+
     target_compile_definitions(mock_websocket_server PRIVATE
         ASIO_STANDALONE
         WEBSOCKETPP_STANDALONE_ASIO
     )
-    
+
     target_link_libraries(mock_websocket_server PRIVATE ssl crypto)
+
+    # Add nlohmann/json if found via FetchContent
+    if(TARGET nlohmann_json::nlohmann_json)
+        target_link_libraries(mock_websocket_server PRIVATE nlohmann_json::nlohmann_json)
+    endif()
 endif()
 
 # Integration tests (includes both Eyil-dependent and WebSocket-only tests)

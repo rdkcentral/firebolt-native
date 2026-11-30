@@ -48,19 +48,53 @@ enum class DeviceClass {
     Tv,  // Possibly tuner/demod, with integrated display
 };
 
-struct HdrCapabilities {
+struct HdrCapabilities : public FireboltModel<HdrCapabilities> {
     bool hdr10;
     bool hdr10Plus;
     bool dolbyVision;
     bool hlg;
-};
-
-struct NameChangedEvent : public FireboltModel<NameChangedEvent> {
-    std::string name;
 
     void write(FireboltObject& object) const;
     void read(const FireboltObject& object);
 };
+
+static std::string DeviceClassToString(DeviceClass value) {
+    switch (value) {
+        case DeviceClass::Ott: return "ott";
+        case DeviceClass::Stb: return "stb";
+        case DeviceClass::Tv: return "tv";
+    }
+    return "ott";  // default
+}
+
+static DeviceClass DeviceClassFromString(const std::string& str) {
+    if (str == "ott") return DeviceClass::Ott;
+    if (str == "stb") return DeviceClass::Stb;
+    if (str == "tv") return DeviceClass::Tv;
+    return DeviceClass::Ott;  // default
+}
+
+void HdrCapabilities::write(FireboltObject& object) const {
+    object.set<bool>("hdr10", hdr10);
+    object.set<bool>("hdr10Plus", hdr10Plus);
+    object.set<bool>("dolbyVision", dolbyVision);
+    object.set<bool>("hlg", hlg);
+}
+
+void HdrCapabilities::read(const FireboltObject& object) {
+    if (object.has("hdr10")) {
+        hdr10 = object.get<bool>("hdr10");
+    }
+    if (object.has("hdr10Plus")) {
+        hdr10Plus = object.get<bool>("hdr10Plus");
+    }
+    if (object.has("dolbyVision")) {
+        dolbyVision = object.get<bool>("dolbyVision");
+    }
+    if (object.has("hlg")) {
+        hlg = object.get<bool>("hlg");
+    }
+}
 
 
 class IDevice {
@@ -89,7 +123,7 @@ public:
 
     virtual FireboltOperation<std::string> Firmware() = 0;
 
-virtual FireboltSubscription OnNameChanged(std::function<void(const NameChangedEvent&)> listener) = 0;
+virtual FireboltSubscription OnNameChanged(std::function<void(const std::string&)> listener) = 0;
 
 };
 
@@ -155,9 +189,9 @@ public:
         return m_client.Send<std::string>("device.firmware", FireboltObject{});
     }}
 
-    FireboltSubscription OnNameChanged(std::function<void(const NameChangedEvent&)> listener) override
+    FireboltSubscription OnNameChanged(std::function<void(const std::string&)> listener) override
     {{
-        return m_client.Subscribe<NameChangedEvent>("device.onNameChanged", std::move(listener));
+        return m_client.Subscribe<std::string>("device.onNameChanged", std::move(listener));
     }}
 
 private:
@@ -167,16 +201,6 @@ private:
 inline IDevice& DeviceInterface(core::FireboltClient& client)
 {
     return client.GetInterface<Device>();
-}
-
-void NameChangedEvent::write(FireboltObject& object) const
-{
-    // TODO: Implement serialization
-}
-
-void NameChangedEvent::read(const FireboltObject& object)
-{
-    // TODO: Implement deserialization
 }
 
 } // namespace device

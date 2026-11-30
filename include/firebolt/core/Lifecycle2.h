@@ -59,12 +59,48 @@ struct StateChangedEvent : public FireboltModel<StateChangedEvent> {
     void read(const FireboltObject& object);
 };
 
+static std::string LifecycleStateToString(LifecycleState value) {
+    switch (value) {
+        case LifecycleState::Initializing: return "initializing";
+        case LifecycleState::Paused: return "paused";
+        case LifecycleState::Active: return "active";
+        case LifecycleState::Suspended: return "suspended";
+        case LifecycleState::Hibernated: return "hibernated";
+        case LifecycleState::Terminating: return "terminating";
+    }
+    return "initializing";  // default
+}
+
+static LifecycleState LifecycleStateFromString(const std::string& str) {
+    if (str == "initializing") return LifecycleState::Initializing;
+    if (str == "paused") return LifecycleState::Paused;
+    if (str == "active") return LifecycleState::Active;
+    if (str == "suspended") return LifecycleState::Suspended;
+    if (str == "hibernated") return LifecycleState::Hibernated;
+    if (str == "terminating") return LifecycleState::Terminating;
+    return LifecycleState::Initializing;  // default
+}
+
+void StateChangedEvent::write(FireboltObject& object) const {
+    object.set<std::string>("oldState", LifecycleStateToString(oldState));
+    object.set<std::string>("newState", LifecycleStateToString(newState));
+}
+
+void StateChangedEvent::read(const FireboltObject& object) {
+    if (object.has("oldState")) {
+        oldState = LifecycleStateFromString(object.get<std::string>("oldState"));
+    }
+    if (object.has("newState")) {
+        newState = LifecycleStateFromString(object.get<std::string>("newState"));
+    }
+}
+
 
 class ILifecycle2 {
 public:
     virtual ~ILifecycle2() = default;
 
-virtual FireboltSubscription OnStateChanged(std::function<void(const StateChangedEvent&)> listener) = 0;
+    virtual FireboltSubscription OnStateChanged(std::function<void(const StateChangedEvent&)> listener) = 0;
 
 };
 
@@ -87,16 +123,6 @@ private:
 inline ILifecycle2& Lifecycle2Interface(core::FireboltClient& client)
 {
     return client.GetInterface<Lifecycle2>();
-}
-
-void StateChangedEvent::write(FireboltObject& object) const
-{
-    // TODO: Implement serialization
-}
-
-void StateChangedEvent::read(const FireboltObject& object)
-{
-    // TODO: Implement deserialization
 }
 
 } // namespace lifecycle2

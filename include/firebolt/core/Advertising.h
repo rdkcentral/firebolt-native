@@ -42,12 +42,6 @@ using common::FireboltModel;
 // Primitive type definition
 using FireboltString = std::string;
 
-struct AdvertisingId {
-    std::string ifa;
-    std::string ifa_type;
-    std::string lmt;
-};
-
 enum class IfaType {
     Dpid,  // Device-provided ID
     Sspid,  // SSP (Supply-Side Platform) provided ID
@@ -58,6 +52,63 @@ enum class Lmt {
     _0,  // Limit ad tracking disabled
     _1,  // Limit ad tracking enabled
 };
+
+static std::string IfaTypeToString(IfaType value) {
+    switch (value) {
+        case IfaType::Dpid: return "dpid";
+        case IfaType::Sspid: return "sspid";
+        case IfaType::Sessionid: return "sessionid";
+    }
+    return "dpid";  // default
+}
+
+static IfaType IfaTypeFromString(const std::string& str) {
+    if (str == "dpid") return IfaType::Dpid;
+    if (str == "sspid") return IfaType::Sspid;
+    if (str == "sessionid") return IfaType::Sessionid;
+    return IfaType::Dpid;  // default
+}
+
+static std::string LmtToString(Lmt value) {
+    switch (value) {
+        case Lmt::_0: return "0";
+        case Lmt::_1: return "1";
+    }
+    return "0";  // default
+}
+
+static Lmt LmtFromString(const std::string& str) {
+    if (str == "0") return Lmt::_0;
+    if (str == "1") return Lmt::_1;
+    return Lmt::_0;  // default
+}
+
+struct AdvertisingId : public FireboltModel<AdvertisingId> {
+    std::string ifa;
+    IfaType ifa_type;
+    Lmt lmt;
+
+    void write(FireboltObject& object) const;
+    void read(const FireboltObject& object);
+};
+
+void AdvertisingId::write(FireboltObject& object) const {
+    object.set<std::string>("ifa", ifa);
+    object.set<std::string>("ifa_type", IfaTypeToString(ifa_type));
+    object.set<std::string>("lmt", LmtToString(lmt));
+}
+
+void AdvertisingId::read(const FireboltObject& object) {
+    if (object.has("ifa")) {
+        ifa = object.get<std::string>("ifa");
+    }
+    if (object.has("ifa_type")) {
+        ifa_type = IfaTypeFromString(object.get<std::string>("ifa_type"));
+    }
+    if (object.has("lmt")) {
+        lmt = LmtFromString(object.get<std::string>("lmt"));
+    }
+}
 
 
 class IAdvertising {

@@ -42,9 +42,12 @@ using common::FireboltModel;
 // Primitive type definition
 using FireboltString = std::string;
 
-struct VideoResolution {
+struct VideoResolution : public FireboltModel<VideoResolution> {
     uint64_t width;
     uint64_t height;
+
+    void write(FireboltObject& object) const;
+    void read(const FireboltObject& object);
 };
 
 enum class HdcpType {
@@ -54,19 +57,37 @@ enum class HdcpType {
     Direct,  // Direct connection (TV device)
 };
 
-struct ResolutionChangedEvent : public FireboltModel<ResolutionChangedEvent> {
-    std::string resolution;
+static std::string HdcpTypeToString(HdcpType value) {
+    switch (value) {
+        case HdcpType::Hdcp1_4: return "hdcp1.4";
+        case HdcpType::Hdcp2_2: return "hdcp2.2";
+        case HdcpType::None: return "none";
+        case HdcpType::Direct: return "direct";
+    }
+    return "hdcp1.4";  // default
+}
 
-    void write(FireboltObject& object) const;
-    void read(const FireboltObject& object);
-};
+static HdcpType HdcpTypeFromString(const std::string& str) {
+    if (str == "hdcp1.4") return HdcpType::Hdcp1_4;
+    if (str == "hdcp2.2") return HdcpType::Hdcp2_2;
+    if (str == "none") return HdcpType::None;
+    if (str == "direct") return HdcpType::Direct;
+    return HdcpType::Hdcp1_4;  // default
+}
 
-struct HdcpChangedEvent : public FireboltModel<HdcpChangedEvent> {
-    std::string hdcp;
+void VideoResolution::write(FireboltObject& object) const {
+    object.set<uint64_t>("width", width);
+    object.set<uint64_t>("height", height);
+}
 
-    void write(FireboltObject& object) const;
-    void read(const FireboltObject& object);
-};
+void VideoResolution::read(const FireboltObject& object) {
+    if (object.has("width")) {
+        width = object.get<uint64_t>("width");
+    }
+    if (object.has("height")) {
+        height = object.get<uint64_t>("height");
+    }
+}
 
 
 class IVideoOutput {
@@ -77,9 +98,9 @@ public:
 
     virtual FireboltOperation<HdcpType> GetHdcp() = 0;
 
-virtual FireboltSubscription OnResolutionChanged(std::function<void(const ResolutionChangedEvent&)> listener) = 0;
+virtual FireboltSubscription OnResolutionChanged(std::function<void(const std::string&)> listener) = 0;
 
-virtual FireboltSubscription OnHdcpChanged(std::function<void(const HdcpChangedEvent&)> listener) = 0;
+virtual FireboltSubscription OnHdcpChanged(std::function<void(const std::string&)> listener) = 0;
 
 };
 
@@ -100,14 +121,14 @@ public:
         return m_client.Send<HdcpType>("videooutput.hdcp", FireboltObject{});
     }}
 
-    FireboltSubscription OnResolutionChanged(std::function<void(const ResolutionChangedEvent&)> listener) override
+    FireboltSubscription OnResolutionChanged(std::function<void(const std::string&)> listener) override
     {{
-        return m_client.Subscribe<ResolutionChangedEvent>("videooutput.onResolutionChanged", std::move(listener));
+        return m_client.Subscribe<std::string>("videooutput.onResolutionChanged", std::move(listener));
     }}
 
-    FireboltSubscription OnHdcpChanged(std::function<void(const HdcpChangedEvent&)> listener) override
+    FireboltSubscription OnHdcpChanged(std::function<void(const std::string&)> listener) override
     {{
-        return m_client.Subscribe<HdcpChangedEvent>("videooutput.onHdcpChanged", std::move(listener));
+        return m_client.Subscribe<std::string>("videooutput.onHdcpChanged", std::move(listener));
     }}
 
 private:
@@ -117,26 +138,6 @@ private:
 inline IVideoOutput& VideoOutputInterface(core::FireboltClient& client)
 {
     return client.GetInterface<VideoOutput>();
-}
-
-void ResolutionChangedEvent::write(FireboltObject& object) const
-{
-    // TODO: Implement serialization
-}
-
-void ResolutionChangedEvent::read(const FireboltObject& object)
-{
-    // TODO: Implement deserialization
-}
-
-void HdcpChangedEvent::write(FireboltObject& object) const
-{
-    // TODO: Implement serialization
-}
-
-void HdcpChangedEvent::read(const FireboltObject& object)
-{
-    // TODO: Implement deserialization
 }
 
 } // namespace videooutput

@@ -42,13 +42,6 @@ using common::FireboltModel;
 // Primitive type definition
 using FireboltString = std::string;
 
-struct TimeZoneChangedEvent : public FireboltModel<TimeZoneChangedEvent> {
-    std::string timezone;
-
-    void write(FireboltObject& object) const;
-    void read(const FireboltObject& object);
-};
-
 
 
 class ILocalization {
@@ -63,7 +56,7 @@ public:
 
     virtual FireboltOperation<std::string> GetTimezone() = 0;
 
-virtual FireboltSubscription OnTimeZoneChanged(std::function<void(const TimeZoneChangedEvent&)> listener) = 0;
+virtual FireboltSubscription OnTimeZoneChanged(std::function<void(const std::string&)> listener) = 0;
 
 };
 
@@ -94,9 +87,9 @@ public:
         return m_client.Send<std::string>("localization.timeZone", FireboltObject{});
     }}
 
-    FireboltSubscription OnTimeZoneChanged(std::function<void(const TimeZoneChangedEvent&)> listener) override
+    FireboltSubscription OnTimeZoneChanged(std::function<void(const std::string&)> listener) override
     {{
-        return m_client.Subscribe<TimeZoneChangedEvent>("localization.onTimeZoneChanged", std::move(listener));
+        return m_client.Subscribe<std::string>("localization.onTimeZoneChanged", std::move(listener));
     }}
 
 private:
@@ -106,16 +99,6 @@ private:
 inline ILocalization& LocalizationInterface(core::FireboltClient& client)
 {
     return client.GetInterface<Localization>();
-}
-
-void TimeZoneChangedEvent::write(FireboltObject& object) const
-{
-    // TODO: Implement serialization
-}
-
-void TimeZoneChangedEvent::read(const FireboltObject& object)
-{
-    // TODO: Implement deserialization
 }
 
 } // namespace localization

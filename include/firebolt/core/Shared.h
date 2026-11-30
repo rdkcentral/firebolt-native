@@ -48,6 +48,22 @@ enum class AgePolicy {
     App_teen,  // Teen content classification
 };
 
+static std::string AgePolicyToString(AgePolicy value) {
+    switch (value) {
+        case AgePolicy::App_adult: return "app:adult";
+        case AgePolicy::App_child: return "app:child";
+        case AgePolicy::App_teen: return "app:teen";
+    }
+    return "app:adult";  // default
+}
+
+static AgePolicy AgePolicyFromString(const std::string& str) {
+    if (str == "app:adult") return AgePolicy::App_adult;
+    if (str == "app:child") return AgePolicy::App_child;
+    if (str == "app:teen") return AgePolicy::App_teen;
+    return AgePolicy::App_adult;  // default
+}
+
 
 class IShared {
 public:

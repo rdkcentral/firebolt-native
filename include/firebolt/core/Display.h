@@ -56,6 +56,42 @@ enum class VideoResolution {
     _2160p60,  // 2160p at 60Hz
 };
 
+static std::string ColorimetryValueToString(ColorimetryValue value) {
+    switch (value) {
+        case ColorimetryValue::Bt709: return "bt709";
+        case ColorimetryValue::Bt2020: return "bt2020";
+    }
+    return "bt709";  // default
+}
+
+static ColorimetryValue ColorimetryValueFromString(const std::string& str) {
+    if (str == "bt709") return ColorimetryValue::Bt709;
+    if (str == "bt2020") return ColorimetryValue::Bt2020;
+    return ColorimetryValue::Bt709;  // default
+}
+
+static std::string VideoResolutionToString(VideoResolution value) {
+    switch (value) {
+        case VideoResolution::_720p50: return "720p50";
+        case VideoResolution::_720p60: return "720p60";
+        case VideoResolution::_1080p50: return "1080p50";
+        case VideoResolution::_1080p60: return "1080p60";
+        case VideoResolution::_2160p50: return "2160p50";
+        case VideoResolution::_2160p60: return "2160p60";
+    }
+    return "720p50";  // default
+}
+
+static VideoResolution VideoResolutionFromString(const std::string& str) {
+    if (str == "720p50") return VideoResolution::_720p50;
+    if (str == "720p60") return VideoResolution::_720p60;
+    if (str == "1080p50") return VideoResolution::_1080p50;
+    if (str == "1080p60") return VideoResolution::_1080p60;
+    if (str == "2160p50") return VideoResolution::_2160p50;
+    if (str == "2160p60") return VideoResolution::_2160p60;
+    return VideoResolution::_720p50;  // default
+}
+
 
 class IDisplay {
 public:

@@ -46,9 +46,14 @@ def map_type(type_def: Dict[str, Any], required: bool = True) -> str:
     if type_def is None:
         return "void"
     
-    # Handle references first
+    # Handle references first - check both top-level and nested under "type"
+    ref = None
     if "$ref" in type_def:
         ref = type_def["$ref"]
+    elif "type" in type_def and isinstance(type_def["type"], dict) and "$ref" in type_def["type"]:
+        ref = type_def["type"]["$ref"]
+    
+    if ref:
         # Handle local references like "#/types/SomeType"
         if ref.startswith("#/types/"):
             type_name = ref.replace("#/types/", "")
@@ -177,6 +182,22 @@ def generate_header(module: Dict[str, Any], output_dir: Path) -> None:
     # Generate model types
     types_code = generate_model_types(module)
     
+    # Generate request models for actions with parameters
+    request_models_code = ""
+    module_types = module.get("types", [])
+    for action in module.get("actions", []):
+        if not filter_api_by_platform(action, module.get("platform", "both")):
+            continue
+        action_name = action["name"]
+        params = action.get("params", [])
+        if params:
+            request_model = generate_request_model(action_name, params, module_types)
+            request_models_code += request_model
+    
+    # Combine types and request models
+    if request_models_code:
+        types_code = types_code + "\n" + request_models_code
+    
     # Generate interface and implementation
     interface_code = generate_interface(module, module_lower)
     implementation_code = generate_implementation(module, module_lower)
@@ -259,6 +280,9 @@ def generate_model_types(module: Dict[str, Any]) -> str:
     # Skip internal types for shared module
     skipped_types = {"ListenResponse", "FireboltError"}
     
+    # Track enums for helper generation
+    enum_types = {}
+    
     for type_def in types:
         name = type_def["name"]
         
@@ -276,16 +300,352 @@ def generate_model_types(module: Dict[str, Any]) -> str:
                 code_lines.append(f"    {safe_id},  // {value['description']}")
             code_lines.append("};")
             code_lines.append("")
+            # Track enum for helper generation
+            enum_types[name] = type_def.get("values", [])
         elif kind == "object":
-            code_lines.append(f"struct {name} {{")
+            code_lines.append(f"struct {name} : public FireboltModel<{name}> {{")
             for prop in type_def.get("properties", []):
                 prop_name = prop["name"]
                 prop_type = map_type(prop)
                 constraint = format_constraint(prop)
                 constraint_comment = f"  // Constraints: {{constraint}}" if constraint else ""
                 code_lines.append(f"    {prop_type} {prop_name};{constraint_comment}")
+            code_lines.append("")
+            code_lines.append("    void write(FireboltObject& object) const override;")
+            code_lines.append("    void read(const FireboltObject& object) override;")
             code_lines.append("};")
             code_lines.append("")
+    
+    # Generate enum helpers
+    for enum_name, values in enum_types.items():
+        code_lines.append(generate_enum_helper(enum_name, values))
+    
+    # Generate write/read method implementations for object types
+    for type_def in types:
+        name = type_def["name"]
+        
+        # Skip internal types for shared module
+        if module_name == "Shared" and name in skipped_types:
+            continue
+        
+        kind = type_def.get("kind", "object")
+        
+        if kind == "object":
+            write_body = generate_write_method(type_def)
+            code_lines.append(f"void {name}::write(FireboltObject& object) const {{")
+            code_lines.append(write_body)
+            code_lines.append("}")
+            code_lines.append("")
+            read_body = generate_read_method(type_def)
+            code_lines.append(f"void {name}::read(const FireboltObject& object) {{")
+            code_lines.append(read_body)
+            code_lines.append("}")
+            code_lines.append("")
+    
+    return "\n".join(code_lines)
+
+
+def generate_enum_helper(enum_name: str, values: List[Dict[str, Any]]) -> str:
+    """Generate enum toString/fromString helper functions."""
+    code_lines = []
+    
+    # Generate toString helper
+    code_lines.append(f"static std::string {enum_name}ToString({enum_name} value) {{")
+    code_lines.append("    switch (value) {")
+    for value in values:
+        wire_id = value["id"]
+        safe_id = sanitize_identifier(wire_id)
+        code_lines.append(f"        case {enum_name}::{safe_id}: return \"{wire_id}\";")
+    code_lines.append("    }")
+    code_lines.append(f"    return \"{values[0]['id']}\";  // default")
+    code_lines.append("}")
+    code_lines.append("")
+    
+    # Generate fromString helper
+    code_lines.append(f"static {enum_name} {enum_name}FromString(const std::string& str) {{")
+    for value in values:
+        wire_id = value["id"]
+        safe_id = sanitize_identifier(wire_id)
+        code_lines.append(f"    if (str == \"{wire_id}\") return {enum_name}::{safe_id};")
+    safe_default = sanitize_identifier(values[0]["id"])
+    code_lines.append(f"    return {enum_name}::{safe_default};  // default")
+    code_lines.append("}")
+    code_lines.append("")
+    
+    return "\n".join(code_lines)
+
+
+def generate_write_method(type_def: Dict[str, Any]) -> str:
+    """Generate write() method implementation body for a model type."""
+    code_lines = []
+    
+    for prop in type_def.get("properties", []):
+        prop_name = prop["name"]
+        prop_type_def = prop
+        required = prop.get("required", True)
+        
+        # Handle optional fields
+        if not required:
+            code_lines.append(f"    if ({prop_name}.has_value()) {{")
+            indent = "        "
+        else:
+            indent = "    "
+        
+        # Generate the set call based on type
+        ref = None
+        if "$ref" in prop_type_def:
+            ref = prop_type_def["$ref"]
+        elif "type" in prop_type_def and isinstance(prop_type_def["type"], dict) and "$ref" in prop_type_def["type"]:
+            ref = prop_type_def["type"]["$ref"]
+        
+        if ref:
+            # Reference type (enum or object)
+            if ref.startswith("#/types/"):
+                type_name = ref.replace("#/types/", "")
+                cpp_type = sanitize_identifier(type_name)
+                code_lines.append(f"{indent}object.set<std::string>(\"{prop_name}\", {cpp_type}ToString({prop_name}));")
+            elif ref.startswith("shared:"):
+                cpp_type = sanitize_identifier(ref.replace("shared:", ""))
+                code_lines.append(f"{indent}object.set<std::string>(\"{prop_name}\", {cpp_type}ToString({prop_name}));")
+        else:
+            # Primitive type
+            primitive = prop_type_def.get("type", "string")
+            if primitive == "bool":
+                code_lines.append(f"{indent}object.set<bool>(\"{prop_name}\", {prop_name});")
+            elif primitive == "string":
+                code_lines.append(f"{indent}object.set<std::string>(\"{prop_name}\", {prop_name});")
+            elif primitive == "unsigned":
+                code_lines.append(f"{indent}object.set<uint64_t>(\"{prop_name}\", {prop_name});")
+            elif primitive == "double":
+                code_lines.append(f"{indent}object.set<double>(\"{prop_name}\", {prop_name});")
+            elif primitive == "array":
+                # Array type
+                item_type = map_type(prop_type_def.get('items', {'type': 'string'}), True)
+                code_lines.append(f"{indent}object.set<std::vector<{item_type}>>(\"{prop_name}\", {prop_name});")
+            else:
+                code_lines.append(f"{indent}object.set<std::string>(\"{prop_name}\", {prop_name});")
+        
+        if not required:
+            code_lines.append("    }")
+    
+    return "\n".join(code_lines)
+
+
+def generate_read_method(type_def: Dict[str, Any]) -> str:
+    """Generate read() method implementation body for a model type."""
+    code_lines = []
+    
+    for prop in type_def.get("properties", []):
+        prop_name = prop["name"]
+        prop_type_def = prop
+        required = prop.get("required", True)
+        
+        # Check if field exists before reading
+        code_lines.append(f"    if (object.has(\"{prop_name}\")) {{")
+        
+        # Generate the get call based on type
+        ref = None
+        if "$ref" in prop_type_def:
+            ref = prop_type_def["$ref"]
+        elif "type" in prop_type_def and isinstance(prop_type_def["type"], dict) and "$ref" in prop_type_def["type"]:
+            ref = prop_type_def["type"]["$ref"]
+        
+        if ref:
+            # Reference type (enum or object)
+            if ref.startswith("#/types/"):
+                type_name = ref.replace("#/types/", "")
+                cpp_type = sanitize_identifier(type_name)
+                code_lines.append(f"        {prop_name} = {cpp_type}FromString(object.get<std::string>(\"{prop_name}\"));")
+            elif ref.startswith("shared:"):
+                cpp_type = sanitize_identifier(ref.replace("shared:", ""))
+                code_lines.append(f"        {prop_name} = {cpp_type}FromString(object.get<std::string>(\"{prop_name}\"));")
+        else:
+            # Primitive type
+            primitive = prop_type_def.get("type", "string")
+            if primitive == "bool":
+                code_lines.append(f"        {prop_name} = object.get<bool>(\"{prop_name}\");")
+            elif primitive == "string":
+                code_lines.append(f"        {prop_name} = object.get<std::string>(\"{prop_name}\");")
+            elif primitive == "unsigned":
+                code_lines.append(f"        {prop_name} = object.get<uint64_t>(\"{prop_name}\");")
+            elif primitive == "double":
+                code_lines.append(f"        {prop_name} = object.get<double>(\"{prop_name}\");")
+            elif primitive == "array":
+                # Array type
+                item_type = map_type(prop_type_def.get("items", {"type": "string"}), True)
+                code_lines.append(f"        {prop_name} = object.get<std::vector<{item_type}>>(\"{prop_name}\");")
+            else:
+                code_lines.append(f"        {prop_name} = object.get<std::string>(\"{prop_name}\");")
+        
+        code_lines.append("    }")
+    
+    return "\n".join(code_lines)
+
+
+def is_primitive_type(type_def: Dict[str, Any]) -> bool:
+    """Check if a type definition is a primitive type."""
+    if "$ref" in type_def:
+        return False  # References are not primitives
+    if "type" in type_def:
+        primitive = type_def["type"]
+        return primitive in ["bool", "string", "unsigned", "double"]
+    return False
+
+
+def get_request_model_name(action_name: str) -> str:
+    """Generate request model name from action name."""
+    # Capitalize first letter
+    return action_name[0].upper() + action_name[1:] + "Params"
+
+
+def generate_request_model(action_name: str, params: List[Dict[str, Any]], module_types: List[Dict[str, Any]]) -> str:
+    """Generate request model struct for method parameters."""
+    code_lines = []
+    
+    param_count = len(params)
+    
+    if param_count == 0:
+        # No request model needed
+        return ""
+    
+    request_model_name = get_request_model_name(action_name)
+    code_lines.append(f"struct {request_model_name} : public FireboltModel<{request_model_name}> {{")
+    
+    # Add fields based on parameter pattern
+    if param_count == 1 and is_primitive_type(params[0]):
+        # Single primitive - use "value" field
+        param = params[0]
+        param_type = map_type(param, param.get("required", True))
+        code_lines.append(f"    {param_type} value;")
+    else:
+        # Multiple params or complex param - use named fields
+        for param in params:
+            param_name = param["name"]
+            param_type = map_type(param, param.get("required", True))
+            code_lines.append(f"    {param_type} {param_name};")
+    
+    code_lines.append("")
+    code_lines.append("    void write(FireboltObject& object) const override;")
+    code_lines.append("    void read(const FireboltObject& object) override;")
+    code_lines.append("};")
+    code_lines.append("")
+    
+    # Generate write method
+    code_lines.append(f"void {request_model_name}::write(FireboltObject& object) const {{")
+    if param_count == 1 and is_primitive_type(params[0]):
+        # Single primitive - write to "value" key
+        param = params[0]
+        primitive = param.get("type", "string")
+        if primitive == "bool":
+            code_lines.append("    object.set<bool>(\"value\", value);")
+        elif primitive == "string":
+            code_lines.append("    object.set<std::string>(\"value\", value);")
+        elif primitive == "unsigned":
+            code_lines.append("    object.set<uint64_t>(\"value\", value);")
+        elif primitive == "double":
+            code_lines.append("    object.set<double>(\"value\", value);")
+        else:
+            code_lines.append("    object.set<std::string>(\"value\", value);")
+    else:
+        # Multiple params or complex param - write to named keys
+        for param in params:
+            param_name = param["name"]
+            param_type_def = param
+            required = param.get("required", True)
+            
+            if not required:
+                code_lines.append(f"    if ({param_name}.has_value()) {{")
+                indent = "        "
+            else:
+                indent = "    "
+            
+            if "$ref" in param_type_def:
+                # Enum or object reference
+                ref = param_type_def["$ref"]
+                if ref.startswith("#/types/"):
+                    type_name = ref.replace("#/types/", "")
+                    cpp_type = sanitize_identifier(type_name)
+                    code_lines.append(f"{indent}object.set<std::string>(\"{param_name}\", {cpp_type}ToString({param_name}));")
+                elif ref.startswith("shared:"):
+                    cpp_type = sanitize_identifier(ref.replace("shared:", ""))
+                    code_lines.append(f"{indent}object.set<std::string>(\"{param_name}\", {cpp_type}ToString({param_name}));")
+            else:
+                # Primitive type
+                primitive = param_type_def.get("type", "string")
+                if primitive == "bool":
+                    code_lines.append(f"{indent}object.set<bool>(\"{param_name}\", {param_name});")
+                elif primitive == "string":
+                    code_lines.append(f"{indent}object.set<std::string>(\"{param_name}\", {param_name});")
+                elif primitive == "unsigned":
+                    code_lines.append(f"{indent}object.set<uint64_t>(\"{param_name}\", {param_name});")
+                elif primitive == "double":
+                    code_lines.append(f"{indent}object.set<double>(\"{param_name}\", {param_name});")
+                elif primitive == "array":
+                    item_type = map_type(param_type_def.get("items", {"type": "string"}), True)
+                    code_lines.append(f"{indent}object.set<std::vector<{item_type}>>(\"{param_name}\", {param_name});")
+                else:
+                    code_lines.append(f"{indent}object.set<std::string>(\"{param_name}\", {param_name});")
+            
+            if not required:
+                code_lines.append("    }")
+    
+    code_lines.append("}")
+    code_lines.append("")
+    
+    # Generate read method
+    code_lines.append(f"void {request_model_name}::read(const FireboltObject& object) {{")
+    if param_count == 1 and is_primitive_type(params[0]):
+        # Single primitive - read from "value" key
+        param = params[0]
+        primitive = param.get("type", "string")
+        if primitive == "bool":
+            code_lines.append("    if (object.has(\"value\")) { value = object.get<bool>(\"value\"); }")
+        elif primitive == "string":
+            code_lines.append("    if (object.has(\"value\")) { value = object.get<std::string>(\"value\"); }")
+        elif primitive == "unsigned":
+            code_lines.append("    if (object.has(\"value\")) { value = object.get<uint64_t>(\"value\"); }")
+        elif primitive == "double":
+            code_lines.append("    if (object.has(\"value\")) { value = object.get<double>(\"value\"); }")
+        else:
+            code_lines.append("    if (object.has(\"value\")) { value = object.get<std::string>(\"value\"); }")
+    else:
+        # Multiple params or complex param - read from named keys
+        for param in params:
+            param_name = param["name"]
+            param_type_def = param
+            code_lines.append(f"    if (object.has(\"{param_name}\")) {{")
+            
+            if "$ref" in param_type_def:
+                # Enum or object reference
+                ref = param_type_def["$ref"]
+                if ref.startswith("#/types/"):
+                    type_name = ref.replace("#/types/", "")
+                    cpp_type = sanitize_identifier(type_name)
+                    code_lines.append(f"        {param_name} = {cpp_type}FromString(object.get<std::string>(\"{param_name}\"));")
+                elif ref.startswith("shared:"):
+                    cpp_type = sanitize_identifier(ref.replace("shared:", ""))
+                    code_lines.append(f"        {param_name} = {cpp_type}FromString(object.get<std::string>(\"{param_name}\"));")
+            else:
+                # Primitive type
+                primitive = param_type_def.get("type", "string")
+                if primitive == "bool":
+                    code_lines.append(f"        {param_name} = object.get<bool>(\"{param_name}\");")
+                elif primitive == "string":
+                    code_lines.append(f"        {param_name} = object.get<std::string>(\"{param_name}\");")
+                elif primitive == "unsigned":
+                    code_lines.append(f"        {param_name} = object.get<uint64_t>(\"{param_name}\");")
+                elif primitive == "double":
+                    code_lines.append(f"        {param_name} = object.get<double>(\"{param_name}\");")
+                elif primitive == "array":
+                    item_type = map_type(param_type_def.get("items", {"type": "string"}), True)
+                    code_lines.append(f"        {param_name} = object.get<std::vector<{item_type}>>(\"{param_name}\");")
+                else:
+                    code_lines.append(f"        {param_name} = object.get<std::string>(\"{param_name}\");")
+            
+            code_lines.append("    }")
+    
+    code_lines.append("}")
+    code_lines.append("")
     
     return "\n".join(code_lines)
 
@@ -323,7 +683,7 @@ def generate_interface(module: Dict[str, Any], module_lower: str) -> str:
         if not filter_api_by_platform(event, module.get("platform", "both")):
             continue
         event_name = event["name"]
-        payload_type = map_type(event.get("payload", {"type": "object"}))
+        payload_type = map_type(event.get("result", {"type": "object"}))
         # Capitalize first letter only (remove "on" prefix)
         event_method_name = event_name[2:]
         event_method_name = event_method_name[0].upper() + event_method_name[1:]
@@ -369,7 +729,25 @@ def generate_implementation(module: Dict[str, Any], module_lower: str) -> str:
         jsonrpc_method = f"{module_lower}.{action_name}"
         code_lines.append(f"    FireboltOperation<{result_type}> {action_name.capitalize()}({param_str}) override")
         code_lines.append("    {{")
-        code_lines.append(f"        return m_client.Send<{result_type}>(\"{jsonrpc_method}\", FireboltObject{{}});")
+        if params:
+            # Use request model
+            request_model_name = get_request_model_name(action_name)
+            code_lines.append(f"        {request_model_name} params;")
+            # Assign parameters to request model
+            if len(params) == 1 and is_primitive_type(params[0]):
+                # Single primitive - assign to value field
+                code_lines.append("        params.value = value;")
+            else:
+                # Multiple params or complex - assign to named fields
+                for param in params:
+                    param_name = param["name"]
+                    code_lines.append(f"        params.{param_name} = {param_name};")
+            code_lines.append("        FireboltObject request;")
+            code_lines.append("        params.write(request);")
+            code_lines.append(f"        return m_client.Send<{result_type}>(\"{jsonrpc_method}\", request);")
+        else:
+            # No parameters - use empty object
+            code_lines.append(f"        return m_client.Send<{result_type}>(\"{jsonrpc_method}\", FireboltObject{{}});")
         code_lines.append("    }}")
         code_lines.append("")
     
@@ -378,7 +756,7 @@ def generate_implementation(module: Dict[str, Any], module_lower: str) -> str:
         if not filter_api_by_platform(event, module.get("platform", "both")):
             continue
         event_name = event["name"]
-        payload_type = map_type(event.get("payload", {"type": "object"}))
+        payload_type = map_type(event.get("result", {"type": "object"}))
         jsonrpc_method = f"{module_lower}.{event_name}"
         # Capitalize first letter only (remove "on" prefix)
         event_method_name = event_name[2:]
