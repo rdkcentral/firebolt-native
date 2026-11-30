@@ -22,5 +22,10 @@ Makefile
 # Ignored generated protobuf headers
 include/firebolt/proto/
 
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
 build-eyil/
 build-websocket/
