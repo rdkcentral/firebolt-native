@@ -42,14 +42,6 @@ using common::FireboltModel;
 // Primitive type definition
 using FireboltString = std::string;
 
-struct VideoResolution : public FireboltModel<VideoResolution> {
-    uint64_t width;
-    uint64_t height;
-
-    void write(FireboltObject& object) const;
-    void read(const FireboltObject& object);
-};
-
 enum class HdcpType {
     Hdcp1_4,  // HDCP 1.4 negotiated
     Hdcp2_2,  // HDCP 2.2 negotiated
@@ -57,7 +49,7 @@ enum class HdcpType {
     Direct,  // Direct connection (TV device)
 };
 
-static std::string HdcpTypeToString(HdcpType value) {
+inline static std::string HdcpTypeToString(HdcpType value) {
     switch (value) {
         case HdcpType::Hdcp1_4: return "hdcp1.4";
         case HdcpType::Hdcp2_2: return "hdcp2.2";
@@ -67,7 +59,7 @@ static std::string HdcpTypeToString(HdcpType value) {
     return "hdcp1.4";  // default
 }
 
-static HdcpType HdcpTypeFromString(const std::string& str) {
+inline static HdcpType HdcpTypeFromString(const std::string& str) {
     if (str == "hdcp1.4") return HdcpType::Hdcp1_4;
     if (str == "hdcp2.2") return HdcpType::Hdcp2_2;
     if (str == "none") return HdcpType::None;
@@ -75,19 +67,24 @@ static HdcpType HdcpTypeFromString(const std::string& str) {
     return HdcpType::Hdcp1_4;  // default
 }
 
-void VideoResolution::write(FireboltObject& object) const {
-    object.set<uint64_t>("width", width);
-    object.set<uint64_t>("height", height);
-}
+struct VideoResolution : public FireboltModel<VideoResolution> {
+    uint64_t width;
+    uint64_t height;
 
-void VideoResolution::read(const FireboltObject& object) {
-    if (object.has("width")) {
-        width = object.get<uint64_t>("width");
+    void write(FireboltObject& object) const {
+        object.set<uint64_t>("width", width);
+        object.set<uint64_t>("height", height);
     }
-    if (object.has("height")) {
-        height = object.get<uint64_t>("height");
+
+    void read(const FireboltObject& object) {
+        if (object.has("width")) {
+            width = object.get<uint64_t>("width");
+        }
+        if (object.has("height")) {
+            height = object.get<uint64_t>("height");
+        }
     }
-}
+};
 
 
 class IVideoOutput {
@@ -96,7 +93,7 @@ public:
 
     virtual FireboltOperation<VideoResolution> GetResolution() = 0;
 
-    virtual FireboltOperation<HdcpType> GetHdcp() = 0;
+    virtual FireboltOperation<std::string> GetHdcp() = 0;
 
 virtual FireboltSubscription OnResolutionChanged(std::function<void(const std::string&)> listener) = 0;
 
@@ -116,9 +113,9 @@ public:
         return m_client.Send<VideoResolution>("videooutput.resolution", FireboltObject{});
     }}
 
-    FireboltOperation<HdcpType> GetHdcp() override
+    FireboltOperation<std::string> GetHdcp() override
     {{
-        return m_client.Send<HdcpType>("videooutput.hdcp", FireboltObject{});
+        return m_client.Send<std::string>("videooutput.hdcp", FireboltObject{});
     }}
 
     FireboltSubscription OnResolutionChanged(std::function<void(const std::string&)> listener) override

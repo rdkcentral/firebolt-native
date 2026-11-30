@@ -46,8 +46,19 @@ struct ClosedCaptionsSettings : public FireboltModel<ClosedCaptionsSettings> {
     bool enabled;
     std::vector<std::string> preferredLanguages;
 
-    void write(FireboltObject& object) const;
-    void read(const FireboltObject& object);
+    void write(FireboltObject& object) const {
+        object.set<bool>("enabled", enabled);
+        object.set<std::vector<std::string>>("preferredLanguages", preferredLanguages);
+    }
+
+    void read(const FireboltObject& object) {
+        if (object.has("enabled")) {
+            enabled = object.get<bool>("enabled");
+        }
+        if (object.has("preferredLanguages")) {
+            preferredLanguages = object.get<std::vector<std::string>>("preferredLanguages");
+        }
+    }
 };
 
 struct VoiceGuidanceSettings : public FireboltModel<VoiceGuidanceSettings> {
@@ -55,41 +66,24 @@ struct VoiceGuidanceSettings : public FireboltModel<VoiceGuidanceSettings> {
     double rate;  // Constraints: {constraint}
     bool navigationHints;
 
-    void write(FireboltObject& object) const;
-    void read(const FireboltObject& object);
+    void write(FireboltObject& object) const {
+        object.set<bool>("enabled", enabled);
+        object.set<double>("rate", rate);
+        object.set<bool>("navigationHints", navigationHints);
+    }
+
+    void read(const FireboltObject& object) {
+        if (object.has("enabled")) {
+            enabled = object.get<bool>("enabled");
+        }
+        if (object.has("rate")) {
+            rate = object.get<double>("rate");
+        }
+        if (object.has("navigationHints")) {
+            navigationHints = object.get<bool>("navigationHints");
+        }
+    }
 };
-
-void ClosedCaptionsSettings::write(FireboltObject& object) const {
-    object.set<bool>("enabled", enabled);
-    object.set<std::vector<std::string>>("preferredLanguages", preferredLanguages);
-}
-
-void ClosedCaptionsSettings::read(const FireboltObject& object) {
-    if (object.has("enabled")) {
-        enabled = object.get<bool>("enabled");
-    }
-    if (object.has("preferredLanguages")) {
-        preferredLanguages = object.get<std::vector<std::string>>("preferredLanguages");
-    }
-}
-
-void VoiceGuidanceSettings::write(FireboltObject& object) const {
-    object.set<bool>("enabled", enabled);
-    object.set<double>("rate", rate);
-    object.set<bool>("navigationHints", navigationHints);
-}
-
-void VoiceGuidanceSettings::read(const FireboltObject& object) {
-    if (object.has("enabled")) {
-        enabled = object.get<bool>("enabled");
-    }
-    if (object.has("rate")) {
-        rate = object.get<double>("rate");
-    }
-    if (object.has("navigationHints")) {
-        navigationHints = object.get<bool>("navigationHints");
-    }
-}
 
 
 class IAccessibility {

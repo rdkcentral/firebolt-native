@@ -20,12 +20,19 @@
 
 #include <string>
 #include <type_traits>
+#include <vector>
 
 #include "FireboltObject.h"
 #include "FireboltResult.h"
 
 namespace firebolt {
 namespace common {
+
+// Helper trait to detect if a type is a vector
+template<typename T>
+struct is_vector : std::false_type {};
+template<typename T, typename A>
+struct is_vector<std::vector<T, A>> : std::true_type {};
 
 /**
  * @brief Converts a full JSON-RPC response or event message into a typed result
@@ -49,13 +56,42 @@ FireboltResult<T> ParseJsonRpcResult(const std::string& jsonRpc) {
             return FireboltResult<T>::Failure("Response has no result");
         }
 
-        T model;
-        if constexpr (std::is_same_v<T, std::string>) {
-            model = envelope.get<std::string>("result");
-        } else {
-            model.fromObject(envelope.getObject("result"));
+        // Handle void type - just return success without parsing
+        if constexpr (std::is_same_v<T, void>) {
+            return FireboltResult<void>::Success();
         }
-        return FireboltResult<T>::Success(model);
+        // Handle bool
+        else if constexpr (std::is_same_v<T, bool>) {
+            bool value = envelope.get<bool>("result");
+            return FireboltResult<T>::Success(value);
+        }
+        // Handle uint64_t (unsigned)
+        else if constexpr (std::is_same_v<T, uint64_t>) {
+            uint64_t value = envelope.get<uint64_t>("result");
+            return FireboltResult<T>::Success(value);
+        }
+        // Handle double
+        else if constexpr (std::is_same_v<T, double>) {
+            double value = envelope.get<double>("result");
+            return FireboltResult<T>::Success(value);
+        }
+        // Handle std::string
+        else if constexpr (std::is_same_v<T, std::string>) {
+            std::string value = envelope.get<std::string>("result");
+            return FireboltResult<T>::Success(value);
+        }
+        // Handle std::vector<T>
+        else if constexpr (is_vector<T>::value) {
+            using ElementType = typename T::value_type;
+            std::vector<ElementType> value = envelope.get<std::vector<ElementType>>("result");
+            return FireboltResult<T>::Success(value);
+        }
+        // Handle model types with fromObject()
+        else {
+            T model;
+            model.fromObject(envelope.getObject("result"));
+            return FireboltResult<T>::Success(model);
+        }
     } catch (const std::exception& error) {
         return FireboltResult<T>::Failure(error.what());
     }
@@ -87,16 +123,50 @@ FireboltResult<T> ParseJsonRpcEvent(const std::string& jsonRpc) {
             // Ignore error parsing failures
         }
 
+        // Helper lambda to parse a field
+        auto parseField = [&](const char* fieldName) -> FireboltResult<T> {
+            // Handle void type - just return success without parsing
+            if constexpr (std::is_same_v<T, void>) {
+                return FireboltResult<void>::Success();
+            }
+            // Handle bool
+            else if constexpr (std::is_same_v<T, bool>) {
+                bool value = envelope.get<bool>(fieldName);
+                return FireboltResult<T>::Success(value);
+            }
+            // Handle uint64_t (unsigned)
+            else if constexpr (std::is_same_v<T, uint64_t>) {
+                uint64_t value = envelope.get<uint64_t>(fieldName);
+                return FireboltResult<T>::Success(value);
+            }
+            // Handle double
+            else if constexpr (std::is_same_v<T, double>) {
+                double value = envelope.get<double>(fieldName);
+                return FireboltResult<T>::Success(value);
+            }
+            // Handle std::string
+            else if constexpr (std::is_same_v<T, std::string>) {
+                std::string value = envelope.get<std::string>(fieldName);
+                return FireboltResult<T>::Success(value);
+            }
+            // Handle std::vector<T>
+            else if constexpr (is_vector<T>::value) {
+                using ElementType = typename T::value_type;
+                std::vector<ElementType> value = envelope.get<std::vector<ElementType>>(fieldName);
+                return FireboltResult<T>::Success(value);
+            }
+            // Handle model types with fromObject()
+            else {
+                T model;
+                model.fromObject(envelope.getObject(fieldName));
+                return FireboltResult<T>::Success(model);
+            }
+        };
+
         // Events can use either "result" (notification) or "params" (event) field
         try {
             if (envelope.has("result")) {
-                T model;
-                if constexpr (std::is_same_v<T, std::string>) {
-                    model = envelope.get<std::string>("result");
-                } else {
-                    model.fromObject(envelope.getObject("result"));
-                }
-                return FireboltResult<T>::Success(model);
+                return parseField("result");
             }
         } catch (const std::exception&) {
             // Continue to try params if result parsing fails
@@ -104,13 +174,7 @@ FireboltResult<T> ParseJsonRpcEvent(const std::string& jsonRpc) {
 
         try {
             if (envelope.has("params")) {
-                T model;
-                if constexpr (std::is_same_v<T, std::string>) {
-                    model = envelope.get<std::string>("params");
-                } else {
-                    model.fromObject(envelope.getObject("params"));
-                }
-                return FireboltResult<T>::Success(model);
+                return parseField("params");
             }
         } catch (const std::exception&) {
             // Continue if params parsing fails

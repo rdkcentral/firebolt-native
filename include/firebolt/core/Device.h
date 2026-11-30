@@ -48,17 +48,7 @@ enum class DeviceClass {
     Tv,  // Possibly tuner/demod, with integrated display
 };
 
-struct HdrCapabilities : public FireboltModel<HdrCapabilities> {
-    bool hdr10;
-    bool hdr10Plus;
-    bool dolbyVision;
-    bool hlg;
-
-    void write(FireboltObject& object) const;
-    void read(const FireboltObject& object);
-};
-
-static std::string DeviceClassToString(DeviceClass value) {
+inline static std::string DeviceClassToString(DeviceClass value) {
     switch (value) {
         case DeviceClass::Ott: return "ott";
         case DeviceClass::Stb: return "stb";
@@ -67,34 +57,41 @@ static std::string DeviceClassToString(DeviceClass value) {
     return "ott";  // default
 }
 
-static DeviceClass DeviceClassFromString(const std::string& str) {
+inline static DeviceClass DeviceClassFromString(const std::string& str) {
     if (str == "ott") return DeviceClass::Ott;
     if (str == "stb") return DeviceClass::Stb;
     if (str == "tv") return DeviceClass::Tv;
     return DeviceClass::Ott;  // default
 }
 
-void HdrCapabilities::write(FireboltObject& object) const {
-    object.set<bool>("hdr10", hdr10);
-    object.set<bool>("hdr10Plus", hdr10Plus);
-    object.set<bool>("dolbyVision", dolbyVision);
-    object.set<bool>("hlg", hlg);
-}
+struct HdrCapabilities : public FireboltModel<HdrCapabilities> {
+    bool hdr10;
+    bool hdr10Plus;
+    bool dolbyVision;
+    bool hlg;
 
-void HdrCapabilities::read(const FireboltObject& object) {
-    if (object.has("hdr10")) {
-        hdr10 = object.get<bool>("hdr10");
+    void write(FireboltObject& object) const {
+        object.set<bool>("hdr10", hdr10);
+        object.set<bool>("hdr10Plus", hdr10Plus);
+        object.set<bool>("dolbyVision", dolbyVision);
+        object.set<bool>("hlg", hlg);
     }
-    if (object.has("hdr10Plus")) {
-        hdr10Plus = object.get<bool>("hdr10Plus");
+
+    void read(const FireboltObject& object) {
+        if (object.has("hdr10")) {
+            hdr10 = object.get<bool>("hdr10");
+        }
+        if (object.has("hdr10Plus")) {
+            hdr10Plus = object.get<bool>("hdr10Plus");
+        }
+        if (object.has("dolbyVision")) {
+            dolbyVision = object.get<bool>("dolbyVision");
+        }
+        if (object.has("hlg")) {
+            hlg = object.get<bool>("hlg");
+        }
     }
-    if (object.has("dolbyVision")) {
-        dolbyVision = object.get<bool>("dolbyVision");
-    }
-    if (object.has("hlg")) {
-        hlg = object.get<bool>("hlg");
-    }
-}
+};
 
 
 class IDevice {
@@ -109,9 +106,9 @@ public:
 
     virtual FireboltOperation<std::string> Uid() = 0;
 
-    virtual FireboltOperation<DeviceClass> Deviceclass() = 0;
+    virtual FireboltOperation<std::string> Deviceclass() = 0;
 
-    virtual FireboltOperation<std::string> Uptime() = 0;
+    virtual FireboltOperation<double> Uptime() = 0;
 
     virtual FireboltOperation<std::string> Brandname() = 0;
 
@@ -154,14 +151,14 @@ public:
         return m_client.Send<std::string>("device.uid", FireboltObject{});
     }}
 
-    FireboltOperation<DeviceClass> Deviceclass() override
+    FireboltOperation<std::string> Deviceclass() override
     {{
-        return m_client.Send<DeviceClass>("device.deviceClass", FireboltObject{});
+        return m_client.Send<std::string>("device.deviceClass", FireboltObject{});
     }}
 
-    FireboltOperation<std::string> Uptime() override
+    FireboltOperation<double> Uptime() override
     {{
-        return m_client.Send<std::string>("device.uptime", FireboltObject{});
+        return m_client.Send<double>("device.uptime", FireboltObject{});
     }}
 
     FireboltOperation<std::string> Brandname() override

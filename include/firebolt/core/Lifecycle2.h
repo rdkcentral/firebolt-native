@@ -51,15 +51,7 @@ enum class LifecycleState {
     Terminating,  // Being shut down; terminal state
 };
 
-struct StateChangedEvent : public FireboltModel<StateChangedEvent> {
-    LifecycleState oldState;
-    LifecycleState newState;
-
-    void write(FireboltObject& object) const;
-    void read(const FireboltObject& object);
-};
-
-static std::string LifecycleStateToString(LifecycleState value) {
+inline static std::string LifecycleStateToString(LifecycleState value) {
     switch (value) {
         case LifecycleState::Initializing: return "initializing";
         case LifecycleState::Paused: return "paused";
@@ -71,7 +63,7 @@ static std::string LifecycleStateToString(LifecycleState value) {
     return "initializing";  // default
 }
 
-static LifecycleState LifecycleStateFromString(const std::string& str) {
+inline static LifecycleState LifecycleStateFromString(const std::string& str) {
     if (str == "initializing") return LifecycleState::Initializing;
     if (str == "paused") return LifecycleState::Paused;
     if (str == "active") return LifecycleState::Active;
@@ -81,26 +73,31 @@ static LifecycleState LifecycleStateFromString(const std::string& str) {
     return LifecycleState::Initializing;  // default
 }
 
-void StateChangedEvent::write(FireboltObject& object) const {
-    object.set<std::string>("oldState", LifecycleStateToString(oldState));
-    object.set<std::string>("newState", LifecycleStateToString(newState));
-}
+struct StateChangedEvent : public FireboltModel<StateChangedEvent> {
+    LifecycleState oldState;
+    LifecycleState newState;
 
-void StateChangedEvent::read(const FireboltObject& object) {
-    if (object.has("oldState")) {
-        oldState = LifecycleStateFromString(object.get<std::string>("oldState"));
+    void write(FireboltObject& object) const {
+        object.set<std::string>("oldState", LifecycleStateToString(oldState));
+        object.set<std::string>("newState", LifecycleStateToString(newState));
     }
-    if (object.has("newState")) {
-        newState = LifecycleStateFromString(object.get<std::string>("newState"));
+
+    void read(const FireboltObject& object) {
+        if (object.has("oldState")) {
+            oldState = LifecycleStateFromString(object.get<std::string>("oldState"));
+        }
+        if (object.has("newState")) {
+            newState = LifecycleStateFromString(object.get<std::string>("newState"));
+        }
     }
-}
+};
 
 
 class ILifecycle2 {
 public:
     virtual ~ILifecycle2() = default;
 
-    virtual FireboltSubscription OnStateChanged(std::function<void(const StateChangedEvent&)> listener) = 0;
+virtual FireboltSubscription OnStateChanged(std::function<void(const StateChangedEvent&)> listener) = 0;
 
 };
 
