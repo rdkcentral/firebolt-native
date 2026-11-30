@@ -39,8 +39,9 @@ TEST(VideoOutputIntegration, EventInjection_ResolutionChanged)
         received_payload = payload;
     });
 
-    // Inject event notification
-    transport->InjectNotification("videooutput.onResolutionChanged", {});
+    // Inject event notification as JSON-RPC (no id, just method + params)
+    std::string event_json = R"({"method": "videooutput.onResolutionChanged", "params": {"width": 1920, "height": 1080}})";
+    transport->InjectMessage(event_json);
 
     // Wait for event to be processed
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -64,8 +65,9 @@ TEST(VideoOutputIntegration, EventInjection_HdcpChanged)
         received_payload = payload;
     });
 
-    // Inject event notification
-    transport->InjectNotification("videooutput.onHdcpChanged", {});
+    // Inject event notification as JSON-RPC (no id, just method + params)
+    std::string event_json = R"({"method": "videooutput.onHdcpChanged", "params": "hdcp1.4"})";
+    transport->InjectMessage(event_json);
 
     // Wait for event to be processed
     std::this_thread::sleep_for(std::chrono::milliseconds(100));

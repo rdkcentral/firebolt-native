@@ -80,6 +80,13 @@ public:
      */
     FireboltObject getObject(const std::string& name) const;
 
+    /**
+     * @brief Sets a nested object field
+     * @param name Field name
+     * @param value FireboltObject to set as the nested value
+     */
+    void setObject(const std::string& name, const FireboltObject& value);
+
 private:
     nlohmann::json m_json;
 };

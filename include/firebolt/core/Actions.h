@@ -48,7 +48,7 @@ struct IntentPayload : public FireboltModel<IntentPayload> {
 
     void write(FireboltObject& object) const {
         object.set<uint64_t>("intentId", intentId);
-        object.set<FireboltObject>("intent", intent);
+        object.setObject("intent", intent);
     }
 
     void read(const FireboltObject& object) {
@@ -56,7 +56,7 @@ struct IntentPayload : public FireboltModel<IntentPayload> {
             intentId = object.get<uint64_t>("intentId");
         }
         if (object.has("intent")) {
-            intent = object.get<FireboltObject>("intent");
+            intent = object.getObject("intent");
         }
     }
 };
@@ -66,7 +66,7 @@ struct StartParams {
     std::optional<std::string> handlerAppId;
 
     void write(FireboltObject& object) const {
-        object.set<FireboltObject>("intent", intent);
+        object.setObject("intent", intent);
         if (handlerAppId.has_value()) {
             object.set<std::string>("handlerAppId", handlerAppId.value());
         }
@@ -74,7 +74,7 @@ struct StartParams {
 
     void read(const FireboltObject& object) {
         if (object.has("intent")) {
-            intent = object.get<FireboltObject>("intent");
+            intent = object.getObject("intent");
         }
         if (object.has("handlerAppId")) {
             handlerAppId = object.get<std::string>("handlerAppId");

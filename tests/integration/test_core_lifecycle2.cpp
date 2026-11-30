@@ -39,8 +39,9 @@ TEST(Lifecycle2Integration, EventInjection_StateChanged)
         received_payload = payload;
     });
 
-    // Inject event notification
-    transport->InjectNotification("lifecycle2.onStateChanged", {});
+    // Inject event notification as JSON-RPC (no id, just method + params)
+    std::string event_json = R"({"method": "lifecycle2.onStateChanged", "params": {"oldState": "paused", "newState": "active"}})";
+    transport->InjectMessage(event_json);
 
     // Wait for event to be processed
     std::this_thread::sleep_for(std::chrono::milliseconds(100));

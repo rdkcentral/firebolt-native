@@ -129,6 +129,7 @@ private:
     uint64_t m_nextRequestId;
     std::unordered_map<uint64_t, std::shared_ptr<IOperationState>> m_pendingRequests;
     std::unordered_map<uint64_t, std::shared_ptr<ISubscriptionState>> m_subscriptions;
+    std::unordered_map<uint64_t, std::string> m_subscriptionMethods;  // Map subscription ID to method name
     std::unordered_map<uint64_t, EventCallback<std::string>> m_eventCallbacks;
     
     // Per-client interface registry using type_index as key and shared_ptr for lifetime management
@@ -195,6 +196,7 @@ FireboltSubscription FireboltClient::Subscribe(const std::string& event, EventCa
         subscriptionId = m_nextRequestId++;
         state = common::StateFactory::CreateSubscriptionState(subscriptionId);
         m_subscriptions[subscriptionId] = state;
+        m_subscriptionMethods[subscriptionId] = event;  // Store method for notification matching
     }
 
     // Register event callback using ParseJsonRpcEvent to handle both "result" and "params" fields
@@ -213,6 +215,7 @@ FireboltSubscription FireboltClient::Subscribe(const std::string& event, EventCa
             {
                 std::lock_guard<std::mutex> lock(m_mutex);
                 m_subscriptions.erase(subscriptionId);
+                m_subscriptionMethods.erase(subscriptionId);
             }
             return FireboltSubscription(state);
         }
@@ -226,6 +229,7 @@ FireboltSubscription FireboltClient::Subscribe(const std::string& event, EventCa
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             m_subscriptions.erase(subscriptionId);
+            m_subscriptionMethods.erase(subscriptionId);
         }
     }
 

@@ -39,8 +39,9 @@ TEST(LocalizationIntegration, EventInjection_TimeZoneChanged)
         received_payload = payload;
     });
 
-    // Inject event notification
-    transport->InjectNotification("localization.onTimeZoneChanged", "Europe/London");
+    // Inject event notification as JSON-RPC (no id, just method + params)
+    std::string event_json = R"({"method": "localization.onTimeZoneChanged", "params": "Europe/London"})";
+    transport->InjectMessage(event_json);
 
     // Wait for event to be processed
     std::this_thread::sleep_for(std::chrono::milliseconds(100));

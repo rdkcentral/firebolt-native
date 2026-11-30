@@ -125,7 +125,9 @@ public:
 
     FireboltSubscription OnHdcpChanged(std::function<void(const HdcpType&)> listener) override
     {{
-        return m_client.Subscribe<HdcpType>("videooutput.onHdcpChanged", std::move(listener));
+        return m_client.Subscribe<std::string>("videooutput.onHdcpChanged", [listener](const std::string& value) {
+            listener(HdcpTypeFromString(value));
+        });
     }}
 
 private:

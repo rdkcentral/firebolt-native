@@ -39,8 +39,9 @@ TEST(DeviceIntegration, EventInjection_NameChanged)
         received_payload = payload;
     });
 
-    // Inject event notification
-    transport->InjectNotification("device.onNameChanged", "Bedroom TV");
+    // Inject event notification as JSON-RPC (no id, just method + params)
+    std::string event_json = R"({"method": "device.onNameChanged", "params": "Bedroom TV"})";
+    transport->InjectMessage(event_json);
 
     // Wait for event to be processed
     std::this_thread::sleep_for(std::chrono::milliseconds(100));

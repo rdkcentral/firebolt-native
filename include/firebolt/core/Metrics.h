@@ -141,7 +141,7 @@ struct ErrorParams {
         object.set<std::string>("description", description);
         object.set<bool>("visible", visible);
         if (parameters.has_value()) {
-            object.set<FireboltObject>("parameters", parameters.value());
+            object.setObject("parameters", parameters.value());
         }
         if (agePolicy.has_value()) {
             object.set<std::string>("agePolicy", shared::AgePolicyToString(agePolicy.value()));
@@ -162,7 +162,7 @@ struct ErrorParams {
             visible = object.get<bool>("visible");
         }
         if (object.has("parameters")) {
-            parameters = object.get<FireboltObject>("parameters");
+            parameters = object.getObject("parameters");
         }
         if (object.has("agePolicy")) {
             agePolicy = shared::AgePolicyFromString(object.get<std::string>("agePolicy"));
@@ -449,12 +449,14 @@ struct AppInfoParams {
     AppInfoParamsBuild build;
 
     void write(FireboltObject& object) const {
-        build.write(object);
+        FireboltObject nested_build;
+        build.write(nested_build);
+        object.setObject("build", nested_build);
     }
 
     void read(const FireboltObject& object) {
         if (object.has("build")) {
-            build.read(object);
+            build.read(object.getObject("build"));
         }
     }
 };
@@ -474,9 +476,9 @@ public:
 
     virtual FireboltOperation<void> Stopcontent(std::string entityId, shared::AgePolicy agePolicy) = 0;
 
-    virtual FireboltOperation<std::string> Page(std::string pageId, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
+    virtual FireboltOperation<void> Page(std::string pageId, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
 
-    virtual FireboltOperation<std::string> Error(ErrorType type, std::string code, std::string description, bool visible, std::optional<FireboltObject> parameters = std::nullopt, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
+    virtual FireboltOperation<void> Error(ErrorType type, std::string code, std::string description, bool visible, std::optional<FireboltObject> parameters = std::nullopt, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
 
     virtual FireboltOperation<void> Medialoadstart(std::string entityId, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
 
@@ -498,9 +500,9 @@ public:
 
     virtual FireboltOperation<void> Mediaended(std::string entityId, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
 
-    virtual FireboltOperation<std::string> Event(std::string schema, std::string data, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
+    virtual FireboltOperation<void> Event(std::string schema, std::string data, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
 
-    virtual FireboltOperation<std::string> Appinfo(AppInfoParamsBuild build) = 0;
+    virtual FireboltOperation<void> Appinfo(AppInfoParamsBuild build) = 0;
 
 };
 
@@ -546,17 +548,17 @@ public:
         return m_client.Send<void>("metrics.stopContent", request);
     }}
 
-    FireboltOperation<std::string> Page(std::string pageId, std::optional<shared::AgePolicy> agePolicy = std::nullopt) override
+    FireboltOperation<void> Page(std::string pageId, std::optional<shared::AgePolicy> agePolicy = std::nullopt) override
     {{
         PageParams params;
         params.pageId = pageId;
         params.agePolicy = agePolicy;
         FireboltObject request;
         params.write(request);
-        return m_client.Send<std::string>("metrics.page", request);
+        return m_client.Send<void>("metrics.page", request);
     }}
 
-    FireboltOperation<std::string> Error(ErrorType type, std::string code, std::string description, bool visible, std::optional<FireboltObject> parameters = std::nullopt, std::optional<shared::AgePolicy> agePolicy = std::nullopt) override
+    FireboltOperation<void> Error(ErrorType type, std::string code, std::string description, bool visible, std::optional<FireboltObject> parameters = std::nullopt, std::optional<shared::AgePolicy> agePolicy = std::nullopt) override
     {{
         ErrorParams params;
         params.type = type;
@@ -567,7 +569,7 @@ public:
         params.agePolicy = agePolicy;
         FireboltObject request;
         params.write(request);
-        return m_client.Send<std::string>("metrics.error", request);
+        return m_client.Send<void>("metrics.error", request);
     }}
 
     FireboltOperation<void> Medialoadstart(std::string entityId, std::optional<shared::AgePolicy> agePolicy = std::nullopt) override
@@ -677,7 +679,7 @@ public:
         return m_client.Send<void>("metrics.mediaEnded", request);
     }}
 
-    FireboltOperation<std::string> Event(std::string schema, std::string data, std::optional<shared::AgePolicy> agePolicy = std::nullopt) override
+    FireboltOperation<void> Event(std::string schema, std::string data, std::optional<shared::AgePolicy> agePolicy = std::nullopt) override
     {{
         EventParams params;
         params.schema = schema;
@@ -685,16 +687,16 @@ public:
         params.agePolicy = agePolicy;
         FireboltObject request;
         params.write(request);
-        return m_client.Send<std::string>("metrics.event", request);
+        return m_client.Send<void>("metrics.event", request);
     }}
 
-    FireboltOperation<std::string> Appinfo(AppInfoParamsBuild build) override
+    FireboltOperation<void> Appinfo(AppInfoParamsBuild build) override
     {{
         AppInfoParams params;
         params.build = build;
         FireboltObject request;
         params.write(request);
-        return m_client.Send<std::string>("metrics.appInfo", request);
+        return m_client.Send<void>("metrics.appInfo", request);
     }}
 
 private:
