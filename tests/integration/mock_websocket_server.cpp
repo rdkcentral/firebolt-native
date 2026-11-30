@@ -38,6 +38,7 @@
 #include <sys/select.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <map>
 
 typedef websocketpp::server<websocketpp::config::asio> server;
 
@@ -53,7 +54,7 @@ static std::mutex g_state_mutex;  // Protects g_client_hdl, g_client_connected, 
 
 // Subscription management
 // Changed to: connection_hdl -> (request_id -> method)
-static std::unordered_map<websocketpp::connection_hdl, std::unordered_map<uint64_t, std::string>, std::hash<websocketpp::connection_hdl>> g_subscriptions;
+static std::map<websocketpp::connection_hdl, std::unordered_map<uint64_t, std::string>, std::owner_less<websocketpp::connection_hdl>> g_subscriptions;
 static uint64_t g_subscription_counter = 1000;
 
 // Control socket for IPC
@@ -174,13 +175,30 @@ void controlSocketThread() {
         // Read command - accumulate bytes until EOF
         std::string command;
         char buffer[4096];
-        ssize_t bytes_read;
-        
-        while ((bytes_read = read(client_fd, buffer, sizeof(buffer))) > 0) {
+        while (!g_control_thread_stop) {
+            fd_set client_read_fds;
+            FD_ZERO(&client_read_fds);
+            FD_SET(client_fd, &client_read_fds);
+            struct timeval read_timeout;
+            read_timeout.tv_sec = 1;
+            read_timeout.tv_usec = 0;
+
+            int ready = select(client_fd + 1, &client_read_fds, nullptr, nullptr, &read_timeout);
+            if (g_control_thread_stop || ready < 0) {
+                break;
+            }
+            if (ready == 0) {
+                continue;
+            }
+
+            ssize_t bytes_read = read(client_fd, buffer, sizeof(buffer));
+            if (bytes_read <= 0) {
+                break;
+            }
             command.append(buffer, bytes_read);
         }
-        
-        if (!command.empty()) {
+
+        if (!g_control_thread_stop && !command.empty()) {
             handleControlCommand(command);
         }
 
@@ -470,11 +488,6 @@ void startServer(int port) {
 
 void emitEvent(const std::string& method, const json& params) {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    
-    if (!g_client_connected) {
-        std::cerr << "No client connected, cannot emit event" << std::endl;
-        return;
-    }
 
     bool found_subscription = false;
     
