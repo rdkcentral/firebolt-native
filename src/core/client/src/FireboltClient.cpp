@@ -28,31 +28,53 @@ namespace core {
 
 void MessageCallbackWrapper::OnMessageReceived(const std::string& message) {
     // Check if client is still alive before invoking callback
-    if (m_lifetime && m_lifetime->alive.load()) {
-        m_lifetime->inflightCallbacks++;
-        try {
-            if (m_client) {
-                m_client->OnTransportMessage(message);
+    // Use the lifetime mutex to make the check+increment atomic
+    if (m_lifetime) {
+        std::unique_lock<std::mutex> lock(m_lifetime->mutex);
+        if (m_lifetime->alive.load()) {
+            m_lifetime->inflightCallbacks++;
+            // Unlock before invoking the callback to avoid deadlock
+            lock.unlock();
+
+            try {
+                if (m_client) {
+                    m_client->OnTransportMessage(message);
+                }
+            } catch (...) {
+                // Log error but don't crash
             }
-        } catch (...) {
-            // Log error but don't crash
+
+            // Re-lock to decrement and notify
+            lock.lock();
+            m_lifetime->inflightCallbacks--;
+            m_lifetime->cv.notify_all();
         }
-        m_lifetime->inflightCallbacks--;
     }
 }
 
 void ConnectionCallbackWrapper::OnConnectionStatusChanged(bool connected, const std::string& errorInfo) {
     // Check if client is still alive before invoking callback
-    if (m_lifetime && m_lifetime->alive.load()) {
-        m_lifetime->inflightCallbacks++;
-        try {
-            if (m_client) {
-                m_client->OnConnectionStatusChanged(connected, errorInfo);
+    // Use the lifetime mutex to make the check+increment atomic
+    if (m_lifetime) {
+        std::unique_lock<std::mutex> lock(m_lifetime->mutex);
+        if (m_lifetime->alive.load()) {
+            m_lifetime->inflightCallbacks++;
+            // Unlock before invoking the callback to avoid deadlock
+            lock.unlock();
+
+            try {
+                if (m_client) {
+                    m_client->OnConnectionStatusChanged(connected, errorInfo);
+                }
+            } catch (...) {
+                // Log error but don't crash
             }
-        } catch (...) {
-            // Log error but don't crash
+
+            // Re-lock to decrement and notify
+            lock.lock();
+            m_lifetime->inflightCallbacks--;
+            m_lifetime->cv.notify_all();
         }
-        m_lifetime->inflightCallbacks--;
     }
 }
 
@@ -115,7 +137,7 @@ void FireboltClient::OnTransportMessage(const std::string& message) {
         auto json = nlohmann::json::parse(message);
 
         // Check if it's a response (has id and result/error)
-        if (json.contains("id")) {
+        if (json.contains("id") && (json.contains("result") || json.contains("error"))) {
             uint64_t id = json["id"];
 
             std::shared_ptr<IOperationState> operation;
@@ -141,7 +163,6 @@ void FireboltClient::OnTransportMessage(const std::string& message) {
                 if (subMethodIt != m_subscriptionMethods.end()) {
                     eventToCancel = subMethodIt->second;
                     isSubscriptionAck = true;
-                    // Don't erase the mapping - keep it for ID-based event notifications
                 }
             }
 
@@ -152,21 +173,22 @@ void FireboltClient::OnTransportMessage(const std::string& message) {
             // Cancel subscription if this was a subscription ACK with an error
             // Do this after releasing the lock to avoid deadlock
             if (isSubscriptionAck && !eventToCancel.empty() && json.contains("error")) {
-                m_eventRegistry->CancelSubscription(eventToCancel);
+                // Only cancel if the response ID matches the current gateway request ID
+                // This prevents delayed error responses from cancelled subscriptions affecting new listeners
+                uint64_t currentRequestId = m_eventRegistry->GetGatewayRequestId(eventToCancel);
+                if (id == currentRequestId) {
+                    m_eventRegistry->CancelSubscription(eventToCancel);
+                }
+                // Erase the mapping since we've processed this response
+                {
+                    std::lock_guard<std::mutex> lock(m_mutex);
+                    m_subscriptionMethods.erase(id);
+                }
             }
         }
-        // Check if it's a notification (has method and params, no id)
-        else if (json.contains("method") && json.contains("params")) {
-            std::string method = json["method"];
-
-            // Deliver event through EventRegistry
-            m_eventRegistry->DeliverEvent(method, message);
-        }
-        // Check if it's an ID-based notification (has id, method, and params, but no result/error)
-        // Some gateways send events with the subscription ID
-        else if (json.contains("id") && json.contains("method") && json.contains("params") && !json.contains("result") && !json.contains("error")) {
+        // Check if it's an ID-based event notification (has id, but no result/error)
+        else if (json.contains("id") && !json.contains("result") && !json.contains("error")) {
             uint64_t id = json["id"];
-            std::string method = json["method"];
 
             std::string event;
             {
@@ -181,6 +203,18 @@ void FireboltClient::OnTransportMessage(const std::string& message) {
             if (!event.empty()) {
                 m_eventRegistry->DeliverEvent(event, message);
             }
+            // If it has a method field, also deliver via method-based routing for compatibility
+            else if (json.contains("method") && json.contains("params")) {
+                std::string method = json["method"];
+                m_eventRegistry->DeliverEvent(method, message);
+            }
+        }
+        // Check if it's a method-based notification (has method and params, no id)
+        else if (json.contains("method") && json.contains("params")) {
+            std::string method = json["method"];
+
+            // Deliver event through EventRegistry
+            m_eventRegistry->DeliverEvent(method, message);
         }
     } catch (const std::exception& e) {
         // Log error but don't crash

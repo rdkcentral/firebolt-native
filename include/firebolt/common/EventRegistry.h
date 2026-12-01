@@ -125,6 +125,13 @@ public:
      */
     bool IsHandleActive(const std::string& event, uint64_t handleId) const;
 
+    /**
+     * @brief Gets the current gateway request ID for an event
+     * @param event Event name
+     * @return Current gateway request ID, or 0 if event not found
+     */
+    uint64_t GetGatewayRequestId(const std::string& event) const;
+
 private:
     mutable std::mutex m_mutex;
     std::unordered_map<std::string, SharedSubscription> m_subscriptions;

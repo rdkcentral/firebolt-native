@@ -23,6 +23,10 @@
 namespace firebolt {
 namespace common {
 
+// Thread-local tracking of currently executing callbacks
+// Maps event+handleId to indicate which callback is running in this thread
+thread_local std::pair<std::string, uint64_t> s_currentCallback = {"", 0};
+
 EventRegistry::EventRegistry()
     : m_nextHandleId(1) {
 }
@@ -73,6 +77,7 @@ bool EventRegistry::RemoveListener(const std::string& event,
                                    uint64_t& outGatewayRequestId) {
     std::shared_ptr<std::atomic<bool>> activeToWait;
     std::shared_ptr<std::atomic<int>> inflightToWait;
+    bool isCurrentThreadCallback = false;
 
     {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -92,6 +97,11 @@ bool EventRegistry::RemoveListener(const std::string& event,
                 activeToWait = callback.active;
                 inflightToWait = callback.inflightDeliveries;
                 found = true;
+
+                // Check if this is the callback currently executing in this thread
+                if (s_currentCallback.first == event && s_currentCallback.second == handleId) {
+                    isCurrentThreadCallback = true;
+                }
                 break;
             }
         }
@@ -118,7 +128,8 @@ bool EventRegistry::RemoveListener(const std::string& event,
     }
 
     // Wait for in-flight deliveries to complete before returning
-    if (inflightToWait) {
+    // Skip waiting if this is the callback currently executing in this thread (self-removal)
+    if (inflightToWait && !isCurrentThreadCallback) {
         while (inflightToWait->load() > 0) {
             std::this_thread::sleep_for(std::chrono::microseconds(100));
         }
@@ -131,6 +142,7 @@ void EventRegistry::DeliverEvent(const std::string& event, const std::string& ev
     std::vector<std::shared_ptr<std::atomic<bool>>> activeStates;
     std::vector<std::function<void(const std::string&)>> callbacks;
     std::vector<std::shared_ptr<std::atomic<int>>> inflightCounters;
+    std::vector<uint64_t> handleIds;
 
     {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -147,19 +159,25 @@ void EventRegistry::DeliverEvent(const std::string& event, const std::string& ev
                 activeStates.push_back(callbackHandle.active);
                 callbacks.push_back(callbackHandle.callback);
                 inflightCounters.push_back(callbackHandle.inflightDeliveries);
-                (*callbackHandle.inflightDeliveries)++;
+                handleIds.push_back(callbackHandle.handleId);
             }
         }
     }
 
     // Deliver to all active callbacks outside lock
     for (size_t i = 0; i < callbacks.size(); i++) {
+        // Mark this callback as executing in this thread
+        s_currentCallback = {event, handleIds[i]};
+        (*inflightCounters[i])++;
+
         try {
             callbacks[i](eventJson);
         } catch (...) {
             // Log error but don't prevent other callbacks from receiving the event
         }
+
         (*inflightCounters[i])--;
+        s_currentCallback = {"", 0}; // Clear thread-local tracking
     }
 }
 
@@ -167,6 +185,7 @@ void EventRegistry::CancelSubscription(const std::string& event) {
     std::vector<std::shared_ptr<std::atomic<bool>>> activeStates;
     std::vector<std::function<void(const std::string&)>> callbacks;
     std::vector<std::shared_ptr<std::atomic<int>>> inflightCounters;
+    std::vector<uint64_t> handleIds;
 
     {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -184,22 +203,40 @@ void EventRegistry::CancelSubscription(const std::string& event) {
                 activeStates.push_back(callbackHandle.active);
                 callbacks.push_back(callbackHandle.callback);
                 inflightCounters.push_back(callbackHandle.inflightDeliveries);
-                (*callbackHandle.inflightDeliveries)++;
+                handleIds.push_back(callbackHandle.handleId);
             }
         }
 
-        // Remove the subscription
-        m_subscriptions.erase(it);
+        // Don't erase immediately - wait for callbacks to complete first
+        // This prevents use-after-free if concurrent Unsubscribe() returns early
     }
 
     // Deliver cancelled=true to all callbacks outside lock
     for (size_t i = 0; i < callbacks.size(); i++) {
+        s_currentCallback = {event, handleIds[i]};
+        (*inflightCounters[i])++;
+
         try {
             callbacks[i](""); // Empty JSON with cancelled=true indication
         } catch (...) {
             // Log error but don't prevent other callbacks
         }
+
         (*inflightCounters[i])--;
+        s_currentCallback = {"", 0};
+    }
+
+    // Wait for all in-flight callbacks to complete
+    for (size_t i = 0; i < inflightCounters.size(); i++) {
+        while (inflightCounters[i]->load() > 0) {
+            std::this_thread::sleep_for(std::chrono::microseconds(100));
+        }
+    }
+
+    // Now it's safe to erase the subscription
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_subscriptions.erase(event);
     }
 }
 
@@ -207,6 +244,8 @@ void EventRegistry::CancelAll() {
     std::vector<std::shared_ptr<std::atomic<bool>>> activeStates;
     std::vector<std::function<void(const std::string&)>> callbacks;
     std::vector<std::shared_ptr<std::atomic<int>>> inflightCounters;
+    std::vector<std::string> events;
+    std::vector<uint64_t> handleIds;
 
     {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -219,23 +258,41 @@ void EventRegistry::CancelAll() {
                     activeStates.push_back(callbackHandle.active);
                     callbacks.push_back(callbackHandle.callback);
                     inflightCounters.push_back(callbackHandle.inflightDeliveries);
-                    (*callbackHandle.inflightDeliveries)++;
+                    events.push_back(event);
+                    handleIds.push_back(callbackHandle.handleId);
                 }
             }
         }
 
-        // Clear all subscriptions
-        m_subscriptions.clear();
+        // Don't clear immediately - wait for callbacks to complete first
     }
 
     // Deliver cancelled=true to all callbacks outside lock
     for (size_t i = 0; i < callbacks.size(); i++) {
+        s_currentCallback = {events[i], handleIds[i]};
+        (*inflightCounters[i])++;
+
         try {
             callbacks[i](""); // Empty JSON with cancelled=true indication
         } catch (...) {
             // Log error but don't prevent other callbacks
         }
+
         (*inflightCounters[i])--;
+        s_currentCallback = {"", 0};
+    }
+
+    // Wait for all in-flight callbacks to complete
+    for (size_t i = 0; i < inflightCounters.size(); i++) {
+        while (inflightCounters[i]->load() > 0) {
+            std::this_thread::sleep_for(std::chrono::microseconds(100));
+        }
+    }
+
+    // Now it's safe to clear all subscriptions
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_subscriptions.clear();
     }
 }
 
@@ -255,6 +312,17 @@ bool EventRegistry::IsHandleActive(const std::string& event, uint64_t handleId) 
     }
 
     return false;
+}
+
+uint64_t EventRegistry::GetGatewayRequestId(const std::string& event) const {
+    std::lock_guard<std::mutex> lock(m_mutex);
+
+    auto it = m_subscriptions.find(event);
+    if (it == m_subscriptions.end()) {
+        return 0; // Event not found
+    }
+
+    return it->second.gatewayRequestId;
 }
 
 } // namespace common

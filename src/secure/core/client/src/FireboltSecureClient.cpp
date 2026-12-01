@@ -30,16 +30,27 @@ namespace core {
 
 void SecureMessageCallbackWrapper::OnMessageReceived(const std::vector<uint8_t>& data) {
     // Check if client is still alive before invoking callback
-    if (m_lifetime && m_lifetime->alive.load()) {
-        m_lifetime->inflightCallbacks++;
-        try {
-            if (m_client) {
-                m_client->OnTransportMessage(data);
+    // Use the lifetime mutex to make the check+increment atomic
+    if (m_lifetime) {
+        std::unique_lock<std::mutex> lock(m_lifetime->mutex);
+        if (m_lifetime->alive.load()) {
+            m_lifetime->inflightCallbacks++;
+            // Unlock before invoking the callback to avoid deadlock
+            lock.unlock();
+
+            try {
+                if (m_client) {
+                    m_client->OnTransportMessage(data);
+                }
+            } catch (...) {
+                // Log error but don't crash
             }
-        } catch (...) {
-            // Log error but don't crash
+
+            // Re-lock to decrement and notify
+            lock.lock();
+            m_lifetime->inflightCallbacks--;
+            m_lifetime->cv.notify_all();
         }
-        m_lifetime->inflightCallbacks--;
     }
 }
 
@@ -130,16 +141,45 @@ void FireboltSecureClient::OnTransportMessage(const std::vector<uint8_t>& data) 
             // Cancel subscription if this was a subscription ACK with an error
             // Do this after releasing the lock to avoid deadlock
             if (isSubscriptionAck && !eventToCancel.empty() && json.contains("error")) {
-                m_eventRegistry->CancelSubscription(eventToCancel);
+                // Only cancel if the response ID matches the current gateway request ID
+                // This prevents delayed error responses from cancelled subscriptions affecting new listeners
+                uint64_t currentRequestId = m_eventRegistry->GetGatewayRequestId(eventToCancel);
+                if (requestId == currentRequestId) {
+                    m_eventRegistry->CancelSubscription(eventToCancel);
+                }
+                // Erase the mapping since we've processed this response
+                {
+                    std::lock_guard<std::mutex> lock(m_mutex);
+                    m_subscriptionMethods.erase(requestId);
+                }
             }
         }
-        // Check if it's a notification (has method and params, no id)
-        else if (json.contains("method") && json.contains("params")) {
-            std::string method = json["method"];
+        // Check if it's an ID-based event notification (has no result/error)
+        else {
+            std::string event;
 
-            // Deliver event through EventRegistry
-            m_eventRegistry->DeliverEvent(method, jsonRpc);
+            {
+                std::lock_guard<std::mutex> lock(m_mutex);
+                auto subMethodIt = m_subscriptionMethods.find(requestId);
+                if (subMethodIt != m_subscriptionMethods.end()) {
+                    event = subMethodIt->second;
+                }
+            }
+
+            // If we found the subscription, deliver the event
+            if (!event.empty()) {
+                m_eventRegistry->DeliverEvent(event, jsonRpc);
+            }
+            // If it has a method field, also deliver via method-based routing for compatibility
+            else if (json.contains("method") && json.contains("params")) {
+                std::string method = json["method"];
+                m_eventRegistry->DeliverEvent(method, jsonRpc);
+            }
         }
+    } catch (const std::exception& e) {
+        // Log error but don't crash
+    }
+}
         // Check if it's an ID-based notification (has id, method, and params, but no result/error)
         // Some gateways send events with the subscription ID
         else if (json.contains("id") && json.contains("method") && json.contains("params") && !json.contains("result") && !json.contains("error")) {
