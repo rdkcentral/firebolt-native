@@ -17,13 +17,14 @@
  */
 
 #include "firebolt/common/EventRegistry.h"
+#include <thread>
+#include <chrono>
 
 namespace firebolt {
 namespace common {
 
 EventRegistry::EventRegistry()
-    : m_nextHandleId(1)
-    , m_nextRequestId(1) {
+    : m_nextHandleId(1) {
 }
 
 EventRegistry::~EventRegistry() {
@@ -32,6 +33,7 @@ EventRegistry::~EventRegistry() {
 
 bool EventRegistry::AddListener(const std::string& event,
                                 std::function<void(const std::string&)> callback,
+                                uint64_t requestId,
                                 uint64_t& outHandleId,
                                 uint64_t& outGatewayRequestId) {
     std::lock_guard<std::mutex> lock(m_mutex);
@@ -42,8 +44,10 @@ bool EventRegistry::AddListener(const std::string& event,
         SharedSubscription subscription;
         subscription.listenerCount = 1;
         subscription.gatewaySubscribed = false;
-        subscription.gatewayRequestId = m_nextRequestId++;
-        subscription.callbacks.push_back({m_nextHandleId++, std::move(callback), true});
+        subscription.gatewayRequestId = requestId;
+        auto active = std::make_shared<std::atomic<bool>>(true);
+        auto inflight = std::make_shared<std::atomic<int>>(0);
+        subscription.callbacks.push_back({m_nextHandleId++, std::move(callback), active, inflight});
 
         m_subscriptions[event] = subscription;
 
@@ -54,7 +58,9 @@ bool EventRegistry::AddListener(const std::string& event,
         // Subsequent listener - just add to existing subscription
         SharedSubscription& subscription = it->second;
         subscription.listenerCount++;
-        subscription.callbacks.push_back({m_nextHandleId++, std::move(callback), true});
+        auto active = std::make_shared<std::atomic<bool>>(true);
+        auto inflight = std::make_shared<std::atomic<int>>(0);
+        subscription.callbacks.push_back({m_nextHandleId++, std::move(callback), active, inflight});
 
         outHandleId = m_nextHandleId - 1;
         outGatewayRequestId = subscription.gatewayRequestId;
@@ -65,49 +71,64 @@ bool EventRegistry::AddListener(const std::string& event,
 bool EventRegistry::RemoveListener(const std::string& event,
                                    uint64_t handleId,
                                    uint64_t& outGatewayRequestId) {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::shared_ptr<std::atomic<bool>> activeToWait;
+    std::shared_ptr<std::atomic<int>> inflightToWait;
 
-    auto it = m_subscriptions.find(event);
-    if (it == m_subscriptions.end()) {
-        return false; // Event not found
-    }
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
 
-    SharedSubscription& subscription = it->second;
+        auto it = m_subscriptions.find(event);
+        if (it == m_subscriptions.end()) {
+            return false; // Event not found
+        }
 
-    // Find and remove the callback
-    bool found = false;
-    for (auto& callback : subscription.callbacks) {
-        if (callback.handleId == handleId && callback.active) {
-            callback.active = false;
-            found = true;
-            break;
+        SharedSubscription& subscription = it->second;
+
+        // Find and deactivate the callback
+        bool found = false;
+        for (auto& callback : subscription.callbacks) {
+            if (callback.handleId == handleId && *callback.active) {
+                *callback.active = false;
+                activeToWait = callback.active;
+                inflightToWait = callback.inflightDeliveries;
+                found = true;
+                break;
+            }
+        }
+
+        if (!found) {
+            return false; // Handle not found
+        }
+
+        subscription.listenerCount--;
+
+        // If this was the last listener, remove the subscription
+        if (subscription.listenerCount == 0) {
+            outGatewayRequestId = subscription.gatewayRequestId;
+            m_subscriptions.erase(it);
+        } else {
+            // Clean up inactive callbacks periodically
+            subscription.callbacks.erase(
+                std::remove_if(subscription.callbacks.begin(), subscription.callbacks.end(),
+                              [](const CallbackHandle& h) { return !*h.active; }),
+                subscription.callbacks.end());
         }
     }
 
-    if (!found) {
-        return false; // Handle not found
+    // Wait for in-flight deliveries to complete before returning
+    if (inflightToWait) {
+        while (inflightToWait->load() > 0) {
+            std::this_thread::sleep_for(std::chrono::microseconds(100));
+        }
     }
 
-    subscription.listenerCount--;
-
-    // If this was the last listener, remove the subscription
-    if (subscription.listenerCount == 0) {
-        outGatewayRequestId = subscription.gatewayRequestId;
-        m_subscriptions.erase(it);
-        return true; // Gateway unsubscribe call needed
-    } else {
-        // Clean up inactive callbacks periodically
-        subscription.callbacks.erase(
-            std::remove_if(subscription.callbacks.begin(), subscription.callbacks.end(),
-                          [](const CallbackHandle& h) { return !h.active; }),
-            subscription.callbacks.end());
-
-        return false; // No gateway call needed
-    }
+    return (activeToWait != nullptr);
 }
 
 void EventRegistry::DeliverEvent(const std::string& event, const std::string& eventJson) {
-    std::vector<CallbackHandle> callbacksCopy;
+    std::vector<std::shared_ptr<std::atomic<bool>>> activeStates;
+    std::vector<std::function<void(const std::string&)>> callbacks;
+    std::vector<std::shared_ptr<std::atomic<int>>> inflightCounters;
 
     {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -117,27 +138,33 @@ void EventRegistry::DeliverEvent(const std::string& event, const std::string& ev
             return; // No listeners for this event
         }
 
-        // Copy callbacks to deliver outside lock
+        // Copy callbacks and their shared state to deliver outside lock
         const SharedSubscription& subscription = it->second;
-        for (const auto& callback : subscription.callbacks) {
-            if (callback.active) {
-                callbacksCopy.push_back(callback);
+        for (const auto& callbackHandle : subscription.callbacks) {
+            if (*callbackHandle.active) {
+                activeStates.push_back(callbackHandle.active);
+                callbacks.push_back(callbackHandle.callback);
+                inflightCounters.push_back(callbackHandle.inflightDeliveries);
+                (*callbackHandle.inflightDeliveries)++;
             }
         }
     }
 
     // Deliver to all active callbacks outside lock
-    for (const auto& callback : callbacksCopy) {
+    for (size_t i = 0; i < callbacks.size(); i++) {
         try {
-            callback.callback(eventJson);
+            callbacks[i](eventJson);
         } catch (...) {
             // Log error but don't prevent other callbacks from receiving the event
         }
+        (*inflightCounters[i])--;
     }
 }
 
 void EventRegistry::CancelSubscription(const std::string& event) {
-    std::vector<CallbackHandle> callbacksCopy;
+    std::vector<std::shared_ptr<std::atomic<bool>>> activeStates;
+    std::vector<std::function<void(const std::string&)>> callbacks;
+    std::vector<std::shared_ptr<std::atomic<int>>> inflightCounters;
 
     {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -147,12 +174,15 @@ void EventRegistry::CancelSubscription(const std::string& event) {
             return; // Event not found
         }
 
-        // Copy callbacks to deliver outside lock
+        // Deactivate and copy callbacks to deliver outside lock
         SharedSubscription& subscription = it->second;
-        for (auto& callback : subscription.callbacks) {
-            if (callback.active) {
-                callback.active = false;
-                callbacksCopy.push_back(callback);
+        for (auto& callbackHandle : subscription.callbacks) {
+            if (*callbackHandle.active) {
+                *callbackHandle.active = false;
+                activeStates.push_back(callbackHandle.active);
+                callbacks.push_back(callbackHandle.callback);
+                inflightCounters.push_back(callbackHandle.inflightDeliveries);
+                (*callbackHandle.inflightDeliveries)++;
             }
         }
 
@@ -161,31 +191,35 @@ void EventRegistry::CancelSubscription(const std::string& event) {
     }
 
     // Deliver cancelled=true to all callbacks outside lock
-    for (const auto& callback : callbacksCopy) {
+    for (size_t i = 0; i < callbacks.size(); i++) {
         try {
-            callback.callback(""); // Empty JSON with cancelled=true indication
+            callbacks[i](""); // Empty JSON with cancelled=true indication
         } catch (...) {
             // Log error but don't prevent other callbacks
         }
+        (*inflightCounters[i])--;
     }
 }
 
 void EventRegistry::CancelAll() {
-    std::vector<std::vector<CallbackHandle>> allCallbacks;
+    std::vector<std::shared_ptr<std::atomic<bool>>> activeStates;
+    std::vector<std::function<void(const std::string&)>> callbacks;
+    std::vector<std::shared_ptr<std::atomic<int>>> inflightCounters;
 
     {
         std::lock_guard<std::mutex> lock(m_mutex);
 
-        // Collect all callbacks
+        // Collect and deactivate all callbacks
         for (auto& [event, subscription] : m_subscriptions) {
-            std::vector<CallbackHandle> callbacksCopy;
-            for (auto& callback : subscription.callbacks) {
-                if (callback.active) {
-                    callback.active = false;
-                    callbacksCopy.push_back(callback);
+            for (auto& callbackHandle : subscription.callbacks) {
+                if (*callbackHandle.active) {
+                    *callbackHandle.active = false;
+                    activeStates.push_back(callbackHandle.active);
+                    callbacks.push_back(callbackHandle.callback);
+                    inflightCounters.push_back(callbackHandle.inflightDeliveries);
+                    (*callbackHandle.inflightDeliveries)++;
                 }
             }
-            allCallbacks.push_back(std::move(callbacksCopy));
         }
 
         // Clear all subscriptions
@@ -193,15 +227,32 @@ void EventRegistry::CancelAll() {
     }
 
     // Deliver cancelled=true to all callbacks outside lock
-    for (const auto& callbacks : allCallbacks) {
-        for (const auto& callback : callbacks) {
-            try {
-                callback.callback(""); // Empty JSON with cancelled=true indication
-            } catch (...) {
-                // Log error but don't prevent other callbacks
-            }
+    for (size_t i = 0; i < callbacks.size(); i++) {
+        try {
+            callbacks[i](""); // Empty JSON with cancelled=true indication
+        } catch (...) {
+            // Log error but don't prevent other callbacks
+        }
+        (*inflightCounters[i])--;
+    }
+}
+
+bool EventRegistry::IsHandleActive(const std::string& event, uint64_t handleId) const {
+    std::lock_guard<std::mutex> lock(m_mutex);
+
+    auto it = m_subscriptions.find(event);
+    if (it == m_subscriptions.end()) {
+        return false; // Event not found
+    }
+
+    const SharedSubscription& subscription = it->second;
+    for (const auto& callbackHandle : subscription.callbacks) {
+        if (callbackHandle.handleId == handleId && *callbackHandle.active) {
+            return true;
         }
     }
+
+    return false;
 }
 
 } // namespace common

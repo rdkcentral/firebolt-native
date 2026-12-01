@@ -42,15 +42,9 @@ bool ExampleTransport::send(const std::string& message) {
     if (!m_connected) {
         return false;
     }
+    m_lastSentMessage = message;
     m_messageQueue.push(message);
-    
-    // Simulate receiving a message by calling the callback
-    if (m_messageCallback && !m_messageQueue.empty()) {
-        std::string msg = m_messageQueue.front();
-        m_messageQueue.pop();
-        m_messageCallback(msg);
-    }
-    
+
     return true;
 }
 
@@ -73,6 +67,14 @@ void ExampleTransport::InjectMessage(const std::string& message) {
     if (m_messageCallback) {
         m_messageCallback(message);
     }
+}
+
+std::string ExampleTransport::GetLastSentMessage() const {
+    return m_lastSentMessage;
+}
+
+void ExampleTransport::ClearLastSentMessage() {
+    m_lastSentMessage.clear();
 }
 
 } // namespace transport

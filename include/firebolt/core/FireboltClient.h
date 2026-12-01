@@ -50,41 +50,57 @@ using EventCallback = std::function<void(const T&, bool cancelled)>;
 class FireboltClient;
 
 /**
+ * @brief Lifetime state for callback wrappers
+ *
+ * Shared between client and callback wrappers to safely detect client destruction.
+ * When the client is destroyed, this state is invalidated, preventing callbacks
+ * from accessing destroyed client state.
+ */
+struct ClientLifetimeState {
+    std::atomic<bool> alive{true};
+    std::atomic<int> inflightCallbacks{0};
+    std::mutex mutex;
+    std::condition_variable cv;
+};
+
+/**
  * @brief Lifetime-safe wrapper for transport message callbacks
  *
- * Holds a raw pointer to the client and safely handles the case where
- * the client is destroyed before a callback is invoked. The wrapper itself
- * is held by shared_ptr in the callback, so it outlives the client if needed.
+ * Holds a shared lifetime state to safely handle client destruction.
+ * The wrapper is held by shared_ptr in the callback, so it outlives the client.
  */
 class MessageCallbackWrapper {
 public:
-    explicit MessageCallbackWrapper(FireboltClient* client)
-        : m_client(client) {
+    explicit MessageCallbackWrapper(FireboltClient* client, std::shared_ptr<ClientLifetimeState> lifetime)
+        : m_client(client)
+        , m_lifetime(std::move(lifetime)) {
     }
-    
+
     void OnMessageReceived(const std::string& message);
 
 private:
-    FireboltClient* m_client;  // Raw pointer; safe because we check m_isShutdown
+    FireboltClient* m_client;
+    std::shared_ptr<ClientLifetimeState> m_lifetime;
 };
 
 /**
  * @brief Lifetime-safe wrapper for transport connection status callbacks
  *
- * Holds a raw pointer to the client and safely handles the case where
- * the client is destroyed before a callback is invoked. The wrapper itself
- * is held by shared_ptr in the callback, so it outlives the client if needed.
+ * Holds a shared lifetime state to safely handle client destruction.
+ * The wrapper is held by shared_ptr in the callback, so it outlives the client.
  */
 class ConnectionCallbackWrapper {
 public:
-    explicit ConnectionCallbackWrapper(FireboltClient* client)
-        : m_client(client) {
+    explicit ConnectionCallbackWrapper(FireboltClient* client, std::shared_ptr<ClientLifetimeState> lifetime)
+        : m_client(client)
+        , m_lifetime(std::move(lifetime)) {
     }
-    
+
     void OnConnectionStatusChanged(bool connected, const std::string& errorInfo);
 
 private:
-    FireboltClient* m_client;  // Raw pointer; safe because we check m_isShutdown
+    FireboltClient* m_client;
+    std::shared_ptr<ClientLifetimeState> m_lifetime;
 };
 
 /**
@@ -132,6 +148,13 @@ public:
     FireboltSubscription Subscribe(const std::string& event, EventCallback<T> listener);
 
     /**
+     * @brief Sends an unsubscribe request to the gateway
+     * @param event Event name to unsubscribe from
+     * @param gatewayRequestId Request ID to use for the unsubscribe call
+     */
+    void SendUnsubscribeRequest(const std::string& event, uint64_t gatewayRequestId);
+
+    /**
      * @brief Gets an interface implementation
      * @tparam T Interface type
      * @return Reference to the interface
@@ -150,13 +173,14 @@ private:
     std::shared_ptr<IFireboltTextTransport> m_transport;
     uint64_t m_nextRequestId;
     std::unordered_map<uint64_t, std::shared_ptr<IOperationState>> m_pendingRequests;
-    EventRegistry m_eventRegistry;
+    std::shared_ptr<EventRegistry> m_eventRegistry;
     std::unordered_map<uint64_t, std::string> m_subscriptionMethods;  // Map request ID to event name for failure handling
-    
+    std::shared_ptr<ClientLifetimeState> m_lifetimeState;
+
     // Per-client interface registry using type_index as key and shared_ptr for lifetime management
     // Maps type_index to a shared_ptr that deletes the interface instance
     std::unordered_map<std::type_index, std::shared_ptr<void>> m_interfaceRegistry;
-    
+
     std::mutex m_mutex;
     bool m_isShutdown = false;
 };
@@ -216,6 +240,12 @@ FireboltSubscription FireboltClient::Subscribe(const std::string& event, EventCa
     uint64_t handleId;
     uint64_t gatewayRequestId;
 
+    // Allocate request ID from the same sequence as Send()
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        gatewayRequestId = m_nextRequestId++;
+    }
+
     // Type-erase the callback and add to EventRegistry
     // The callback will parse the JSON string and invoke the typed listener
     auto typeErasedCallback = [listener](const std::string& eventJson) {
@@ -230,35 +260,44 @@ FireboltSubscription FireboltClient::Subscribe(const std::string& event, EventCa
         }
     };
 
-    bool needsGatewayCall = m_eventRegistry.AddListener(event, typeErasedCallback, handleId, gatewayRequestId);
+    bool needsGatewayCall = m_eventRegistry->AddListener(event, typeErasedCallback, gatewayRequestId, handleId, gatewayRequestId);
 
     // Open transport if disconnected
     if (!m_transport->isConnected()) {
         if (!m_transport->open()) {
             // Connection failed - cancel the subscription
-            m_eventRegistry.CancelSubscription(event);
-            return FireboltSubscription(nullptr, "", 0); // Return invalid subscription
+            m_eventRegistry->CancelSubscription(event);
+            return FireboltSubscription(nullptr, "", 0, nullptr); // Return invalid subscription
         }
     }
 
     // Send subscription request if this is the first listener
     if (needsGatewayCall) {
-        std::string requestJson = BuildJsonRpcRequest(gatewayRequestId, event, true);
-        if (!m_transport->send(requestJson)) {
-            // Send failed - cancel the subscription
-            m_eventRegistry.CancelSubscription(event);
-            return FireboltSubscription(nullptr, "", 0);
-        }
-
-        // Store the event name for failure handling
+        // Register the mapping BEFORE sending to handle synchronous responses
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             m_subscriptionMethods[gatewayRequestId] = event;
         }
+
+        std::string requestJson = BuildJsonRpcRequest(gatewayRequestId, event, true);
+        if (!m_transport->send(requestJson)) {
+            // Send failed - cancel the subscription and remove mapping
+            {
+                std::lock_guard<std::mutex> lock(m_mutex);
+                m_subscriptionMethods.erase(gatewayRequestId);
+            }
+            m_eventRegistry->CancelSubscription(event);
+            return FireboltSubscription(nullptr, "", 0, nullptr);
+        }
     }
 
-    // Return a subscription handle
-    return FireboltSubscription(&m_eventRegistry, event, handleId);
+    // Create unsubscribe callback that sends the gateway request when the last listener is removed
+    auto unsubscribeCallback = [this](const std::string& evt, uint64_t reqId) {
+        this->SendUnsubscribeRequest(evt, reqId);
+    };
+
+    // Return a subscription handle with the unsubscribe callback
+    return FireboltSubscription(m_eventRegistry, event, handleId, unsubscribeCallback);
 }
 
 template<typename T>

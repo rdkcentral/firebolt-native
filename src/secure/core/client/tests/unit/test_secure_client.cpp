@@ -170,7 +170,9 @@ TEST(LifecycleSecureTest, InterfaceSendsAndSubscribesWithCoreMethodNames) {
 
     auto& lifecycle = firebolt::secure::core::lifecycle::LifecycleInterface(client);
     auto operation = lifecycle.GetLifecycleState();
-    auto subscription = lifecycle.OnStateChanged([](const firebolt::secure::core::lifecycle::LifecycleState&) {});
+    auto subscription = lifecycle.OnStateChanged([](const firebolt::secure::core::lifecycle::LifecycleState&, bool cancelled) {
+        (void)cancelled;
+    });
 
     ASSERT_EQ(transport->sent.size(), 2u);
     EXPECT_EQ(SentMethod(*transport, 0), "lifecycle.state");

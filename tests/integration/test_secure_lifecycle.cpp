@@ -116,8 +116,10 @@ Observed RunLifecycleFlow(LifecycleT& lifecycle, DeviceT& device) {
         observed.state = result.Value().state;
     }
 
-    auto subscription = lifecycle.OnStateChanged([&observed](const auto& state) {
-        observed.events.push_back(state.state);
+    auto subscription = lifecycle.OnStateChanged([&observed](const auto& state, bool cancelled) {
+        if (!cancelled) {
+            observed.events.push_back(state.state);
+        }
     });
     device.emitStateChanged();
     return observed;
@@ -142,8 +144,10 @@ TEST(SecureLifecycleIntegration, OnStateChangedDeliversEventsThroughEnvelope) {
     firebolt::secure::core::lifecycle::Lifecycle lifecycle(client);
 
     std::vector<std::string> events;
-    auto subscription = lifecycle.OnStateChanged([&events](const auto& state) {
-        events.push_back(state.state);
+    auto subscription = lifecycle.OnStateChanged([&events](const auto& state, bool cancelled) {
+        if (!cancelled) {
+            events.push_back(state.state);
+        }
     });
     device->emitStateChanged();
 
@@ -226,8 +230,10 @@ TEST(SecureLifecycleIntegration, OnStateChangedDeliversParamsBasedEvents) {
     firebolt::secure::core::lifecycle::Lifecycle lifecycle(client);
 
     std::vector<std::string> events;
-    auto subscription = lifecycle.OnStateChanged([&events](const auto& state) {
-        events.push_back(state.state);
+    auto subscription = lifecycle.OnStateChanged([&events](const auto& state, bool cancelled) {
+        if (!cancelled) {
+            events.push_back(state.state);
+        }
     });
     device->emitStateChanged();
 

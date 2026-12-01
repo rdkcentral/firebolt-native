@@ -18,8 +18,11 @@
 
 #pragma once
 
+#include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -32,11 +35,13 @@ namespace common {
  * @brief Handle for an individual event listener
  *
  * Stores the callback and metadata for a single listener on an event.
+ * Uses shared_ptr for activity tracking to prevent use-after-free during concurrent removal.
  */
 struct CallbackHandle {
     uint64_t handleId;
     std::function<void(const std::string&)> callback;
-    bool active;
+    std::shared_ptr<std::atomic<bool>> active;
+    std::shared_ptr<std::atomic<int>> inflightDeliveries;
 };
 
 /**
@@ -72,12 +77,14 @@ public:
      * @brief Adds a listener to an event
      * @param event Event name (e.g., "lifecycle2.onStateChanged")
      * @param callback Callback to invoke when event is received
+     * @param requestId Request ID to use for the gateway call (allocated by client)
      * @param outHandleId Returns the handle ID for this listener
-     * @param outGatewayRequestId Returns the request ID for gateway call
+     * @param outGatewayRequestId Returns the request ID for gateway call (same as requestId)
      * @return true if gateway subscribe call is needed (first listener)
      */
     bool AddListener(const std::string& event,
                      std::function<void(const std::string&)> callback,
+                     uint64_t requestId,
                      uint64_t& outHandleId,
                      uint64_t& outGatewayRequestId);
 
@@ -110,11 +117,18 @@ public:
      */
     void CancelAll();
 
+    /**
+     * @brief Checks if a handle is still active in the registry
+     * @param event Event name
+     * @param handleId Handle ID to check
+     * @return true if handle is active, false otherwise
+     */
+    bool IsHandleActive(const std::string& event, uint64_t handleId) const;
+
 private:
-    std::mutex m_mutex;
+    mutable std::mutex m_mutex;
     std::unordered_map<std::string, SharedSubscription> m_subscriptions;
     uint64_t m_nextHandleId;
-    uint64_t m_nextRequestId;
 };
 
 } // namespace common

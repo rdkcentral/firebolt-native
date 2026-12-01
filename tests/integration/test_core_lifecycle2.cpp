@@ -129,8 +129,61 @@ TEST(Lifecycle2Integration, WireProtocolCompliance)
     Lifecycle2 lifecycle2(client);
 
     // Subscribe and check that the request contains "listen": true
-    // This requires inspecting the transport's sent messages
-    // For now, we'll skip this test as it requires transport inspection capabilities
+    transport->ClearLastSentMessage();
+    auto subscription = lifecycle2.OnStateChanged([](const StateChangedEvent&, bool cancelled) {
+        // Callback
+    });
+
+    std::string subscribeRequest = transport->GetLastSentMessage();
+    ASSERT_FALSE(subscribeRequest.empty());
+
+    // Verify subscribe request contains "listen": true
+    auto subscribeJson = nlohmann::json::parse(subscribeRequest);
+    ASSERT_TRUE(subscribeJson.contains("params"));
+    ASSERT_TRUE(subscribeJson["params"].contains("listen"));
+    ASSERT_TRUE(subscribeJson["params"]["listen"].get<bool>());
+
+    // Unsubscribe and check that the request contains "listen": false
+    transport->ClearLastSentMessage();
+    subscription.Unsubscribe();
+
+    std::string unsubscribeRequest = transport->GetLastSentMessage();
+    ASSERT_FALSE(unsubscribeRequest.empty());
+
+    // Verify unsubscribe request contains "listen": false
+    auto unsubscribeJson = nlohmann::json::parse(unsubscribeRequest);
+    ASSERT_TRUE(unsubscribeJson.contains("params"));
+    ASSERT_TRUE(unsubscribeJson["params"].contains("listen"));
+    ASSERT_FALSE(unsubscribeJson["params"]["listen"].get<bool>());
+}
+
+TEST(Lifecycle2Integration, SubscriptionHandleLifetimeSafety)
+{
+    auto transport = std::make_shared<transport::ExampleTransport>();
+
+    // Create a pointer to subscription handle that outlives the client
+    std::unique_ptr<firebolt::common::FireboltSubscription> subscription;
+
+    {
+        FireboltClient client(transport);
+        Lifecycle2 lifecycle2(client);
+
+        // Subscribe and store the handle
+        subscription = std::make_unique<firebolt::common::FireboltSubscription>(
+            lifecycle2.OnStateChanged([](const StateChangedEvent&, bool cancelled) {
+                // Callback
+            })
+        );
+
+        ASSERT_TRUE(subscription->IsValid());
+    } // client goes out of scope here
+
+    // Subscription handle should now be invalid (registry expired)
+    ASSERT_FALSE(subscription->IsValid());
+
+    // Calling Unsubscribe on an expired handle should be safe (no-op)
+    bool result = subscription->Unsubscribe();
+    ASSERT_FALSE(result); // Should return false since registry is expired
 }
 
 } // namespace test

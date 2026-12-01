@@ -20,38 +20,57 @@
 #include "firebolt/common/IOperationState.h"
 #include "firebolt/common/Logging.h"
 #include <nlohmann/json.hpp>
+#include <thread>
+#include <chrono>
 
 namespace firebolt {
 namespace core {
 
 void MessageCallbackWrapper::OnMessageReceived(const std::string& message) {
-    // Safe to access m_client: if it was destroyed, m_isShutdown will prevent access to stale state
-    if (m_client) {
-        m_client->OnTransportMessage(message);
+    // Check if client is still alive before invoking callback
+    if (m_lifetime && m_lifetime->alive.load()) {
+        m_lifetime->inflightCallbacks++;
+        try {
+            if (m_client) {
+                m_client->OnTransportMessage(message);
+            }
+        } catch (...) {
+            // Log error but don't crash
+        }
+        m_lifetime->inflightCallbacks--;
     }
 }
 
 void ConnectionCallbackWrapper::OnConnectionStatusChanged(bool connected, const std::string& errorInfo) {
-    // Safe to access m_client: if it was destroyed, m_isShutdown will prevent access to stale state
-    if (m_client) {
-        m_client->OnConnectionStatusChanged(connected, errorInfo);
+    // Check if client is still alive before invoking callback
+    if (m_lifetime && m_lifetime->alive.load()) {
+        m_lifetime->inflightCallbacks++;
+        try {
+            if (m_client) {
+                m_client->OnConnectionStatusChanged(connected, errorInfo);
+            }
+        } catch (...) {
+            // Log error but don't crash
+        }
+        m_lifetime->inflightCallbacks--;
     }
 }
 
 FireboltClient::FireboltClient(std::shared_ptr<IFireboltTextTransport> transport)
     : m_transport(transport)
     , m_nextRequestId(1)
+    , m_eventRegistry(std::make_shared<EventRegistry>())
+    , m_lifetimeState(std::make_shared<ClientLifetimeState>())
     , m_isShutdown(false) {
-    
+
     // Register transport callback with lifetime-safe wrapper
-    // Create a shared_ptr to a wrapper object that handles the callback safely
-    auto callbackWrapper = std::make_shared<MessageCallbackWrapper>(this);
+    auto callbackWrapper = std::make_shared<MessageCallbackWrapper>(this, m_lifetimeState);
     m_transport->onMessageReceived([callbackWrapper](const std::string& message) {
         callbackWrapper->OnMessageReceived(message);
     });
-    
+
     // Register connection status callback with lifetime-safe wrapper
-    auto connectionCallbackWrapper = std::make_shared<ConnectionCallbackWrapper>(this);
+    auto connectionCallbackWrapper = std::make_shared<ConnectionCallbackWrapper>(this, m_lifetimeState);
     m_transport->onConnectionStatusChanged([connectionCallbackWrapper](bool connected, const std::string& errorInfo) {
         connectionCallbackWrapper->OnConnectionStatusChanged(connected, errorInfo);
     });
@@ -62,31 +81,47 @@ FireboltClient::~FireboltClient() {
 }
 
 void FireboltClient::shutdown() {
+    // Invalidate lifetime state to prevent new callbacks
+    if (m_lifetimeState) {
+        m_lifetimeState->alive = false;
+    }
+
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_isShutdown = true;
     }
-    
+
     // Disconnect the transport to stop receiving messages and unregister callbacks
     m_transport->disconnect();
+
+    // Wait for in-flight callbacks to complete
+    if (m_lifetimeState) {
+        std::unique_lock<std::mutex> lock(m_lifetimeState->mutex);
+        m_lifetimeState->cv.wait(lock, [this] {
+            return m_lifetimeState->inflightCallbacks == 0;
+        });
+    }
 }
 
 void FireboltClient::OnConnectionStatusChanged(bool connected, const std::string& /* errorInfo */) {
     if (!connected) {
         // Connection lost - cancel all subscriptions
-        m_eventRegistry.CancelAll();
+        m_eventRegistry->CancelAll();
     }
 }
 
 void FireboltClient::OnTransportMessage(const std::string& message) {
     try {
         auto json = nlohmann::json::parse(message);
-        
+
         // Check if it's a response (has id and result/error)
         if (json.contains("id")) {
             uint64_t id = json["id"];
-            
+
             std::shared_ptr<IOperationState> operation;
+            std::string eventToCancel;
+            bool isSubscriptionAck = false;
+
             {
                 std::lock_guard<std::mutex> lock(m_mutex);
 
@@ -100,31 +135,52 @@ void FireboltClient::OnTransportMessage(const std::string& message) {
                     operation = reqIt->second;
                     m_pendingRequests.erase(reqIt);
                 }
-                
+
                 // Check if this is a subscription response
                 auto subMethodIt = m_subscriptionMethods.find(id);
                 if (subMethodIt != m_subscriptionMethods.end()) {
-                    std::string event = subMethodIt->second;
-                    
-                    // Check for error - cancel subscription if failed
-                    if (json.contains("error")) {
-                        m_eventRegistry.CancelSubscription(event);
-                    }
-                    // On success, the subscription is now active (no action needed)
-                    
-                    m_subscriptionMethods.erase(subMethodIt);
+                    eventToCancel = subMethodIt->second;
+                    isSubscriptionAck = true;
+                    // Don't erase the mapping - keep it for ID-based event notifications
                 }
             }
+
             if (operation) {
                 operation->Complete(message);
+            }
+
+            // Cancel subscription if this was a subscription ACK with an error
+            // Do this after releasing the lock to avoid deadlock
+            if (isSubscriptionAck && !eventToCancel.empty() && json.contains("error")) {
+                m_eventRegistry->CancelSubscription(eventToCancel);
             }
         }
         // Check if it's a notification (has method and params, no id)
         else if (json.contains("method") && json.contains("params")) {
             std::string method = json["method"];
-            
+
             // Deliver event through EventRegistry
-            m_eventRegistry.DeliverEvent(method, message);
+            m_eventRegistry->DeliverEvent(method, message);
+        }
+        // Check if it's an ID-based notification (has id, method, and params, but no result/error)
+        // Some gateways send events with the subscription ID
+        else if (json.contains("id") && json.contains("method") && json.contains("params") && !json.contains("result") && !json.contains("error")) {
+            uint64_t id = json["id"];
+            std::string method = json["method"];
+
+            std::string event;
+            {
+                std::lock_guard<std::mutex> lock(m_mutex);
+                auto subMethodIt = m_subscriptionMethods.find(id);
+                if (subMethodIt != m_subscriptionMethods.end()) {
+                    event = subMethodIt->second;
+                }
+            }
+
+            // If we found the subscription, deliver the event
+            if (!event.empty()) {
+                m_eventRegistry->DeliverEvent(event, message);
+            }
         }
     } catch (const std::exception& e) {
         // Log error but don't crash
@@ -135,13 +191,29 @@ std::string FireboltClient::BuildJsonRpcRequest(uint64_t requestId, const std::s
     nlohmann::json request;
     request["id"] = requestId;
     request["method"] = method;
-    
+
     // Build params with listen parameter
     nlohmann::json params;
     params["listen"] = listen;
     request["params"] = params;
-    
+
     return request.dump();
+}
+
+void FireboltClient::SendUnsubscribeRequest(const std::string& event, uint64_t gatewayRequestId) {
+    // Check if we're shutting down
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (m_isShutdown) {
+            return; // Don't send if shutting down
+        }
+    }
+
+    // Build and send unsubscribe request with listen=false
+    std::string requestJson = BuildJsonRpcRequest(gatewayRequestId, event, false);
+    m_transport->send(requestJson);
+    // Note: We don't track the response for unsubscribe requests
+    // The local listener has already been removed, so we're done
 }
 
 } // namespace core
