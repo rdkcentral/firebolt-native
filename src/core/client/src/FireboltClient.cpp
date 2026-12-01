@@ -127,8 +127,12 @@ void FireboltClient::shutdown() {
 
 void FireboltClient::OnConnectionStatusChanged(bool connected, const std::string& /* errorInfo */) {
     if (!connected) {
-        // Connection lost - cancel all subscriptions
+        // Connection lost - cancel all subscriptions and clear request ID mappings
         m_eventRegistry->CancelAll();
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_subscriptionMethods.clear();
+        }
     }
 }
 
@@ -199,11 +203,18 @@ void FireboltClient::OnTransportMessage(const std::string& message) {
                 }
             }
 
-            // If we found the subscription, deliver the event
+            // If we found the subscription, validate the ID and deliver the event
             if (!event.empty()) {
-                m_eventRegistry->DeliverEvent(event, message);
+                // Validate that the request ID matches the current gateway request ID
+                // This prevents delayed events from old subscriptions reaching new listeners
+                uint64_t currentRequestId = m_eventRegistry->GetGatewayRequestId(event);
+                if (id == currentRequestId) {
+                    m_eventRegistry->DeliverEvent(event, message);
+                }
+                // If the ID doesn't match, this is a stale event from an old subscription
+                // Do NOT fall through to method-based routing
             }
-            // If it has a method field, also deliver via method-based routing for compatibility
+            // If no subscription found, check for method-based routing
             else if (json.contains("method") && json.contains("params")) {
                 std::string method = json["method"];
                 m_eventRegistry->DeliverEvent(method, message);

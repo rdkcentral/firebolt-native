@@ -166,44 +166,22 @@ void FireboltSecureClient::OnTransportMessage(const std::vector<uint8_t>& data) 
                 }
             }
 
-            // If we found the subscription, deliver the event
+            // If we found the subscription, validate the ID and deliver the event
             if (!event.empty()) {
-                m_eventRegistry->DeliverEvent(event, jsonRpc);
+                // Validate that the request ID matches the current gateway request ID
+                // This prevents delayed events from old subscriptions reaching new listeners
+                uint64_t currentRequestId = m_eventRegistry->GetGatewayRequestId(event);
+                if (requestId == currentRequestId) {
+                    m_eventRegistry->DeliverEvent(event, jsonRpc);
+                }
+                // If the ID doesn't match, this is a stale event from an old subscription
+                // Do NOT fall through to method-based routing
             }
-            // If it has a method field, also deliver via method-based routing for compatibility
+            // If no subscription found, check for method-based routing
             else if (json.contains("method") && json.contains("params")) {
                 std::string method = json["method"];
                 m_eventRegistry->DeliverEvent(method, jsonRpc);
             }
-        }
-    } catch (const std::exception& e) {
-        // Log error but don't crash
-    }
-}
-        // Check if it's an ID-based notification (has id, method, and params, but no result/error)
-        // Some gateways send events with the subscription ID
-        else if (json.contains("id") && json.contains("method") && json.contains("params") && !json.contains("result") && !json.contains("error")) {
-            std::string event;
-
-            {
-                std::lock_guard<std::mutex> lock(m_mutex);
-                auto subMethodIt = m_subscriptionMethods.find(requestId);
-                if (subMethodIt != m_subscriptionMethods.end()) {
-                    event = subMethodIt->second;
-                }
-            }
-
-            // If we found the subscription, deliver the event
-            if (!event.empty()) {
-                m_eventRegistry->DeliverEvent(event, jsonRpc);
-            }
-        }
-        // Check if it's a notification (has method and params, no id)
-        else if (json.contains("method") && json.contains("params")) {
-            std::string method = json["method"];
-
-            // Deliver event through EventRegistry
-            m_eventRegistry->DeliverEvent(method, jsonRpc);
         }
     } catch (const std::exception& e) {
         // Log error but don't crash

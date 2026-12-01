@@ -45,6 +45,18 @@ struct CallbackHandle {
 };
 
 /**
+ * @brief Thread-local callback tracking
+ *
+ * Tracks which callback is currently executing in each thread and its depth.
+ * Used for safe self-unsubscription to distinguish this thread's deliveries from other threads'.
+ */
+struct ThreadCallbackInfo {
+    std::string event;
+    uint64_t handleId;
+    int depth;  // Recursion depth for nested callbacks
+};
+
+/**
  * @brief Shared subscription state for an event
  *
  * Manages multiple listeners for a single event subscription.
