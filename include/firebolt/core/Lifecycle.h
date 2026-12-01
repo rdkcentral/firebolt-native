@@ -70,7 +70,7 @@ public:
 
     virtual FireboltSubscription
     OnStateChanged(
-        std::function<void(const LifecycleState&)> listener) = 0;
+        std::function<void(const LifecycleState&, bool cancelled)> listener) = 0;
 };
 
 class Lifecycle final : public ILifecycle
@@ -91,11 +91,13 @@ public:
 
     FireboltSubscription
     OnStateChanged(
-        std::function<void(const LifecycleState&)> listener) override
+        std::function<void(const LifecycleState&, bool cancelled)> listener) override
     {
         return m_client.Subscribe<LifecycleState>(
             "lifecycle.onStateChanged",
-            std::move(listener));
+            [listener](const LifecycleState& value, bool cancelled) {
+                listener(value, cancelled);
+            });
     }
 
 private:

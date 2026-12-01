@@ -18,9 +18,10 @@
 
 #pragma once
 
-#include <memory>
+#include <cstdint>
+#include <string>
 #include "FireboltResult.h"
-#include "ISubscriptionState.h"
+#include "EventRegistry.h"
 
 namespace firebolt {
 namespace common {
@@ -33,15 +34,15 @@ namespace common {
  */
 class FireboltSubscription {
 public:
-    explicit FireboltSubscription(std::shared_ptr<ISubscriptionState> state)
-        : m_state(state) {
+    FireboltSubscription(EventRegistry* registry, const std::string& event, uint64_t handleId)
+        : m_registry(registry)
+        , m_event(event)
+        , m_handleId(handleId) {
     }
 
     ~FireboltSubscription() {
         // Automatically unsubscribe on destruction
-        if (m_state) {
-            m_state->Unsubscribe();
-        }
+        Unsubscribe();
     }
 
     // Disable copy
@@ -50,17 +51,21 @@ public:
 
     // Enable move
     FireboltSubscription(FireboltSubscription&& other) noexcept
-        : m_state(other.m_state) {
-        other.m_state = nullptr;
+        : m_registry(other.m_registry)
+        , m_event(std::move(other.m_event))
+        , m_handleId(other.m_handleId) {
+        other.m_registry = nullptr;
+        other.m_handleId = 0;
     }
 
     FireboltSubscription& operator=(FireboltSubscription&& other) noexcept {
         if (this != &other) {
-            if (m_state) {
-                m_state->Unsubscribe();
-            }
-            m_state = other.m_state;
-            other.m_state = nullptr;
+            Unsubscribe();
+            m_registry = other.m_registry;
+            m_event = std::move(other.m_event);
+            m_handleId = other.m_handleId;
+            other.m_registry = nullptr;
+            other.m_handleId = 0;
         }
         return *this;
     }
@@ -70,7 +75,7 @@ public:
      * @return true if valid, false if invalid
      */
     bool IsValid() const {
-        return m_state != nullptr;
+        return m_registry != nullptr && m_handleId != 0;
     }
 
     /**
@@ -78,7 +83,8 @@ public:
      * @return true if active, false if unsubscribed
      */
     bool IsActive() const {
-        return m_state ? m_state->IsActive() : false;
+        // For now, assume active if valid (EventRegistry doesn't expose IsActive per-handle)
+        return IsValid();
     }
 
     /**
@@ -86,11 +92,19 @@ public:
      * @return true if unsubscription succeeded, false otherwise
      */
     bool Unsubscribe() {
-        return m_state ? m_state->Unsubscribe() : false;
+        if (m_registry && m_handleId != 0) {
+            uint64_t gatewayRequestId;
+            m_registry->RemoveListener(m_event, m_handleId, gatewayRequestId);
+            m_handleId = 0;
+            return true;
+        }
+        return false;
     }
 
 private:
-    std::shared_ptr<ISubscriptionState> m_state;
+    EventRegistry* m_registry;
+    std::string m_event;
+    uint64_t m_handleId;
 };
 
 } // namespace common

@@ -3,7 +3,7 @@ add_library(firebolt-common SHARED
     src/Logging.cpp
     src/Utils.cpp
     src/OperationState.cpp
-    src/SubscriptionState.cpp
+    src/EventRegistry.cpp
     src/FireboltObject.cpp
     src/StateFactory.cpp
 )

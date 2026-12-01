@@ -1187,7 +1187,7 @@ def generate_interface(module: Dict[str, Any], module_lower: str, module_types: 
         # Capitalize first letter only (remove "on" prefix)
         event_method_name = event_name[2:]
         event_method_name = event_method_name[0].upper() + event_method_name[1:]
-        code_lines.append(f"virtual FireboltSubscription On{event_method_name}(std::function<void(const {payload_type}&)> listener) = 0;")
+        code_lines.append(f"virtual FireboltSubscription On{event_method_name}(std::function<void(const {payload_type}&, bool cancelled)> listener) = 0;")
         code_lines.append("")
     
     code_lines.append("};")
@@ -1262,7 +1262,7 @@ def generate_implementation(module: Dict[str, Any], module_lower: str, module_ty
         # Capitalize first letter only (remove "on" prefix)
         event_method_name = event_name[2:]
         event_method_name = event_method_name[0].upper() + event_method_name[1:]
-        code_lines.append(f"    FireboltSubscription On{event_method_name}(std::function<void(const {payload_type}&)> listener) override")
+        code_lines.append(f"    FireboltSubscription On{event_method_name}(std::function<void(const {payload_type}&, bool cancelled)> listener) override")
         code_lines.append("    {{")
         
         # Check if payload is an enum type - if so, use string subscription with adapter
@@ -1277,20 +1277,24 @@ def generate_implementation(module: Dict[str, Any], module_lower: str, module_ty
             if ref and ref.startswith("#/types/"):
                 type_name = ref.replace("#/types/", "")
                 cpp_type = sanitize_identifier(type_name)
-                code_lines.append(f"        return m_client.Subscribe<std::string>(\"{jsonrpc_method}\", [listener](const std::string& value) {{")
-                code_lines.append(f"            listener({cpp_type}FromString(value));")
+                code_lines.append(f"        return m_client.Subscribe<std::string>(\"{jsonrpc_method}\", [listener](const std::string& value, bool cancelled) {{")
+                code_lines.append(f"            listener({cpp_type}FromString(value), cancelled);")
                 code_lines.append("        });")
             elif ref and ref.startswith("shared:"):
                 type_name = ref.replace("shared:", "")
                 cpp_type = sanitize_identifier(type_name)
-                code_lines.append(f"        return m_client.Subscribe<std::string>(\"{jsonrpc_method}\", [listener](const std::string& value) {{")
-                code_lines.append(f"            listener(shared::{cpp_type}FromString(value));")
+                code_lines.append(f"        return m_client.Subscribe<std::string>(\"{jsonrpc_method}\", [listener](const std::string& value, bool cancelled) {{")
+                code_lines.append(f"            listener(shared::{cpp_type}FromString(value), cancelled);")
                 code_lines.append("        });")
             else:
                 # Fallback to direct subscription if we can't determine the type
-                code_lines.append(f"        return m_client.Subscribe<{payload_type}>(\"{jsonrpc_method}\", std::move(listener));")
+                code_lines.append(f"        return m_client.Subscribe<{payload_type}>(\"{jsonrpc_method}\", [listener](const {payload_type}& value, bool cancelled) {{")
+                code_lines.append(f"            listener(value, cancelled);")
+                code_lines.append("        });")
         else:
-            code_lines.append(f"        return m_client.Subscribe<{payload_type}>(\"{jsonrpc_method}\", std::move(listener));")
+            code_lines.append(f"        return m_client.Subscribe<{payload_type}>(\"{jsonrpc_method}\", [listener](const {payload_type}& value, bool cancelled) {{")
+            code_lines.append(f"            listener(value, cancelled);")
+            code_lines.append("        });")
         
         code_lines.append("    }}")
         code_lines.append("")

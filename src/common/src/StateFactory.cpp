@@ -18,17 +18,12 @@
 
 #include "firebolt/common/StateFactory.h"
 #include "firebolt/common/OperationState.h"
-#include "firebolt/common/SubscriptionState.h"
 
 namespace firebolt {
 namespace common {
 
 std::shared_ptr<IOperationState> StateFactory::CreateOperationState(uint64_t requestId) {
     return std::make_shared<OperationState>(requestId);
-}
-
-std::shared_ptr<ISubscriptionState> StateFactory::CreateSubscriptionState(uint64_t subscriptionId) {
-    return std::make_shared<SubscriptionState>(subscriptionId);
 }
 
 } // namespace common

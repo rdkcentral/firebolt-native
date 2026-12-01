@@ -34,12 +34,14 @@ TEST(VideoOutputIntegration, EventInjection_ResolutionChanged)
     // Subscribe to event
     bool event_received = false;
     VideoResolution received_payload;
-    auto subscription = videooutput.OnResolutionChanged([&event_received, &received_payload](const VideoResolution& payload) {
-        event_received = true;
-        received_payload = payload;
+    auto subscription = videooutput.OnResolutionChanged([&event_received, &received_payload](const VideoResolution& payload, bool cancelled) {
+        if (!cancelled) {
+            event_received = true;
+            received_payload = payload;
+        }
     });
 
-    ASSERT_TRUE(subscription.IsActive());
+    ASSERT_TRUE(subscription.IsValid());
 
     // Reset flag before injecting event
     event_received = false;
@@ -67,12 +69,14 @@ TEST(VideoOutputIntegration, EventInjection_HdcpChanged)
     // Subscribe to event
     bool event_received = false;
     HdcpType received_payload;
-    auto subscription = videooutput.OnHdcpChanged([&event_received, &received_payload](const HdcpType& payload) {
-        event_received = true;
-        received_payload = payload;
+    auto subscription = videooutput.OnHdcpChanged([&event_received, &received_payload](const HdcpType& payload, bool cancelled) {
+        if (!cancelled) {
+            event_received = true;
+            received_payload = payload;
+        }
     });
 
-    ASSERT_TRUE(subscription.IsActive());
+    ASSERT_TRUE(subscription.IsValid());
 
     // Reset flag before injecting event
     event_received = false;

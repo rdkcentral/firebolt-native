@@ -120,7 +120,7 @@ public:
 
     virtual FireboltOperation<std::string> Firmware() = 0;
 
-virtual FireboltSubscription OnNameChanged(std::function<void(const std::string&)> listener) = 0;
+virtual FireboltSubscription OnNameChanged(std::function<void(const std::string&, bool cancelled)> listener) = 0;
 
 };
 
@@ -186,9 +186,11 @@ public:
         return m_client.Send<std::string>("device.firmware", FireboltObject{});
     }}
 
-    FireboltSubscription OnNameChanged(std::function<void(const std::string&)> listener) override
+    FireboltSubscription OnNameChanged(std::function<void(const std::string&, bool cancelled)> listener) override
     {{
-        return m_client.Subscribe<std::string>("device.onNameChanged", std::move(listener));
+        return m_client.Subscribe<std::string>("device.onNameChanged", [listener](const std::string& value, bool cancelled) {
+            listener(value, cancelled);
+        });
     }}
 
 private:
