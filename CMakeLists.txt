@@ -105,19 +105,36 @@ if(WebSocketPP_FOUND AND Asio_FOUND AND BUILD_TESTING)
     add_executable(mock_websocket_server
         tests/integration/mock_websocket_server.cpp
     )
-    
+
     target_include_directories(mock_websocket_server PRIVATE
         ${WebSocketPP_INCLUDE_DIRS}
         ${Asio_INCLUDE_DIRS}
     )
-    
+
     target_compile_definitions(mock_websocket_server PRIVATE
         ASIO_STANDALONE
         WEBSOCKETPP_STANDALONE_ASIO
     )
-    
+
     target_link_libraries(mock_websocket_server PRIVATE ssl crypto)
+
+    # Add nlohmann/json if found via FetchContent
+    if(TARGET nlohmann_json::nlohmann_json)
+        target_link_libraries(mock_websocket_server PRIVATE nlohmann_json::nlohmann_json)
+    endif()
 endif()
 
 # Integration tests (includes both Eyil-dependent and WebSocket-only tests)
 add_subdirectory(tests/integration)
+
+# Custom command to run the header generator
+# Usage: cmake --build . --target generate-headers
+add_custom_target(generate-headers
+    COMMAND ${CMAKE_COMMAND} -E env PYTHONPATH=${CMAKE_SOURCE_DIR}/scripts
+        ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/generate_headers.py
+        --spec-dir ${CMAKE_SOURCE_DIR}/openspec/specs/api/core
+        --output-dir ${CMAKE_SOURCE_DIR}/include/firebolt/core
+        --test-dir ${CMAKE_SOURCE_DIR}/tests/integration
+    COMMENT "Generating C++ headers from OpenSpec specifications"
+    VERBATIM
+)

@@ -19,6 +19,7 @@ print_usage() {
     echo "  build-ws          Build websocket transport implementation"
     echo "  test-ws           Test websocket transport implementation"
     echo "  build-eyil        Build eyil protocol implementation (requires eyil-secure-gateway)"
+    echo "  test-with-mock   Build and run all tests with mock WebSocket server"
     echo "  shell             Open interactive shell in container"
     echo "  help              Show this help message"
     echo ""
@@ -26,6 +27,7 @@ print_usage() {
     echo "  $0 build-ws"
     echo "  $0 test-ws"
     echo "  $0 build-eyil"
+    echo "  $0 test-with-mock"
     echo "  $0 shell"
 }
 
@@ -79,6 +81,17 @@ open_shell() {
         bash
 }
 
+test_with_mock() {
+    echo -e "${GREEN}Building and running tests with mock WebSocket server...${NC}"
+    docker build -t firebolt-native-ws .
+    docker run --rm \
+        -v "$(pwd)":/workspace \
+        -v "$(pwd)/build":/workspace/build \
+        firebolt-native-ws \
+        bash -c "cd /workspace && mkdir -p build && cd build && cmake .. -DBUILD_TESTING=ON && make && ../scripts/run-tests-with-mock-server.sh"
+    echo -e "${GREEN}Tests complete!${NC}"
+}
+
 # Parse command
 case "${1:-help}" in
     build-ws)
@@ -89,6 +102,9 @@ case "${1:-help}" in
         ;;
     build-eyil)
         build_eyil
+        ;;
+    test-with-mock)
+        test_with_mock
         ;;
     shell)
         open_shell

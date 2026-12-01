@@ -1,0 +1,1552 @@
+#!/usr/bin/env python3
+"""
+Firebolt API Header Generator
+
+Generates C++ headers from OpenSpec YAML specifications.
+"""
+
+import argparse
+import os
+import sys
+from pathlib import Path
+from typing import Dict, List, Any, Optional
+import yaml
+from jinja2 import Environment, FileSystemLoader
+
+
+# Type mapping from spec types to C++ types
+TYPE_MAP = {
+    "bool": "bool",
+    "string": "std::string",
+    "unsigned": "uint64_t",
+    "double": "double",
+    "number": "double",
+}
+
+
+def sanitize_identifier(wire_value: str) -> str:
+    """
+    Convert wire value to safe C++ identifier.
+    Example: "app:adult" -> AppAdult, "hdcp2.2" -> Hdcp2_2
+    """
+    # Replace non-alphanumeric characters with underscores
+    safe = ""
+    for i, c in enumerate(wire_value):
+        if c.isalnum():
+            safe += c.upper() if i == 0 else c
+        else:
+            safe += "_"
+    # Prefix with underscore if starts with digit
+    if safe and safe[0].isdigit():
+        safe = "_" + safe
+    return safe
+
+
+def is_enum_type(type_def: Dict[str, Any], module_types: List[Dict[str, Any]] = None) -> bool:
+    """Check if a type definition references an enum type."""
+    if module_types is None:
+        module_types = []
+    
+    # Handle references first - check both top-level and nested under "type"
+    ref = None
+    if "$ref" in type_def:
+        ref = type_def["$ref"]
+    elif "type" in type_def and isinstance(type_def["type"], dict) and "$ref" in type_def["type"]:
+        ref = type_def["type"]["$ref"]
+    
+    if ref:
+        # Handle local references like "#/types/SomeType"
+        if ref.startswith("#/types/"):
+            type_name = ref.replace("#/types/", "")
+            for type_info in module_types:
+                if type_info.get("name") == type_name and type_info.get("kind") == "enum":
+                    return True
+        # Handle shared references
+        elif ref.startswith("shared:"):
+            type_name = ref.replace("shared:", "")
+            for type_info in module_types:
+                if type_info.get("name") == type_name and type_info.get("kind") == "enum":
+                    return True
+    
+    return False
+
+
+def map_type(type_def: Dict[str, Any], required: bool = True, module_types: List[Dict[str, Any]] = None) -> str:
+    """Map spec type definition to C++ type."""
+    if type_def is None:
+        return "void"
+    
+    if module_types is None:
+        module_types = []
+    
+    # Handle references first - check both top-level and nested under "type"
+    ref = None
+    if "$ref" in type_def:
+        ref = type_def["$ref"]
+    elif "type" in type_def and isinstance(type_def["type"], dict) and "$ref" in type_def["type"]:
+        ref = type_def["type"]["$ref"]
+    
+    if ref:
+        # Handle local references like "#/types/SomeType"
+        if ref.startswith("#/types/"):
+            type_name = ref.replace("#/types/", "")
+            cpp_type = sanitize_identifier(type_name)
+        # Handle shared references
+        elif ref.startswith("shared:"):
+            type_name = ref.replace("shared:", "")
+            cpp_type = f"shared::{sanitize_identifier(type_name)}"
+        else:
+            cpp_type = sanitize_identifier(ref)
+        
+        # Wrap in std::optional if not required
+        if not required:
+            return f"std::optional<{cpp_type}>"
+        return cpp_type
+    
+    # Handle primitive types
+    if "type" in type_def:
+        primitive = type_def["type"]
+        if isinstance(primitive, str) and primitive in TYPE_MAP:
+            cpp_type = TYPE_MAP[primitive]
+            # Wrap in std::optional if not required
+            if not required:
+                return f"std::optional<{cpp_type}>"
+            return cpp_type
+        elif primitive == "array":
+            # Array type - items are always required (the array itself is optional, not the items)
+            items_def = type_def.get("items", {"type": "string"})
+            # Handle both string and object formats for items
+            if isinstance(items_def, str):
+                items_def = {"type": items_def}
+            item_type = map_type(items_def, True, module_types)
+            cpp_type = f"std::vector<{item_type}>"
+            # Wrap in std::optional if not required
+            if not required:
+                return f"std::optional<{cpp_type}>"
+            return cpp_type
+        elif primitive == "object":
+            # Object type - check if it has inline properties
+            if "properties" in type_def and type_def["properties"]:
+                # Inline object definition - this will be handled by generating a nested struct
+                # Return a placeholder that will be replaced with the actual struct name
+                cpp_type = "FireboltObject"  # Temporary, will be replaced with nested struct
+            else:
+                # Plain object without properties - use FireboltObject
+                cpp_type = "FireboltObject"
+            # Wrap in std::optional if not required
+            if not required:
+                return f"std::optional<{cpp_type}>"
+            return cpp_type
+    
+    cpp_type = "std::string"  # Default fallback
+    # Wrap in std::optional if not required
+    if not required:
+        return f"std::optional<{cpp_type}>"
+    return cpp_type
+
+
+def map_result_type(type_def: Dict[str, Any], module_types: List[Dict[str, Any]] = None) -> str:
+    """Map spec type definition to C++ type for result types (converts enums to strings)."""
+    if type_def is None:
+        return "void"
+    
+    if module_types is None:
+        module_types = []
+    
+    # Handle null/void type - return void
+    if type_def.get("type") == "null" or type_def.get("type") == "void":
+        return "void"
+    
+    # Handle references first - check both top-level and nested under "type"
+    ref = None
+    if "$ref" in type_def:
+        ref = type_def["$ref"]
+    elif "type" in type_def and isinstance(type_def["type"], dict) and "$ref" in type_def["type"]:
+        ref = type_def["type"]["$ref"]
+    
+    if ref:
+        # Handle local references like "#/types/SomeType"
+        if ref.startswith("#/types/"):
+            type_name = ref.replace("#/types/", "")
+            # Check if this is an enum type - if so, return std::string
+            is_enum = False
+            for type_info in module_types:
+                if type_info.get("name") == type_name and type_info.get("kind") == "enum":
+                    is_enum = True
+                    break
+            
+            if is_enum:
+                # Return std::string for enums - caller will convert using enum helpers
+                return "std::string"
+            else:
+                cpp_type = sanitize_identifier(type_name)
+        # Handle shared references
+        elif ref.startswith("shared:"):
+            type_name = ref.replace("shared:", "")
+            # Check if this is an enum type - if so, return std::string
+            is_enum = False
+            for type_info in module_types:
+                if type_info.get("name") == type_name and type_info.get("kind") == "enum":
+                    is_enum = True
+                    break
+            
+            if is_enum:
+                # Return std::string for enums - caller will convert using shared enum helpers
+                return "std::string"
+            else:
+                cpp_type = f"shared::{sanitize_identifier(type_name)}"
+        else:
+            cpp_type = sanitize_identifier(ref)
+        
+        return cpp_type
+    
+    # Handle primitive types
+    if "type" in type_def:
+        primitive = type_def["type"]
+        if isinstance(primitive, str) and primitive in TYPE_MAP:
+            return TYPE_MAP[primitive]
+        elif primitive == "array":
+            items_def = type_def.get("items", {"type": "string"})
+            # Handle both string and object formats for items
+            if isinstance(items_def, str):
+                items_def = {"type": items_def}
+            item_type = map_type(items_def, True, module_types)
+            return f"std::vector<{item_type}>"
+    
+    return "std::string"  # Default fallback
+
+
+def generate_params(params: List[Dict[str, Any]], module_types: List[Dict[str, Any]] = None, request_model_name: str = None) -> str:
+    """Generate parameter list for method signature."""
+    if not params:
+        return ""
+    
+    param_strs = []
+    for param in params:
+        param_name = param["name"]
+        # Handle both string type and dict type
+        if "type" in param:
+            type_value = param["type"]
+            if isinstance(type_value, str):
+                param_type_def = {"type": type_value}
+            else:
+                param_type_def = type_value
+        elif "$ref" in param:
+            param_type_def = param
+        else:
+            param_type_def = {"type": "string"}
+        
+        required = param.get("required", True)
+        
+        # Check if this is an inline object with properties
+        # Check both param_type_def and the original param for properties
+        has_properties = "properties" in param_type_def and param_type_def["properties"]
+        if not has_properties and "properties" in param:
+            has_properties = param["properties"]
+            
+        if param_type_def.get("type") == "object" and has_properties and request_model_name:
+            # Use the nested struct name for inline objects
+            nested_name = get_nested_object_name(request_model_name, param_name)
+            if required:
+                param_type = nested_name
+            else:
+                param_type = f"std::optional<{nested_name}>"
+        else:
+            param_type = map_type(param_type_def, required, module_types)
+        
+        # Add default value for optional parameters
+        if not required:
+            param_strs.append(f"{param_type} {param_name} = std::nullopt")
+        else:
+            param_strs.append(f"{param_type} {param_name}")
+    
+    return ", ".join(param_strs)
+
+
+def format_constraint(constraints: Optional[Dict[str, Any]]) -> str:
+    """Format constraint comment from constraint dict."""
+    if not constraints:
+        return ""
+    parts = []
+    if "minimum" in constraints:
+        parts.append(f"minimum={constraints['minimum']}")
+    if "maximum" in constraints:
+        parts.append(f"maximum={constraints['maximum']}")
+    if "minLength" in constraints:
+        parts.append(f"minLength={constraints['minLength']}")
+    if "maxLength" in constraints:
+        parts.append(f"maxLength={constraints['maxLength']}")
+    if "pattern" in constraints:
+        parts.append(f"pattern={constraints['pattern']}")
+    return ", ".join(parts) if parts else ""
+
+
+def parse_spec_file(spec_path: Path) -> Dict[str, Any]:
+    """Parse a spec.md file and extract its contents."""
+    with open(spec_path, 'r') as f:
+        content = f.read()
+    
+    # Split YAML frontmatter from markdown
+    if content.startswith('---'):
+        parts = content.split('---', 2)
+        if len(parts) >= 3:
+            yaml_content = parts[1]
+            return yaml.safe_load(yaml_content)
+    
+    return {}
+
+
+def has_shared_types(module: Dict[str, Any]) -> bool:
+    """Check if a module uses any shared types."""
+    types = module.get("types", [])
+    actions = module.get("actions", [])
+    properties = module.get("properties", [])
+    events = module.get("events", [])
+    
+    def check_for_shared_ref(obj):
+        """Recursively check for shared: references."""
+        if isinstance(obj, dict):
+            if "$ref" in obj and obj["$ref"].startswith("shared:"):
+                return True
+            if "type" in obj and isinstance(obj["type"], dict) and "$ref" in obj["type"] and obj["type"]["$ref"].startswith("shared:"):
+                return True
+            for value in obj.values():
+                if check_for_shared_ref(value):
+                    return True
+        elif isinstance(obj, list):
+            for item in obj:
+                if check_for_shared_ref(item):
+                    return True
+        return False
+    
+    # Check types
+    for type_def in types:
+        if check_for_shared_ref(type_def):
+            return True
+    
+    # Check actions
+    for action in actions:
+        if check_for_shared_ref(action):
+            return True
+    
+    # Check properties
+    for prop in properties:
+        if check_for_shared_ref(prop):
+            return True
+    
+    # Check events
+    for event in events:
+        if check_for_shared_ref(event):
+            return True
+    
+    return False
+
+
+def filter_by_platform(module: Dict[str, Any]) -> bool:
+    """Filter module by platform - return True if should process."""
+    platform = module.get("platform", "both")
+    return platform in ["native", "both"]
+
+
+def filter_api_by_platform(api: Dict[str, Any], module_platform: str) -> bool:
+    """Filter API by platform - return True if should process."""
+    api_platform = api.get("platform", module_platform)
+    return api_platform in ["native", "both"]
+
+
+def generate_header(module: Dict[str, Any], output_dir: Path) -> None:
+    """Generate C++ header for a module."""
+    module_name = module["module"]
+    module_lower = module_name.lower()
+    
+    # Setup Jinja2 environment
+    env = Environment(loader=FileSystemLoader(os.path.dirname(os.path.abspath(__file__))))
+    
+    # Check if module uses shared types
+    uses_shared = has_shared_types(module)
+    
+    # Generate model types
+    types_code = generate_model_types(module)
+    
+    # Generate request models for actions with parameters
+    request_models_code = ""
+    module_types = module.get("types", [])
+    for action in module.get("actions", []):
+        if not filter_api_by_platform(action, module.get("platform", "both")):
+            continue
+        action_name = action["name"]
+        params = action.get("params", [])
+        if params:
+            request_model = generate_request_model(action_name, params, module_types)
+            request_models_code += request_model
+    
+    # Combine types and request models
+    if request_models_code:
+        types_code = types_code + "\n" + request_models_code
+    
+    # Generate interface and implementation
+    interface_code = generate_interface(module, module_lower, module_types)
+    implementation_code = generate_implementation(module, module_lower, module_types)
+    
+    # Add Shared.h include if needed
+    shared_include = ""
+    if uses_shared:
+        shared_include = "#include <firebolt/core/Shared.h>\n"
+    
+    # Combine into header
+    header_content = f"""/*
+ * If not stated otherwise in this file or this component's LICENSE file the
+ * following copyright and licenses apply:
+ *
+ * Copyright 2026 RDK Management.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#pragma once
+
+#include <functional>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <firebolt/core/FireboltClient.h>
+#include <firebolt/common/FireboltModel.h>
+#include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/FireboltOperation.h>
+#include <firebolt/common/FireboltSubscription.h>
+{shared_include}
+namespace firebolt {{
+namespace core {{
+namespace {module_lower} {{
+
+using common::FireboltObject;
+using common::FireboltOperation;
+using common::FireboltSubscription;
+using common::FireboltModel;
+
+// Primitive type definition
+using FireboltString = std::string;
+
+{types_code}
+
+{interface_code}
+
+{implementation_code}
+
+inline I{module_name}& {module_name}Interface(core::FireboltClient& client)
+{{
+    return client.GetInterface<{module_name}>();
+}}
+
+}} // namespace {module_lower}
+}} // namespace core
+}} // namespace firebolt
+"""
+    
+    # Write header file
+    output_path = output_dir / f"{module_name}.h"
+    with open(output_path, 'w') as f:
+        f.write(header_content)
+    
+    print(f"Generated header: {output_path}")
+
+
+def generate_model_types(module: Dict[str, Any]) -> str:
+    """Generate model type code (enums and structs)."""
+    types = module.get("types", [])
+    module_name = module.get("module", "")
+    code_lines = []
+    
+    # Use module types for reference checking
+    module_types = types
+    
+    # Skip internal types for shared module
+    skipped_types = {"ListenResponse", "FireboltError"}
+    
+    # Separate enums and objects
+    enum_types = []
+    object_types = []
+    
+    for type_def in types:
+        name = type_def["name"]
+        
+        # Skip internal types for shared module
+        if module_name == "Shared" and name in skipped_types:
+            continue
+        
+        kind = type_def.get("kind", "object")
+        
+        if kind == "enum":
+            enum_types.append(type_def)
+        elif kind == "object":
+            object_types.append(type_def)
+    
+    # Emit enums first (to avoid forward reference issues)
+    for type_def in enum_types:
+        name = type_def["name"]
+        code_lines.append(f"enum class {name} {{")
+        for value in type_def.get("values", []):
+            wire_id = value["id"]
+            safe_id = sanitize_identifier(wire_id)
+            code_lines.append(f"    {safe_id},  // {value['description']}")
+        code_lines.append("};")
+        code_lines.append("")
+    
+    # Generate enum helpers right after enums (before structs)
+    for type_def in enum_types:
+        name = type_def["name"]
+        values = type_def.get("values", [])
+        code_lines.append(generate_enum_helper(name, values))
+    
+    # First pass: collect inline object definitions from type properties
+    nested_objects = []
+    for type_def in object_types:
+        parent_name = type_def["name"]
+        for prop in type_def.get("properties", []):
+            if prop.get("type") == "object" and "properties" in prop and prop["properties"]:
+                nested_name = get_nested_object_name(parent_name, prop["name"])
+                nested_objects.append({
+                    "name": nested_name,
+                    "type_def": prop
+                })
+    
+    # Generate nested structs first
+    for nested in nested_objects:
+        nested_name = nested["name"]
+        nested_type_def = nested["type_def"]
+        code_lines.append(f"struct {nested_name} {{")
+        for prop in nested_type_def.get("properties", []):
+            prop_name = prop["name"]
+            prop_required = prop.get("required", True)
+            prop_type = map_type(prop, prop_required, module_types)
+            constraint = format_constraint(prop)
+            constraint_comment = f"  // Constraints: {constraint}" if constraint else ""
+            code_lines.append(f"    {prop_type} {prop_name};{constraint_comment}")
+        code_lines.append("")
+        
+        # Generate write method for nested struct
+        write_body = generate_write_method(nested_type_def, "        ", module_types)
+        code_lines.append("    void write(FireboltObject& object) const {")
+        code_lines.append(write_body)
+        code_lines.append("    }")
+        code_lines.append("")
+        
+        # Generate read method for nested struct
+        read_body = generate_read_method(nested_type_def, "        ", module_types)
+        code_lines.append("    void read(const FireboltObject& object) {")
+        code_lines.append(read_body)
+        code_lines.append("    }")
+        code_lines.append("};")
+        code_lines.append("")
+    
+    # Emit objects second
+    for type_def in object_types:
+        parent_name = type_def["name"]
+        code_lines.append(f"struct {parent_name} : public FireboltModel<{parent_name}> {{")
+        for prop in type_def.get("properties", []):
+            prop_name = prop["name"]
+            # Check if this is an inline object with properties
+            if prop.get("type") == "object" and "properties" in prop and prop["properties"]:
+                nested_name = get_nested_object_name(parent_name, prop_name)
+                required = prop.get("required", True)
+                if required:
+                    prop_type = nested_name
+                else:
+                    prop_type = f"std::optional<{nested_name}>"
+            else:
+                required = prop.get("required", True)
+                prop_type = map_type(prop, required, module_types)
+            constraint = format_constraint(prop)
+            constraint_comment = f"  // Constraints: {constraint}" if constraint else ""
+            code_lines.append(f"    {prop_type} {prop_name};{constraint_comment}")
+        code_lines.append("")
+        write_body = generate_write_method(type_def, "        ", module_types, parent_name)
+        code_lines.append(f"    void write(FireboltObject& object) const {{")
+        code_lines.append(write_body)
+        code_lines.append("    }")
+        code_lines.append("")
+        read_body = generate_read_method(type_def, "        ", module_types, parent_name)
+        code_lines.append(f"    void read(const FireboltObject& object) {{")
+        code_lines.append(read_body)
+        code_lines.append("    }")
+        code_lines.append("};")
+        code_lines.append("")
+    
+    return "\n".join(code_lines)
+
+
+def generate_enum_helper(enum_name: str, values: List[Dict[str, Any]]) -> str:
+    """Generate enum toString/fromString helper functions."""
+    code_lines = []
+    
+    # Generate toString helper
+    code_lines.append(f"inline static std::string {enum_name}ToString({enum_name} value) {{")
+    code_lines.append("    switch (value) {")
+    for value in values:
+        wire_id = value["id"]
+        safe_id = sanitize_identifier(wire_id)
+        code_lines.append(f"        case {enum_name}::{safe_id}: return \"{wire_id}\";")
+    code_lines.append("    }")
+    code_lines.append(f"    return \"{values[0]['id']}\";  // default")
+    code_lines.append("}")
+    code_lines.append("")
+    
+    # Generate fromString helper
+    code_lines.append(f"inline static {enum_name} {enum_name}FromString(const std::string& str) {{")
+    for value in values:
+        wire_id = value["id"]
+        safe_id = sanitize_identifier(wire_id)
+        code_lines.append(f"    if (str == \"{wire_id}\") return {enum_name}::{safe_id};")
+    safe_default = sanitize_identifier(values[0]["id"])
+    code_lines.append(f"    return {enum_name}::{safe_default};  // default")
+    code_lines.append("}")
+    code_lines.append("")
+    
+    return "\n".join(code_lines)
+
+
+def generate_write_method(type_def: Dict[str, Any], indent: str = "        ", module_types: List[Dict[str, Any]] = None, parent_name: str = None) -> str:
+    """Generate write() method implementation body for a model type."""
+    code_lines = []
+    
+    for prop in type_def.get("properties", []):
+        prop_name = prop["name"]
+        prop_type_def = prop
+        required = prop.get("required", True)
+        
+        # Handle optional fields
+        original_indent = indent
+        if not required:
+            code_lines.append(f"{indent}if ({prop_name}.has_value()) {{")
+            indent = indent + "    "
+        
+        # Generate the set call based on type
+        ref = None
+        if "$ref" in prop_type_def:
+            ref = prop_type_def["$ref"]
+        elif "type" in prop_type_def and isinstance(prop_type_def["type"], dict) and "$ref" in prop_type_def["type"]:
+            ref = prop_type_def["type"]["$ref"]
+        
+        # Check if this is a shared type by looking at the mapped type
+        prop_type = map_type(prop_type_def, required, module_types)
+        # Strip optional wrapper for shared check
+        base_type = prop_type.replace("std::optional<", "").replace(">", "")
+        is_shared = base_type and "shared::" in base_type
+        
+        if ref:
+            # Reference type (enum or object)
+            if ref.startswith("#/types/"):
+                type_name = ref.replace("#/types/", "")
+                cpp_type = sanitize_identifier(type_name)
+                # Check if this is an enum or object
+                is_enum = False
+                for type_info in module_types:
+                    if type_info.get("name") == type_name and type_info.get("kind") == "enum":
+                        is_enum = True
+                        break
+                
+                value_ref = f"{prop_name}.value()" if not required else prop_name
+                if is_enum:
+                    code_lines.append(f"{indent}object.set<std::string>(\"{prop_name}\", {cpp_type}ToString({value_ref}));")
+                else:
+                    # Object type - create nested object, write to it, then setObject
+                    nested_var = f"nested_{prop_name}"
+                    code_lines.append(f"{indent}FireboltObject {nested_var};")
+                    code_lines.append(f"{indent}{value_ref}.write({nested_var});")
+                    code_lines.append(f"{indent}object.setObject(\"{prop_name}\", {nested_var});")
+            elif ref.startswith("shared:"):
+                type_name = ref.replace("shared:", "")
+                cpp_type = sanitize_identifier(type_name)
+                value_ref = f"{prop_name}.value()" if not required else prop_name
+                code_lines.append(f"{indent}object.set<std::string>(\"{prop_name}\", shared::{cpp_type}ToString({value_ref}));")
+        elif prop_type_def.get("type") == "object" and "properties" in prop_type_def and prop_type_def["properties"] and parent_name:
+            # Inline object with properties - create nested object, write to it, then setObject
+            nested_name = get_nested_object_name(parent_name, prop_name)
+            value_ref = f"{prop_name}.value()" if not required else prop_name
+            nested_var = f"nested_{prop_name}"
+            code_lines.append(f"{indent}FireboltObject {nested_var};")
+            code_lines.append(f"{indent}{value_ref}.write({nested_var});")
+            code_lines.append(f"{indent}object.setObject(\"{prop_name}\", {nested_var});")
+        elif prop_type_def.get("type") == "object":
+            # Plain object type (FireboltObject) - use setObject
+            value_ref = f"{prop_name}.value()" if not required else prop_name
+            code_lines.append(f"{indent}object.setObject(\"{prop_name}\", {value_ref});")
+        elif is_shared:
+            # Shared type detected from mapped type (fallback for nested refs)
+            # Handle optional wrapper
+            base_type = prop_type.replace("std::optional<", "").replace(">", "")
+            type_name = base_type.replace("shared::", "")
+            value_ref = f"{prop_name}.value()" if not required else prop_name
+            code_lines.append(f"{indent}object.set<std::string>(\"{prop_name}\", shared::{type_name}ToString({value_ref}));")
+        else:
+            # Primitive type
+            primitive = prop_type_def.get("type", "string")
+            if primitive == "bool":
+                value_ref = f"{prop_name}.value()" if not required else prop_name
+                code_lines.append(f"{indent}object.set<bool>(\"{prop_name}\", {value_ref});")
+            elif primitive == "string":
+                value_ref = f"{prop_name}.value()" if not required else prop_name
+                code_lines.append(f"{indent}object.set<std::string>(\"{prop_name}\", {value_ref});")
+            elif primitive == "unsigned":
+                value_ref = f"{prop_name}.value()" if not required else prop_name
+                code_lines.append(f"{indent}object.set<uint64_t>(\"{prop_name}\", {value_ref});")
+            elif primitive == "double":
+                value_ref = f"{prop_name}.value()" if not required else prop_name
+                code_lines.append(f"{indent}object.set<double>(\"{prop_name}\", {value_ref});")
+            elif primitive == "number":
+                value_ref = f"{prop_name}.value()" if not required else prop_name
+                code_lines.append(f"{indent}object.set<double>(\"{prop_name}\", {value_ref});")
+            elif primitive == "array":
+                # Array type - items are always required (the array itself is optional, not the items)
+                item_type = map_type(prop_type_def.get('items', {'type': 'string'}), True, module_types)
+                value_ref = f"{prop_name}.value()" if not required else prop_name
+                code_lines.append(f"{indent}object.set<std::vector<{item_type}>>(\"{prop_name}\", {value_ref});")
+            else:
+                value_ref = f"{prop_name}.value()" if not required else prop_name
+                code_lines.append(f"{indent}object.set<std::string>(\"{prop_name}\", {value_ref});")
+        
+        # Restore indent and close optional block
+        if not required:
+            indent = original_indent
+            code_lines.append(f"{indent}}}")
+    
+    return "\n".join(code_lines)
+
+
+def generate_read_method(type_def: Dict[str, Any], indent: str = "        ", module_types: List[Dict[str, Any]] = None, parent_name: str = None) -> str:
+    """Generate read() method implementation body for a model type."""
+    code_lines = []
+    
+    for prop in type_def.get("properties", []):
+        prop_name = prop["name"]
+        prop_type_def = prop
+        required = prop.get("required", True)
+        
+        # Check if field exists before reading
+        code_lines.append(f"{indent}if (object.has(\"{prop_name}\")) {{")
+        
+        # Generate the get call based on type
+        ref = None
+        if "$ref" in prop_type_def:
+            ref = prop_type_def["$ref"]
+        elif "type" in prop_type_def and isinstance(prop_type_def["type"], dict) and "$ref" in prop_type_def["type"]:
+            ref = prop_type_def["type"]["$ref"]
+        
+        # Check if this is a shared type by looking at the mapped type
+        prop_type = map_type(prop_type_def, required, module_types)
+        # Strip optional wrapper for shared check
+        base_type = prop_type.replace("std::optional<", "").replace(">", "")
+        is_shared = base_type and "shared::" in base_type
+        
+        if ref:
+            # Reference type (enum or object)
+            if ref.startswith("#/types/"):
+                type_name = ref.replace("#/types/", "")
+                cpp_type = sanitize_identifier(type_name)
+                # Check if this is an enum or object
+                is_enum = False
+                for type_info in module_types:
+                    if type_info.get("name") == type_name and type_info.get("kind") == "enum":
+                        is_enum = True
+                        break
+                
+                if is_enum:
+                    code_lines.append(f"{indent}    {prop_name} = {cpp_type}FromString(object.get<std::string>(\"{prop_name}\"));")
+                else:
+                    # Object type - use read method on nested object
+                    code_lines.append(f"{indent}    {prop_name}.read(object.getObject(\"{prop_name}\"));")
+            elif ref.startswith("shared:"):
+                type_name = ref.replace("shared:", "")
+                cpp_type = sanitize_identifier(type_name)
+                code_lines.append(f"{indent}    {prop_name} = shared::{cpp_type}FromString(object.get<std::string>(\"{prop_name}\"));")
+        elif prop_type_def.get("type") == "object" and "properties" in prop_type_def and prop_type_def["properties"] and parent_name:
+            # Inline object with properties - call its read method on nested object
+            code_lines.append(f"{indent}    {prop_name}.read(object.getObject(\"{prop_name}\"));")
+        elif prop_type_def.get("type") == "object":
+            # Plain object type (FireboltObject) - use getObject
+            code_lines.append(f"{indent}    {prop_name} = object.getObject(\"{prop_name}\");")
+        elif is_shared:
+            # Shared type detected from mapped type (fallback for nested refs)
+            # Handle optional wrapper
+            base_type = prop_type.replace("std::optional<", "").replace(">", "")
+            type_name = base_type.replace("shared::", "")
+            code_lines.append(f"{indent}    {prop_name} = shared::{type_name}FromString(object.get<std::string>(\"{prop_name}\"));")
+        else:
+            # Primitive type
+            primitive = prop_type_def.get("type", "string")
+            if primitive == "bool":
+                code_lines.append(f"{indent}    {prop_name} = object.get<bool>(\"{prop_name}\");")
+            elif primitive == "string":
+                code_lines.append(f"{indent}    {prop_name} = object.get<std::string>(\"{prop_name}\");")
+            elif primitive == "unsigned":
+                code_lines.append(f"{indent}    {prop_name} = object.get<uint64_t>(\"{prop_name}\");")
+            elif primitive == "double":
+                code_lines.append(f"{indent}    {prop_name} = object.get<double>(\"{prop_name}\");")
+            elif primitive == "number":
+                code_lines.append(f"{indent}    {prop_name} = object.get<double>(\"{prop_name}\");")
+            elif primitive == "array":
+                # Array type
+                item_type = map_type(prop_type_def.get("items", {"type": "string"}), True)
+                code_lines.append(f"{indent}    {prop_name} = object.get<std::vector<{item_type}>>(\"{prop_name}\");")
+            else:
+                code_lines.append(f"{indent}    {prop_name} = object.get<std::string>(\"{prop_name}\");")
+        
+        code_lines.append(f"{indent}}}")
+    
+    return "\n".join(code_lines)
+
+
+def is_primitive_type(type_def: Dict[str, Any]) -> bool:
+    """Check if a type definition is a primitive type."""
+    if "$ref" in type_def:
+        return False  # References are not primitives
+    if "type" in type_def:
+        primitive = type_def["type"]
+        return primitive in ["bool", "string", "unsigned", "double"]
+    return False
+
+
+def get_request_model_name(action_name: str) -> str:
+    """Generate request model name from action name."""
+    # Capitalize first letter
+    return action_name[0].upper() + action_name[1:] + "Params"
+
+
+def get_nested_object_name(parent_name: str, field_name: str) -> str:
+    """Generate nested object struct name from parent and field names."""
+    return sanitize_identifier(parent_name) + sanitize_identifier(field_name)
+
+
+def collect_inline_objects(types: List[Dict[str, Any]], params_list: List[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
+    """Collect inline object definitions from types and params."""
+    if params_list is None:
+        params_list = []
+    
+    inline_objects = []
+    
+    # Collect from type definitions
+    for type_def in types:
+        if type_def.get("kind") == "object":
+            for prop in type_def.get("properties", []):
+                if prop.get("type") == "object" and "properties" in prop and prop["properties"]:
+                    inline_objects.append({
+                        "parent_name": type_def["name"],
+                        "field_name": prop["name"],
+                        "type_def": prop
+                    })
+    
+    # Collect from params
+    for params in params_list:
+        for param in params:
+            if param.get("type") == "object" and "properties" in param and param["properties"]:
+                inline_objects.append({
+                    "parent_name": "",  # No parent for request model params
+                    "field_name": param["name"],
+                    "type_def": param
+                })
+    
+    return inline_objects
+
+
+def generate_request_model(action_name: str, params: List[Dict[str, Any]], module_types: List[Dict[str, Any]]) -> str:
+    """Generate request model struct for method parameters with in-class definitions."""
+    code_lines = []
+    
+    param_count = len(params)
+    
+    if param_count == 0:
+        # No request model needed
+        return ""
+    
+    request_model_name = get_request_model_name(action_name)
+    
+    # First pass: collect inline object definitions from params
+    nested_objects = []
+    for param in params:
+        if param.get("type") == "object" and "properties" in param and param["properties"]:
+            nested_name = get_nested_object_name(request_model_name, param["name"])
+            nested_objects.append({
+                "name": nested_name,
+                "type_def": param
+            })
+    
+    # Generate nested structs first
+    for nested in nested_objects:
+        nested_name = nested["name"]
+        nested_type_def = nested["type_def"]
+        code_lines.append(f"struct {nested_name} {{")
+        for prop in nested_type_def.get("properties", []):
+            prop_name = prop["name"]
+            prop_required = prop.get("required", True)
+            prop_type = map_type(prop, prop_required, module_types)
+            constraint = format_constraint(prop)
+            constraint_comment = f"  // Constraints: {constraint}" if constraint else ""
+            code_lines.append(f"    {prop_type} {prop_name};{constraint_comment}")
+        code_lines.append("")
+        
+        # Generate write method for nested struct
+        write_body = generate_write_method(nested_type_def, "        ", module_types)
+        code_lines.append("    void write(FireboltObject& object) const {")
+        code_lines.append(write_body)
+        code_lines.append("    }")
+        code_lines.append("")
+        
+        # Generate read method for nested struct
+        read_body = generate_read_method(nested_type_def, "        ", module_types)
+        code_lines.append("    void read(const FireboltObject& object) {")
+        code_lines.append(read_body)
+        code_lines.append("    }")
+        code_lines.append("};")
+        code_lines.append("")
+    
+    # Generate main request model
+    code_lines.append(f"struct {request_model_name} {{")
+    
+    # Add fields based on parameter pattern
+    if param_count == 1 and is_primitive_type(params[0]):
+        # Single primitive - use "value" field
+        param = params[0]
+        param_type = map_type(param, param.get("required", True), module_types)
+        code_lines.append(f"    {param_type} value;")
+    else:
+        # Multiple params or complex param - use named fields
+        for param in params:
+            param_name = param["name"]
+            # Check if this is an inline object with properties
+            if param.get("type") == "object" and "properties" in param and param["properties"]:
+                nested_name = get_nested_object_name(request_model_name, param_name)
+                required = param.get("required", True)
+                if required:
+                    param_type = nested_name
+                else:
+                    param_type = f"std::optional<{nested_name}>"
+            else:
+                param_type = map_type(param, param.get("required", True), module_types)
+            code_lines.append(f"    {param_type} {param_name};")
+    
+    code_lines.append("")
+    
+    # Generate write method in-class
+    code_lines.append("    void write(FireboltObject& object) const {")
+    for param in params:
+        param_name = param["name"]
+        param_type_def = param
+        required = param.get("required", True)
+        
+        # Handle optional fields
+        original_indent = "        "
+        if not required:
+            code_lines.append(f"        if ({param_name}.has_value()) {{")
+            indent = "            "
+        else:
+            indent = "        "
+        
+        # Check for enum references first
+        ref = None
+        if "$ref" in param_type_def:
+            ref = param_type_def["$ref"]
+        elif "type" in param_type_def and isinstance(param_type_def["type"], dict) and "$ref" in param_type_def["type"]:
+            ref = param_type_def["type"]["$ref"]
+        
+        if ref:
+            if ref.startswith("#/types/"):
+                type_name = ref.replace("#/types/", "")
+                cpp_type = sanitize_identifier(type_name)
+                # Check if this is an enum or object
+                is_enum = False
+                for type_info in module_types:
+                    if type_info.get("name") == type_name and type_info.get("kind") == "enum":
+                        is_enum = True
+                        break
+                
+                value_ref = f"{param_name}.value()" if not required else param_name
+                if is_enum:
+                    code_lines.append(f"{indent}object.set<std::string>(\"{param_name}\", {cpp_type}ToString({value_ref}));")
+                else:
+                    # Object type - create nested object, write to it, then setObject
+                    nested_var = f"nested_{param_name}"
+                    code_lines.append(f"{indent}FireboltObject {nested_var};")
+                    code_lines.append(f"{indent}{value_ref}.write({nested_var});")
+                    code_lines.append(f"{indent}object.setObject(\"{param_name}\", {nested_var});")
+            elif ref.startswith("shared:"):
+                type_name = ref.replace("shared:", "")
+                cpp_type = sanitize_identifier(type_name)
+                value_ref = f"{param_name}.value()" if not required else param_name
+                code_lines.append(f"{indent}object.set<std::string>(\"{param_name}\", shared::{cpp_type}ToString({value_ref}));")
+            else:
+                # Fallback - treat as string for unknown refs
+                value_ref = f"{param_name}.value()" if not required else param_name
+                code_lines.append(f"{indent}object.set<std::string>(\"{param_name}\", {value_ref});")
+        else:
+            # Check if this is an inline object with properties
+            is_inline_object = param_type_def.get("type") == "object" and "properties" in param_type_def and param_type_def["properties"]
+            if is_inline_object:
+                # Inline object - create nested object, write to it, then setObject
+                nested_name = get_nested_object_name(request_model_name, param_name)
+                value_ref = f"{param_name}.value()" if not required else param_name
+                nested_var = f"nested_{param_name}"
+                code_lines.append(f"{indent}FireboltObject {nested_var};")
+                code_lines.append(f"{indent}{value_ref}.write({nested_var});")
+                code_lines.append(f"{indent}object.setObject(\"{param_name}\", {nested_var});")
+            elif param_type_def.get("type") == "object":
+                # Plain object type (FireboltObject) - use setObject
+                value_ref = f"{param_name}.value()" if not required else param_name
+                code_lines.append(f"{indent}object.setObject(\"{param_name}\", {value_ref});")
+            else:
+                # Check if this is a shared type by looking at the mapped type
+                param_type = map_type(param_type_def, required, module_types)
+                # Strip optional wrapper for shared check
+                base_type = param_type.replace("std::optional<", "").replace(">", "")
+                is_shared = base_type and "shared::" in base_type
+                
+                # For primitive types, unwrap optional if needed
+                value_ref = f"{param_name}.value()" if not required else param_name
+                
+                if is_shared:
+                    # Shared type detected from mapped type (fallback for nested refs)
+                    # Handle optional wrapper
+                    base_type = param_type.replace("std::optional<", "").replace(">", "")
+                    type_name = base_type.replace("shared::", "")
+                    code_lines.append(f"{indent}object.set<std::string>(\"{param_name}\", shared::{type_name}ToString({value_ref}));")
+                else:
+                    # Primitive type
+                    primitive = param_type_def.get("type", "string")
+                    if primitive == "bool":
+                        code_lines.append(f"{indent}object.set<bool>(\"{param_name}\", {value_ref});")
+                    elif primitive == "string":
+                        code_lines.append(f"{indent}object.set<std::string>(\"{param_name}\", {value_ref});")
+                    elif primitive == "unsigned":
+                        code_lines.append(f"{indent}object.set<uint64_t>(\"{param_name}\", {value_ref});")
+                    elif primitive == "double":
+                        code_lines.append(f"{indent}object.set<double>(\"{param_name}\", {value_ref});")
+                    elif primitive == "number":
+                        code_lines.append(f"{indent}object.set<double>(\"{param_name}\", {value_ref});")
+                    elif primitive == "array":
+                        item_type = map_type(param_type_def.get("items", {"type": "string"}), True, module_types)
+                        code_lines.append(f"{indent}object.set<std::vector<{item_type}>>(\"{param_name}\", {value_ref});")
+                    else:
+                        code_lines.append(f"{indent}object.set<std::string>(\"{param_name}\", {value_ref});")
+        
+        # Restore indent and close optional block
+        if not required:
+            indent = original_indent
+            code_lines.append(f"{indent}}}")
+    
+    code_lines.append("    }")
+    code_lines.append("")
+    
+    # Generate read method in-class
+    code_lines.append("    void read(const FireboltObject& object) {")
+    if param_count == 1 and is_primitive_type(params[0]):
+        # Single primitive - read from "value" key
+        param = params[0]
+        primitive = param.get("type", "string")
+        if primitive == "bool":
+            code_lines.append("        if (object.has(\"value\")) { value = object.get<bool>(\"value\"); }")
+        elif primitive == "string":
+            code_lines.append("        if (object.has(\"value\")) { value = object.get<std::string>(\"value\"); }")
+        elif primitive == "unsigned":
+            code_lines.append("        if (object.has(\"value\")) { value = object.get<uint64_t>(\"value\"); }")
+        elif primitive == "double":
+            code_lines.append("        if (object.has(\"value\")) { value = object.get<double>(\"value\"); }")
+        elif primitive == "number":
+            code_lines.append("        if (object.has(\"value\")) { value = object.get<double>(\"value\"); }")
+        else:
+            code_lines.append("        if (object.has(\"value\")) { value = object.get<std::string>(\"value\"); }")
+    else:
+        # Multiple params or complex param - read from named keys
+        for param in params:
+            param_name = param["name"]
+            param_type_def = param
+            code_lines.append(f"        if (object.has(\"{param_name}\")) {{")
+            
+            if "$ref" in param_type_def:
+                # Enum or object reference
+                ref = param_type_def["$ref"]
+            elif "type" in param_type_def and isinstance(param_type_def["type"], dict) and "$ref" in param_type_def["type"]:
+                ref = param_type_def["type"]["$ref"]
+            else:
+                ref = None
+            
+            if ref:
+                if ref.startswith("#/types/"):
+                    type_name = ref.replace("#/types/", "")
+                    cpp_type = sanitize_identifier(type_name)
+                    # Check if this is an enum or object
+                    is_enum = False
+                    for type_info in module_types:
+                        if type_info.get("name") == type_name and type_info.get("kind") == "enum":
+                            is_enum = True
+                            break
+                    
+                    if is_enum:
+                        code_lines.append(f"            {param_name} = {cpp_type}FromString(object.get<std::string>(\"{param_name}\"));")
+                    else:
+                        # Object type - use read method on nested object
+                        code_lines.append(f"            {param_name}.read(object.getObject(\"{param_name}\"));")
+                elif ref.startswith("shared:"):
+                    type_name = ref.replace("shared:", "")
+                    cpp_type = sanitize_identifier(type_name)
+                    code_lines.append(f"            {param_name} = shared::{cpp_type}FromString(object.get<std::string>(\"{param_name}\"));")
+            else:
+                # Check if this is an inline object with properties
+                is_inline_object = param_type_def.get("type") == "object" and "properties" in param_type_def and param_type_def["properties"]
+                if is_inline_object:
+                    # Inline object - call its read method on nested object
+                    code_lines.append(f"            {param_name}.read(object.getObject(\"{param_name}\"));")
+                elif param_type_def.get("type") == "object":
+                    # Plain object type (FireboltObject) - use getObject
+                    code_lines.append(f"            {param_name} = object.getObject(\"{param_name}\");")
+                else:
+                    # Check if this is a shared type by looking at the mapped type
+                    param_type = map_type(param_type_def, True, module_types)
+                    # Strip optional wrapper for shared check
+                    base_type = param_type.replace("std::optional<", "").replace(">", "")
+                    is_shared = base_type and "shared::" in base_type
+                    
+                    if is_shared:
+                        # Shared type detected from mapped type (fallback for nested refs)
+                        # Handle optional wrapper
+                        base_type = param_type.replace("std::optional<", "").replace(">", "")
+                        type_name = base_type.replace("shared::", "")
+                        code_lines.append(f"            {param_name} = shared::{type_name}FromString(object.get<std::string>(\"{param_name}\"));")
+                    else:
+                        # Primitive type
+                        primitive = param_type_def.get("type", "string")
+                        if primitive == "bool":
+                            code_lines.append(f"            {param_name} = object.get<bool>(\"{param_name}\");")
+                        elif primitive == "string":
+                            code_lines.append(f"            {param_name} = object.get<std::string>(\"{param_name}\");")
+                        elif primitive == "unsigned":
+                            code_lines.append(f"            {param_name} = object.get<uint64_t>(\"{param_name}\");")
+                        elif primitive == "double":
+                            code_lines.append(f"            {param_name} = object.get<double>(\"{param_name}\");")
+                        elif primitive == "number":
+                            code_lines.append(f"            {param_name} = object.get<double>(\"{param_name}\");")
+                        elif primitive == "array":
+                            item_type = map_type(param_type_def.get("items", {"type": "string"}), True, module_types)
+                            code_lines.append(f"            {param_name} = object.get<std::vector<{item_type}>>(\"{param_name}\");")
+                        else:
+                            code_lines.append(f"            {param_name} = object.get<std::string>(\"{param_name}\");")
+            
+            code_lines.append("        }")
+    
+    code_lines.append("    }")
+    code_lines.append("};")
+    code_lines.append("")
+    
+    return "\n".join(code_lines)
+
+
+def generate_interface(module: Dict[str, Any], module_lower: str, module_types: List[Dict[str, Any]]) -> str:
+    """Generate interface class code."""
+    module_name = module["module"]
+    code_lines = [f"class I{module_name} {{"]
+    code_lines.append("public:")
+    code_lines.append(f"    virtual ~I{module_name}() = default;")
+    code_lines.append("")
+    
+    # Generate methods for properties
+    for prop in module.get("properties", []):
+        if not filter_api_by_platform(prop, module.get("platform", "both")):
+            continue
+        prop_name = prop["name"]
+        result_type = map_result_type(prop.get("result", {"type": "string"}), module_types)
+        code_lines.append(f"    virtual FireboltOperation<{result_type}> Get{prop_name.capitalize()}() = 0;")
+        code_lines.append("")
+    
+    # Generate methods for actions
+    for action in module.get("actions", []):
+        if not filter_api_by_platform(action, module.get("platform", "both")):
+            continue
+        action_name = action["name"]
+        result_type = map_result_type(action.get("result", {"type": "void"}), module_types)
+        params = action.get("params", [])
+        request_model_name = get_request_model_name(action_name)
+        param_str = generate_params(params, module_types, request_model_name)
+        code_lines.append(f"    virtual FireboltOperation<{result_type}> {action_name.capitalize()}({param_str}) = 0;")
+        code_lines.append("")
+    
+    # Generate methods for events
+    for event in module.get("events", []):
+        if not filter_api_by_platform(event, module.get("platform", "both")):
+            continue
+        event_name = event["name"]
+        payload_type = map_type(event.get("payload", {"type": "object"}), True, module_types)
+        # Capitalize first letter only (remove "on" prefix)
+        event_method_name = event_name[2:]
+        event_method_name = event_method_name[0].upper() + event_method_name[1:]
+        code_lines.append(f"virtual FireboltSubscription On{event_method_name}(std::function<void(const {payload_type}&)> listener) = 0;")
+        code_lines.append("")
+    
+    code_lines.append("};")
+    return "\n".join(code_lines)
+
+
+def generate_implementation(module: Dict[str, Any], module_lower: str, module_types: List[Dict[str, Any]]) -> str:
+    """Generate implementation class code."""
+    module_name = module["module"]
+    code_lines = [f"class {module_name} : public I{module_name} {{"]
+    code_lines.append("public:")
+    code_lines.append(f"    explicit {module_name}(core::FireboltClient& client)")
+    code_lines.append(f"        : m_client(client)")
+    code_lines.append("    {{")
+    code_lines.append("    }}")
+    code_lines.append("")
+    
+    # Generate methods for properties
+    for prop in module.get("properties", []):
+        if not filter_api_by_platform(prop, module.get("platform", "both")):
+            continue
+        prop_name = prop["name"]
+        result_type = map_result_type(prop.get("result", {"type": "string"}), module_types)
+        jsonrpc_method = f"{module_lower}.{prop_name}"
+        code_lines.append(f"    FireboltOperation<{result_type}> Get{prop_name.capitalize()}() override")
+        code_lines.append("    {{")
+        code_lines.append(f"        return m_client.Send<{result_type}>(\"{jsonrpc_method}\", FireboltObject{{}});")
+        code_lines.append("    }}")
+        code_lines.append("")
+    
+    # Generate methods for actions
+    for action in module.get("actions", []):
+        if not filter_api_by_platform(action, module.get("platform", "both")):
+            continue
+        action_name = action["name"]
+        result_type = map_result_type(action.get("result", {"type": "void"}), module_types)
+        params = action.get("params", [])
+        request_model_name = get_request_model_name(action_name)
+        param_str = generate_params(params, module_types, request_model_name)
+        jsonrpc_method = f"{module_lower}.{action_name}"
+        code_lines.append(f"    FireboltOperation<{result_type}> {action_name.capitalize()}({param_str}) override")
+        code_lines.append("    {{")
+        if params:
+            # Use request model
+            code_lines.append(f"        {request_model_name} params;")
+            # Assign parameters to request model
+            if len(params) == 1 and is_primitive_type(params[0]):
+                # Single primitive - assign to value field
+                code_lines.append("        params.value = value;")
+            else:
+                # Multiple params or complex - assign to named fields
+                for param in params:
+                    param_name = param["name"]
+                    code_lines.append(f"        params.{param_name} = {param_name};")
+            code_lines.append("        FireboltObject request;")
+            code_lines.append("        params.write(request);")
+            code_lines.append(f"        return m_client.Send<{result_type}>(\"{jsonrpc_method}\", request);")
+        else:
+            # No parameters - use empty object
+            code_lines.append(f"        return m_client.Send<{result_type}>(\"{jsonrpc_method}\", FireboltObject{{}});")
+        code_lines.append("    }}")
+        code_lines.append("")
+    
+    # Generate methods for events
+    for event in module.get("events", []):
+        if not filter_api_by_platform(event, module.get("platform", "both")):
+            continue
+        event_name = event["name"]
+        payload_def = event.get("payload", {"type": "object"})
+        payload_type = map_type(payload_def, True, module_types)
+        jsonrpc_method = f"{module_lower}.{event_name}"
+        # Capitalize first letter only (remove "on" prefix)
+        event_method_name = event_name[2:]
+        event_method_name = event_method_name[0].upper() + event_method_name[1:]
+        code_lines.append(f"    FireboltSubscription On{event_method_name}(std::function<void(const {payload_type}&)> listener) override")
+        code_lines.append("    {{")
+        
+        # Check if payload is an enum type - if so, use string subscription with adapter
+        if is_enum_type(payload_def, module_types):
+            # Extract the type name for the FromString helper
+            ref = None
+            if "$ref" in payload_def:
+                ref = payload_def["$ref"]
+            elif "type" in payload_def and isinstance(payload_def["type"], dict) and "$ref" in payload_def["type"]:
+                ref = payload_def["type"]["$ref"]
+            
+            if ref and ref.startswith("#/types/"):
+                type_name = ref.replace("#/types/", "")
+                cpp_type = sanitize_identifier(type_name)
+                code_lines.append(f"        return m_client.Subscribe<std::string>(\"{jsonrpc_method}\", [listener](const std::string& value) {{")
+                code_lines.append(f"            listener({cpp_type}FromString(value));")
+                code_lines.append("        });")
+            elif ref and ref.startswith("shared:"):
+                type_name = ref.replace("shared:", "")
+                cpp_type = sanitize_identifier(type_name)
+                code_lines.append(f"        return m_client.Subscribe<std::string>(\"{jsonrpc_method}\", [listener](const std::string& value) {{")
+                code_lines.append(f"            listener(shared::{cpp_type}FromString(value));")
+                code_lines.append("        });")
+            else:
+                # Fallback to direct subscription if we can't determine the type
+                code_lines.append(f"        return m_client.Subscribe<{payload_type}>(\"{jsonrpc_method}\", std::move(listener));")
+        else:
+            code_lines.append(f"        return m_client.Subscribe<{payload_type}>(\"{jsonrpc_method}\", std::move(listener));")
+        
+        code_lines.append("    }}")
+        code_lines.append("")
+    
+    code_lines.append("private:")
+    code_lines.append("    core::FireboltClient& m_client;")
+    code_lines.append("};")
+    
+    return "\n".join(code_lines)
+
+
+def generate_test(module: Dict[str, Any], test_dir: Path) -> None:
+    """Generate integration test for a module."""
+    module_name = module["module"]
+    module_lower = module_name.lower()
+    module_types = module.get("types", [])
+    
+    # Generate event injection tests if module has events
+    events = module.get("events", [])
+    event_tests = ""
+    if events:
+        for event in events:
+            if not filter_api_by_platform(event, module.get("platform", "both")):
+                continue
+            event_name = event["name"]
+            jsonrpc_method = f"{module_lower}.{event_name}"
+            # Capitalize first letter only (remove "on" prefix)
+            event_method_name = event_name[2:]
+            event_method_name = event_method_name[0].upper() + event_method_name[1:]
+            payload_type = map_type(event.get("payload", {"type": "object"}), True, module_types)
+            payload_def = event.get("payload", {"type": "object"})
+            
+            # Get first example for notification injection
+            examples = event.get("examples", [])
+            first_example = examples[0] if examples else {}
+            # Check for params first (notification format), then payload
+            example_data = first_example.get("params", first_example.get("payload", {}))
+            
+            # Generate notification JSON from example data
+            # Check if payload is an enum type
+            is_enum = is_enum_type(payload_def, module_types)
+            
+            # Build the params field JSON
+            if is_enum:
+                # Enum payload - use the example string value
+                if isinstance(example_data, str):
+                    params_field = f'"{example_data}"'
+                else:
+                    params_field = '"hdcp1.4"'  # Default fallback
+            elif payload_type == "std::string":
+                # String payload - just use the value directly
+                if isinstance(example_data, str):
+                    params_field = f'"{example_data}"'
+                else:
+                    params_field = '"test"'
+            elif payload_type == "FireboltObject":
+                # Object payload - use empty object for now
+                params_field = "{}"
+            elif isinstance(example_data, dict):
+                # Structured payload - serialize the example data
+                import json
+                params_field = json.dumps(example_data)
+            else:
+                # Structured payload - use empty object for now
+                params_field = "{}"
+            
+            # Generate event injection test
+            # Use notification format: method + params, no id
+            event_tests += f"""
+TEST({module_name}Integration, EventInjection_{event_method_name})
+{{
+    auto transport = std::make_shared<transport::ExampleTransport>();
+    FireboltClient client(transport);
+
+    {module_name} {module_lower}(client);
+
+    // Subscribe to event
+    bool event_received = false;
+    {payload_type} received_payload;
+    auto subscription = {module_lower}.On{event_method_name}([&event_received, &received_payload](const {payload_type}& payload) {{
+        event_received = true;
+        received_payload = payload;
+    }});
+
+    ASSERT_TRUE(subscription.IsActive());
+
+    // Reset flag before injecting event
+    event_received = false;
+
+    // Inject event notification as JSON-RPC (no id, just method + params)
+    std::string event_json = R"({{"method": "{jsonrpc_method}", "params": {params_field}}})";
+    transport->InjectMessage(event_json);
+
+    // Wait for event to be processed
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
+    ASSERT_TRUE(event_received);"""
+
+            # Add payload field assertions for structured payloads
+            if isinstance(example_data, dict) and example_data:
+                # Check if payload is a struct with properties
+                if payload_def.get("type") == "object" and "properties" in payload_def:
+                    # Get property definitions
+                    props = payload_def["properties"]
+                    prop_map = {p["name"]: p for p in props}
+                    
+                    for key, value in example_data.items():
+                        prop_def = prop_map.get(key, {})
+                        # Check if this property is an enum type
+                        is_enum_field = is_enum_type(prop_def, module_types)
+                        
+                        if is_enum_field:
+                            # For enum fields, use the enum value
+                            enum_name = None
+                            if "$ref" in prop_def:
+                                ref = prop_def["$ref"]
+                                if ref.startswith("#/types/"):
+                                    enum_name = ref.replace("#/types/", "")
+                            if enum_name:
+                                safe_enum_name = sanitize_identifier(value)
+                                event_tests += f'\n    ASSERT_EQ(received_payload.{key}, {module_lower}::{enum_name}::{safe_enum_name});'
+                            else:
+                                # Fallback to string comparison if we can't determine the enum type
+                                event_tests += f'\n    // TODO: Add enum assertion for {key}'
+                        elif isinstance(value, str):
+                            event_tests += f'\n    ASSERT_EQ(received_payload.{key}, "{value}");'
+                        elif isinstance(value, bool):
+                            event_tests += f'\n    ASSERT_EQ(received_payload.{key}, {str(value).lower()});'
+                        elif isinstance(value, (int, float)):
+                            event_tests += f'\n    ASSERT_EQ(received_payload.{key}, {value});'
+                else:
+                    # Fallback for non-struct payloads
+                    for key, value in example_data.items():
+                        if isinstance(value, str):
+                            event_tests += f'\n    ASSERT_EQ(received_payload.{key}, "{value}");'
+                        elif isinstance(value, bool):
+                            event_tests += f'\n    ASSERT_EQ(received_payload.{key}, {str(value).lower()});'
+                        elif isinstance(value, (int, float)):
+                            event_tests += f'\n    ASSERT_EQ(received_payload.{key}, {value});'
+            elif is_enum and isinstance(example_data, str):
+                # Payload is directly an enum type
+                enum_name = None
+                if "$ref" in payload_def:
+                    ref = payload_def["$ref"]
+                    if ref.startswith("#/types/"):
+                        enum_name = ref.replace("#/types/", "")
+                if enum_name:
+                    safe_enum_name = sanitize_identifier(example_data)
+                    event_tests += f'\n    ASSERT_EQ(received_payload, {module_lower}::{enum_name}::{safe_enum_name});'
+                else:
+                    # Fallback to string comparison if we can't determine the enum type
+                    event_tests += f'\n    // TODO: Add enum assertion for payload'
+
+            event_tests += "\n}\n\n"
+    
+    test_content = f"""/*
+ * Integration test for core path using ExampleTransport
+ */
+
+#include "firebolt/transport/ExampleTransport.h"
+#include "firebolt/core/FireboltClient.h"
+#include "firebolt/core/{module_name}.h"
+#include <gtest/gtest.h>
+#include <thread>
+#include <chrono>
+
+namespace firebolt {{
+namespace core {{
+namespace {module_lower} {{
+namespace test {{
+
+TEST({module_name}Integration, Instantiation)
+{{
+    auto transport = std::make_shared<transport::ExampleTransport>();
+    FireboltClient client(transport);
+
+    {module_name} {module_lower}(client);
+
+    ASSERT_TRUE(true);
+}}
+{event_tests}}} // namespace test
+}} // namespace {module_lower}
+}} // namespace core
+}} // namespace firebolt
+"""
+    
+    # Write test file
+    test_path = test_dir / f"test_core_{module_lower}.cpp"
+    with open(test_path, 'w') as f:
+        f.write(test_content)
+    
+    print(f"Generated test: {test_path}")
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Generate C++ headers from OpenSpec YAML specifications"
+    )
+    parser.add_argument(
+        "--spec-dir",
+        required=True,
+        help="Directory containing OpenSpec spec files (openspec/specs/api/core)"
+    )
+    parser.add_argument(
+        "--output-dir",
+        required=True,
+        help="Output directory for generated headers (include/firebolt/core)"
+    )
+    parser.add_argument(
+        "--test-dir",
+        required=True,
+        help="Output directory for generated tests (tests/integration)"
+    )
+    args = parser.parse_args()
+    
+    spec_dir = Path(args.spec_dir)
+    output_dir = Path(args.output_dir)
+    test_dir = Path(args.test_dir)
+    
+    # Ensure output directories exist
+    output_dir.mkdir(parents=True, exist_ok=True)
+    test_dir.mkdir(parents=True, exist_ok=True)
+    
+    # Discover all spec files
+    spec_files = list(spec_dir.glob("*/spec.md"))
+    
+    print(f"Found {len(spec_files)} spec files")
+    
+    # Process each module
+    for spec_path in spec_files:
+        print(f"\nProcessing: {spec_path}")
+        
+        # Parse spec
+        module = parse_spec_file(spec_path)
+        if not module:
+            print(f"  Skipping: Could not parse spec")
+            continue
+        
+        # Filter by platform
+        if not filter_by_platform(module):
+            print(f"  Skipping: Platform is {module.get('platform')} (only native/both)")
+            continue
+        
+        print(f"  Module: {module.get('module')}")
+        print(f"  Platform: {module.get('platform')}")
+        
+        # Generate header
+        generate_header(module, output_dir)
+        
+        # Generate test
+        generate_test(module, test_dir)
+    
+    print(f"\nGeneration complete!")
+    print(f"Headers generated to: {output_dir}")
+    print(f"Tests generated to: {test_dir}")
+
+
+if __name__ == "__main__":
+    main()

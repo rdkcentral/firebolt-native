@@ -94,6 +94,39 @@ void FireboltClient::OnTransportMessage(const std::string& message) {
                 subscription->DeliverEvent(message);
             }
         }
+        // Check if it's a notification (has method and params, no id)
+        else if (json.contains("method") && json.contains("params")) {
+            std::string method = json["method"];
+            
+            // Find all subscriptions matching this method and deliver to them
+            std::vector<std::shared_ptr<ISubscriptionState>> matchingSubscriptions;
+            {
+                std::lock_guard<std::mutex> lock(m_mutex);
+
+                // If we're shutting down, discard the message to avoid use-after-free
+                if (m_isShutdown) {
+                    return;
+                }
+
+                for (auto& [id, subMethod] : m_subscriptionMethods) {
+                    if (subMethod == method) {
+                        auto subIt = m_subscriptions.find(id);
+                        if (subIt != m_subscriptions.end()) {
+                            matchingSubscriptions.push_back(subIt->second);
+                        }
+                    }
+                }
+            }
+            
+            // Deliver to all matching subscriptions
+            for (auto& subscription : matchingSubscriptions) {
+                try {
+                    subscription->DeliverEvent(message);
+                } catch (const std::exception& e) {
+                    // Log error but don't prevent other subscriptions from receiving the event
+                }
+            }
+        }
     } catch (const std::exception& e) {
         // Log error but don't crash
     }

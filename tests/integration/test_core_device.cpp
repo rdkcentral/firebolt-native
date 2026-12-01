@@ -1,0 +1,55 @@
+/*
+ * Integration test for core path using ExampleTransport
+ */
+
+#include "firebolt/transport/ExampleTransport.h"
+#include "firebolt/core/FireboltClient.h"
+#include "firebolt/core/Device.h"
+#include <gtest/gtest.h>
+#include <thread>
+#include <chrono>
+
+namespace firebolt {
+namespace core {
+namespace device {
+namespace test {
+
+TEST(DeviceIntegration, Instantiation)
+{
+    auto transport = std::make_shared<transport::ExampleTransport>();
+    FireboltClient client(transport);
+
+    Device device(client);
+
+    ASSERT_TRUE(true);
+}
+
+TEST(DeviceIntegration, EventInjection_NameChanged)
+{
+    auto transport = std::make_shared<transport::ExampleTransport>();
+    FireboltClient client(transport);
+
+    Device device(client);
+
+    // Subscribe to event
+    bool event_received = false;
+    std::string received_payload;
+    auto subscription = device.OnNameChanged([&event_received, &received_payload](const std::string& payload) {
+        event_received = true;
+        received_payload = payload;
+    });
+
+    // Inject event notification as JSON-RPC (no id, just method + params)
+    std::string event_json = R"({"method": "device.onNameChanged", "params": "Bedroom TV"})";
+    transport->InjectMessage(event_json);
+
+    // Wait for event to be processed
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
+    ASSERT_TRUE(event_received);
+}
+
+} // namespace test
+} // namespace device
+} // namespace core
+} // namespace firebolt

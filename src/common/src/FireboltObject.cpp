@@ -41,5 +41,9 @@ FireboltObject FireboltObject::getObject(const std::string& name) const {
     return nested;
 }
 
+void FireboltObject::setObject(const std::string& name, const FireboltObject& value) {
+    m_json[name] = value.m_json;
+}
+
 } // namespace common
 } // namespace firebolt
