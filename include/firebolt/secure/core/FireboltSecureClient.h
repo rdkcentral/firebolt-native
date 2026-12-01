@@ -245,7 +245,7 @@ FireboltSubscription FireboltSecureClient::Subscribe(const std::string& event, E
             m_subscriptionMethods[gatewayRequestId] = event;
         }
 
-        if (!m_transport->send(BuildRequest(gatewayRequestId, event, "{}"))) {
+        if (!m_transport->send(BuildRequest(gatewayRequestId, event, R"({"listen":true})"))) {
             // Send failed - cancel the subscription and remove mapping
             {
                 std::lock_guard<std::mutex> lock(m_mutex);

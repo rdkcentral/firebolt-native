@@ -183,10 +183,8 @@ void FireboltSecureClient::SendUnsubscribeRequest(const std::string& event, uint
         }
     }
 
-    // Build and send unsubscribe request wrapped in Protobuf envelope
-    // Note: For the secure client, we don't use the listen parameter in the same way
-    // since the wire protocol is different (wrapped in Protobuf)
-    m_transport->send(BuildRequest(gatewayRequestId, event, "{}"));
+    // Send the Firebolt unsubscribe parameters inside the Protobuf envelope.
+    m_transport->send(BuildRequest(gatewayRequestId, event, R"({"listen":false})"));
     // Note: We don't track the response for unsubscribe requests
     // The local listener has already been removed, so we're done
 }

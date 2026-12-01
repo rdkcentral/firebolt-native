@@ -107,6 +107,8 @@ bool EventRegistry::RemoveListener(const std::string& event,
             outGatewayRequestId = subscription.gatewayRequestId;
             m_subscriptions.erase(it);
         } else {
+            // A local-only removal must not trigger a gateway unsubscribe.
+            activeToWait.reset();
             // Clean up inactive callbacks periodically
             subscription.callbacks.erase(
                 std::remove_if(subscription.callbacks.begin(), subscription.callbacks.end(),
