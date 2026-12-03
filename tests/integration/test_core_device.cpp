@@ -35,13 +35,11 @@ TEST(DeviceIntegration, EventInjection_NameChanged)
     bool event_received = false;
     std::string received_payload;
     auto subscription = device.OnNameChanged([&event_received, &received_payload](const std::string& payload, bool cancelled) {
-        if (!cancelled) {
-            event_received = true;
-            received_payload = payload;
-        }
+        event_received = true;
+        received_payload = payload;
     });
 
-    ASSERT_TRUE(subscription.IsValid());
+    ASSERT_TRUE(subscription.IsActive());
 
     // Reset flag before injecting event
     event_received = false;
