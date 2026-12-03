@@ -9,6 +9,7 @@
  * You may obtain a copy of the License at
  *
  *
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -18,9 +19,13 @@
 
 #pragma once
 
+#include <atomic>
+#include <cstdint>
+#include <functional>
 #include <memory>
+#include <string>
 #include "FireboltResult.h"
-#include "ISubscriptionState.h"
+#include "EventRegistry.h"
 
 namespace firebolt {
 namespace common {
@@ -33,15 +38,26 @@ namespace common {
  */
 class FireboltSubscription {
 public:
-    explicit FireboltSubscription(std::shared_ptr<ISubscriptionState> state)
-        : m_state(state) {
+    /**
+     * @brief Callback type for sending unsubscribe request to gateway
+     * @param event Event name to unsubscribe from
+     * @param gatewayRequestId Request ID to use for the unsubscribe call
+     */
+    using UnsubscribeCallback = std::function<void(const std::string& event, uint64_t gatewayRequestId)>;
+
+    FireboltSubscription(std::shared_ptr<EventRegistry> registry,
+                        const std::string& event,
+                        uint64_t handleId,
+                        UnsubscribeCallback unsubscribeCallback = nullptr)
+        : m_registry(registry)
+        , m_event(event)
+        , m_handleId(handleId)
+        , m_unsubscribeCallback(std::move(unsubscribeCallback)) {
     }
 
     ~FireboltSubscription() {
         // Automatically unsubscribe on destruction
-        if (m_state) {
-            m_state->Unsubscribe();
-        }
+        Unsubscribe();
     }
 
     // Disable copy
@@ -50,17 +66,23 @@ public:
 
     // Enable move
     FireboltSubscription(FireboltSubscription&& other) noexcept
-        : m_state(other.m_state) {
-        other.m_state = nullptr;
+        : m_registry(std::move(other.m_registry))
+        , m_event(std::move(other.m_event))
+        , m_handleId(other.m_handleId)
+        , m_unsubscribeCallback(std::move(other.m_unsubscribeCallback)) {
+        other.m_handleId = 0;
+        other.m_unsubscribeCallback = nullptr;
     }
 
     FireboltSubscription& operator=(FireboltSubscription&& other) noexcept {
         if (this != &other) {
-            if (m_state) {
-                m_state->Unsubscribe();
-            }
-            m_state = other.m_state;
-            other.m_state = nullptr;
+            Unsubscribe();
+            m_registry = std::move(other.m_registry);
+            m_event = std::move(other.m_event);
+            m_handleId = other.m_handleId;
+            m_unsubscribeCallback = std::move(other.m_unsubscribeCallback);
+            other.m_handleId = 0;
+            other.m_unsubscribeCallback = nullptr;
         }
         return *this;
     }
@@ -70,15 +92,22 @@ public:
      * @return true if valid, false if invalid
      */
     bool IsValid() const {
-        return m_state != nullptr;
+        return !m_registry.expired() && m_handleId != 0;
     }
 
     /**
      * @brief Checks if the subscription is active
-     * @return true if active, false if unsubscribed
+     * @return true if active, false if unsubscribed or cancelled by platform
      */
     bool IsActive() const {
-        return m_state ? m_state->IsActive() : false;
+        if (!IsValid()) {
+            return false;
+        }
+        auto registry = m_registry.lock();
+        if (!registry) {
+            return false;
+        }
+        return registry->IsHandleActive(m_event, m_handleId);
     }
 
     /**
@@ -86,11 +115,26 @@ public:
      * @return true if unsubscription succeeded, false otherwise
      */
     bool Unsubscribe() {
-        return m_state ? m_state->Unsubscribe() : false;
+        auto registry = m_registry.lock();
+        if (registry && m_handleId != 0) {
+            uint64_t gatewayRequestId;
+            bool needsGatewayCall = registry->RemoveListener(m_event, m_handleId, gatewayRequestId);
+            m_handleId = 0;
+
+            // If this was the last listener, send the unsubscribe request to the gateway
+            if (needsGatewayCall && m_unsubscribeCallback) {
+                m_unsubscribeCallback(m_event, gatewayRequestId);
+            }
+            return true;
+        }
+        return false;
     }
 
 private:
-    std::shared_ptr<ISubscriptionState> m_state;
+    std::weak_ptr<EventRegistry> m_registry;
+    std::string m_event;
+    uint64_t m_handleId;
+    UnsubscribeCallback m_unsubscribeCallback;
 };
 
 } // namespace common

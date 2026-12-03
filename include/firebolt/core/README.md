@@ -25,8 +25,10 @@ int main() {
     }
 
     auto subscription = lifecycle.OnStateChanged(
-        [](const firebolt::core::lifecycle::LifecycleState& event) {
-            std::cout << "changed: " << event.state << "\n";
+        [](const firebolt::core::lifecycle::LifecycleState& event, bool cancelled) {
+            if (!cancelled) {
+                std::cout << "changed: " << event.state << "\n";
+            }
         });
 
     return 0;

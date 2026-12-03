@@ -31,9 +31,11 @@ TEST(CoreClientIntegration, LifecycleStateSubscription) {
     lifecycle::Lifecycle lifecycle(client);
 
     bool eventReceived = false;
-    auto subscription = lifecycle.OnStateChanged([&eventReceived](const lifecycle::LifecycleState& state) {
+    auto subscription = lifecycle.OnStateChanged([&eventReceived](const lifecycle::LifecycleState& state, bool cancelled) {
         (void)state; // Suppress unused warning
-        eventReceived = true;
+        if (!cancelled) {
+            eventReceived = true;
+        }
     });
 
     ASSERT_TRUE(subscription.IsActive());
@@ -47,9 +49,11 @@ TEST(CoreClientIntegration, LifecycleEventWithResultField) {
 
     bool eventReceived = false;
     std::string receivedState;
-    auto subscription = lifecycle.OnStateChanged([&eventReceived, &receivedState](const lifecycle::LifecycleState& state) {
-        eventReceived = true;
-        receivedState = state.state;
+    auto subscription = lifecycle.OnStateChanged([&eventReceived, &receivedState](const lifecycle::LifecycleState& state, bool cancelled) {
+        if (!cancelled) {
+            eventReceived = true;
+            receivedState = state.state;
+        }
     });
 
     ASSERT_TRUE(subscription.IsActive());
@@ -73,9 +77,11 @@ TEST(CoreClientIntegration, LifecycleEventWithParamsField) {
 
     bool eventReceived = false;
     std::string receivedState;
-    auto subscription = lifecycle.OnStateChanged([&eventReceived, &receivedState](const lifecycle::LifecycleState& state) {
-        eventReceived = true;
-        receivedState = state.state;
+    auto subscription = lifecycle.OnStateChanged([&eventReceived, &receivedState](const lifecycle::LifecycleState& state, bool cancelled) {
+        if (!cancelled) {
+            eventReceived = true;
+            receivedState = state.state;
+        }
     });
 
     ASSERT_TRUE(subscription.IsActive());
@@ -100,9 +106,11 @@ TEST(CoreClientIntegration, LifecycleEventPreferResultOverParams) {
 
     bool eventReceived = false;
     std::string receivedState;
-    auto subscription = lifecycle.OnStateChanged([&eventReceived, &receivedState](const lifecycle::LifecycleState& state) {
-        eventReceived = true;
-        receivedState = state.state;
+    auto subscription = lifecycle.OnStateChanged([&eventReceived, &receivedState](const lifecycle::LifecycleState& state, bool cancelled) {
+        if (!cancelled) {
+            eventReceived = true;
+            receivedState = state.state;
+        }
     });
 
     ASSERT_TRUE(subscription.IsActive());

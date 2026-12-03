@@ -34,10 +34,17 @@ TEST(DeviceIntegration, EventInjection_NameChanged)
     // Subscribe to event
     bool event_received = false;
     std::string received_payload;
-    auto subscription = device.OnNameChanged([&event_received, &received_payload](const std::string& payload) {
-        event_received = true;
-        received_payload = payload;
+    auto subscription = device.OnNameChanged([&event_received, &received_payload](const std::string& payload, bool cancelled) {
+        if (!cancelled) {
+            event_received = true;
+            received_payload = payload;
+        }
     });
+
+    ASSERT_TRUE(subscription.IsValid());
+
+    // Reset flag before injecting event
+    event_received = false;
 
     // Inject event notification as JSON-RPC (no id, just method + params)
     std::string event_json = R"({"method": "device.onNameChanged", "params": "Bedroom TV"})";

@@ -161,6 +161,11 @@ The system SHALL generate integration test files for each module following the t
 - **WHEN** the generator processes events
 - **THEN** it includes a test that subscribes to an event and verifies the subscription is active
 
+#### Scenario: Generate event callback with cancelled parameter
+- **WHEN** the generator generates an event method
+- **THEN** the callback signature includes a bool cancelled parameter
+- **AND** the signature is std::function<void(const T&, bool cancelled)>
+
 #### Scenario: Generate event injection tests
 - **WHEN** the generator creates a test file for a module with events
 - **THEN** it includes tests for event injection with result field, params field, and preference for result over params

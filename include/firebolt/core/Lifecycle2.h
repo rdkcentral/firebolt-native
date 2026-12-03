@@ -97,7 +97,7 @@ class ILifecycle2 {
 public:
     virtual ~ILifecycle2() = default;
 
-virtual FireboltSubscription OnStateChanged(std::function<void(const StateChangedEvent&)> listener) = 0;
+virtual FireboltSubscription OnStateChanged(std::function<void(const StateChangedEvent&, bool cancelled)> listener) = 0;
 
 };
 
@@ -108,9 +108,11 @@ public:
     {{
     }}
 
-    FireboltSubscription OnStateChanged(std::function<void(const StateChangedEvent&)> listener) override
+    FireboltSubscription OnStateChanged(std::function<void(const StateChangedEvent&, bool cancelled)> listener) override
     {{
-        return m_client.Subscribe<StateChangedEvent>("lifecycle2.onStateChanged", std::move(listener));
+        return m_client.Subscribe<StateChangedEvent>("lifecycle2.onStateChanged", [listener](const StateChangedEvent& value, bool cancelled) {
+            listener(value, cancelled);
+        });
     }}
 
 private:

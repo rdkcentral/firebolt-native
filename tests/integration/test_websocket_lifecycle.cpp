@@ -29,6 +29,8 @@ public:
             receiver(nlohmann::json{{"id", id}, {"result", {{"state", kLifecycleState}}}}.dump());
         } else if (method == "lifecycle.onStateChanged") {
             subscriptionId = id;
+            // Send success response for subscription
+            receiver(nlohmann::json{{"id", id}, {"result", {}}}.dump());
         }
         return true;
     }
@@ -38,7 +40,7 @@ public:
     void disconnect() override {}
 
     void emitStateChanged() {
-        receiver(nlohmann::json{{"id", subscriptionId}, {"result", {{"state", kStateChanged}}}}.dump());
+        receiver(nlohmann::json{{"method", "lifecycle.onStateChanged"}, {"params", {{"state", kStateChanged}}}}.dump());
     }
 
     std::function<void(const std::string&)> receiver;
@@ -64,8 +66,10 @@ TEST(WebSocketLifecycleIntegration, OnStateChangedDeliversEventsThroughMockDevic
     firebolt::core::lifecycle::Lifecycle lifecycle(client);
 
     std::vector<std::string> events;
-    auto subscription = lifecycle.OnStateChanged([&events](const auto& state) {
-        events.push_back(state.state);
+    auto subscription = lifecycle.OnStateChanged([&events](const auto& state, bool cancelled) {
+        if (!cancelled) {
+            events.push_back(state.state);
+        }
     });
     device->emitStateChanged();
 

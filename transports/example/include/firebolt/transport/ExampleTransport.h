@@ -53,11 +53,23 @@ public:
      */
     void InjectMessage(const std::string& message);
 
+    /**
+     * @brief Gets the last message sent via send()
+     * @return The last sent message, or empty string if none
+     */
+    std::string GetLastSentMessage() const;
+
+    /**
+     * @brief Clears the last sent message
+     */
+    void ClearLastSentMessage();
+
 private:
     std::queue<std::string> m_messageQueue;
     bool m_connected = false;
     std::function<void(bool, const std::string&)> m_connectionCallback;
     std::function<void(const std::string&)> m_messageCallback;
+    std::string m_lastSentMessage;
 };
 
 } // namespace transport

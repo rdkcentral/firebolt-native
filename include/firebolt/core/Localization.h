@@ -56,7 +56,7 @@ public:
 
     virtual FireboltOperation<std::string> GetTimezone() = 0;
 
-virtual FireboltSubscription OnTimeZoneChanged(std::function<void(const std::string&)> listener) = 0;
+virtual FireboltSubscription OnTimeZoneChanged(std::function<void(const std::string&, bool cancelled)> listener) = 0;
 
 };
 
@@ -87,9 +87,11 @@ public:
         return m_client.Send<std::string>("localization.timeZone", FireboltObject{});
     }}
 
-    FireboltSubscription OnTimeZoneChanged(std::function<void(const std::string&)> listener) override
+    FireboltSubscription OnTimeZoneChanged(std::function<void(const std::string&, bool cancelled)> listener) override
     {{
-        return m_client.Subscribe<std::string>("localization.onTimeZoneChanged", std::move(listener));
+        return m_client.Subscribe<std::string>("localization.onTimeZoneChanged", [listener](const std::string& value, bool cancelled) {
+            listener(value, cancelled);
+        });
     }}
 
 private:

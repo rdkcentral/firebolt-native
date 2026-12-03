@@ -19,27 +19,50 @@
 #include "firebolt/secure/core/FireboltSecureClient.h"
 #include "firebolt/secure/core/EnvelopeWrapper.h"
 #include "firebolt/common/IOperationState.h"
-#include "firebolt/common/ISubscriptionState.h"
+#include "firebolt/common/EventRegistry.h"
+#include <nlohmann/json.hpp>
+#include <thread>
+#include <chrono>
 
 namespace firebolt {
 namespace secure {
 namespace core {
 
 void SecureMessageCallbackWrapper::OnMessageReceived(const std::vector<uint8_t>& data) {
-    // Safe to access m_client: if it was destroyed, m_isShutdown will prevent access to stale state
-    if (m_client) {
-        m_client->OnTransportMessage(data);
+    // Check if client is still alive before invoking callback
+    // Use the lifetime mutex to make the check+increment atomic
+    if (m_lifetime) {
+        std::unique_lock<std::mutex> lock(m_lifetime->mutex);
+        if (m_lifetime->alive.load()) {
+            m_lifetime->inflightCallbacks++;
+            // Unlock before invoking the callback to avoid deadlock
+            lock.unlock();
+
+            try {
+                if (m_client) {
+                    m_client->OnTransportMessage(data);
+                }
+            } catch (...) {
+                // Log error but don't crash
+            }
+
+            // Re-lock to decrement and notify
+            lock.lock();
+            m_lifetime->inflightCallbacks--;
+            m_lifetime->cv.notify_all();
+        }
     }
 }
 
 FireboltSecureClient::FireboltSecureClient(std::shared_ptr<IFireboltBufferTransport> transport)
     : m_transport(transport)
     , m_nextRequestId(1)
+    , m_eventRegistry(std::make_shared<EventRegistry>())
+    , m_lifetimeState(std::make_shared<SecureClientLifetimeState>())
     , m_isShutdown(false) {
 
     // Register transport callback with lifetime-safe wrapper
-    // Create a shared_ptr to a wrapper object that handles the callback safely
-    auto callbackWrapper = std::make_shared<SecureMessageCallbackWrapper>(this);
+    auto callbackWrapper = std::make_shared<SecureMessageCallbackWrapper>(this, m_lifetimeState);
     m_transport->onMessageReceived([callbackWrapper](const std::vector<uint8_t>& data) {
         callbackWrapper->OnMessageReceived(data);
     });
@@ -50,13 +73,26 @@ FireboltSecureClient::~FireboltSecureClient() {
 }
 
 void FireboltSecureClient::shutdown() {
+    // Invalidate lifetime state to prevent new callbacks
+    if (m_lifetimeState) {
+        m_lifetimeState->alive = false;
+    }
+
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_isShutdown = true;
     }
-    
+
     // Disconnect the transport to stop receiving messages and unregister callbacks
     m_transport->disconnect();
+
+    // Wait for in-flight callbacks to complete
+    if (m_lifetimeState) {
+        std::unique_lock<std::mutex> lock(m_lifetimeState->mutex);
+        m_lifetimeState->cv.wait(lock, [this] {
+            return m_lifetimeState->inflightCallbacks == 0;
+        });
+    }
 }
 
 void FireboltSecureClient::OnTransportMessage(const std::vector<uint8_t>& data) {
@@ -66,40 +102,109 @@ void FireboltSecureClient::OnTransportMessage(const std::vector<uint8_t>& data) 
         return;
     }
 
-    // Look up state under the lock but invoke callbacks after releasing it,
-    // so callbacks may safely issue new requests.
-    std::shared_ptr<IOperationState> operation;
-    std::shared_ptr<ISubscriptionState> subscription;
-    {
-        std::lock_guard<std::mutex> lock(m_mutex);
+    try {
+        auto json = nlohmann::json::parse(jsonRpc);
 
-        // If we're shutting down, discard the message to avoid use-after-free
-        if (m_isShutdown) {
-            return;
+        // Check if it's a response (has id and result/error)
+        if (json.contains("id")) {
+            std::shared_ptr<IOperationState> operation;
+            std::string eventToCancel;
+            bool isSubscriptionAck = false;
+
+            {
+                std::lock_guard<std::mutex> lock(m_mutex);
+
+                // If we're shutting down, discard the message to avoid use-after-free
+                if (m_isShutdown) {
+                    return;
+                }
+
+                auto reqIt = m_pendingRequests.find(requestId);
+                if (reqIt != m_pendingRequests.end()) {
+                    operation = reqIt->second;
+                    m_pendingRequests.erase(reqIt);
+                }
+
+                // Check if this is a subscription response
+                auto subMethodIt = m_subscriptionMethods.find(requestId);
+                if (subMethodIt != m_subscriptionMethods.end()) {
+                    eventToCancel = subMethodIt->second;
+                    isSubscriptionAck = true;
+                    // Don't erase the mapping - keep it for ID-based event notifications
+                }
+            }
+
+            if (operation) {
+                operation->Complete(jsonRpc);
+            }
+
+            // Cancel subscription if this was a subscription ACK with an error
+            // Do this after releasing the lock to avoid deadlock
+            if (isSubscriptionAck && !eventToCancel.empty() && json.contains("error")) {
+                // Only cancel if the response ID matches the current gateway request ID
+                // This prevents delayed error responses from cancelled subscriptions affecting new listeners
+                uint64_t currentRequestId = m_eventRegistry->GetGatewayRequestId(eventToCancel);
+                if (requestId == currentRequestId) {
+                    m_eventRegistry->CancelSubscription(eventToCancel);
+                }
+                // Erase the mapping since we've processed this response
+                {
+                    std::lock_guard<std::mutex> lock(m_mutex);
+                    m_subscriptionMethods.erase(requestId);
+                }
+            }
         }
+        // Check if it's an ID-based event notification (has no result/error)
+        else {
+            std::string event;
 
-        auto reqIt = m_pendingRequests.find(requestId);
-        if (reqIt != m_pendingRequests.end()) {
-            operation = reqIt->second;
-            m_pendingRequests.erase(reqIt);
+            {
+                std::lock_guard<std::mutex> lock(m_mutex);
+                auto subMethodIt = m_subscriptionMethods.find(requestId);
+                if (subMethodIt != m_subscriptionMethods.end()) {
+                    event = subMethodIt->second;
+                }
+            }
+
+            // If we found the subscription, validate the ID and deliver the event
+            if (!event.empty()) {
+                // Validate that the request ID matches the current gateway request ID
+                // This prevents delayed events from old subscriptions reaching new listeners
+                uint64_t currentRequestId = m_eventRegistry->GetGatewayRequestId(event);
+                if (requestId == currentRequestId) {
+                    m_eventRegistry->DeliverEvent(event, jsonRpc);
+                }
+                // If the ID doesn't match, this is a stale event from an old subscription
+                // Do NOT fall through to method-based routing
+            }
+            // If no subscription found, check for method-based routing
+            else if (json.contains("method") && json.contains("params")) {
+                std::string method = json["method"];
+                m_eventRegistry->DeliverEvent(method, jsonRpc);
+            }
         }
-
-        auto subIt = m_subscriptions.find(requestId);
-        if (subIt != m_subscriptions.end()) {
-            subscription = subIt->second;
-        }
-    }
-
-    if (operation) {
-        operation->Complete(jsonRpc);
-    }
-    if (subscription) {
-        subscription->DeliverEvent(jsonRpc);
+    } catch (const std::exception& e) {
+        // Log error but don't crash
     }
 }
 
 std::vector<uint8_t> FireboltSecureClient::BuildRequest(uint64_t requestId, const std::string& method, const std::string& paramsJson) {
     return EnvelopeWrapper::WrapRequest(requestId, method, paramsJson);
+}
+
+void FireboltSecureClient::SendUnsubscribeRequest(const std::string& event, uint64_t gatewayRequestId) {
+    // Check if we're shutting down
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (m_isShutdown) {
+            return; // Don't send if shutting down
+        }
+    }
+
+    // Send the Firebolt unsubscribe parameters inside the Protobuf envelope.
+    m_transport->send(BuildRequest(gatewayRequestId, event, R"({"listen":false})"));
+    // Note: We don't track the response for unsubscribe requests
+    // The local listener has already been removed, so we're done
 }
 
 } // namespace core
