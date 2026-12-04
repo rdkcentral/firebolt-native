@@ -102,7 +102,7 @@ FireboltResult<T> ParseJsonRpcResult(const std::string& jsonRpc) {
                 // We need to get it as a JSON array first
                 auto resultJson = envelope.toString();
                 nlohmann::json json = nlohmann::json::parse(resultJson);
-                for (const auto& item : json["result"]) {
+                for (const auto& item : json.at("result").get_ref<const nlohmann::json::array_t&>()) {
                     ElementType element;
                     FireboltObject elementObj;
                     elementObj.fromString(item.dump());
@@ -190,7 +190,7 @@ FireboltResult<T> ParseJsonRpcEvent(const std::string& jsonRpc) {
                     // Get the array from the field object
                     auto fieldJson = envelope.toString();
                     nlohmann::json json = nlohmann::json::parse(fieldJson);
-                    for (const auto& item : json[fieldName]) {
+                    for (const auto& item : json.at(fieldName).get_ref<const nlohmann::json::array_t&>()) {
                         ElementType element;
                         FireboltObject elementObj;
                         elementObj.fromString(item.dump());
