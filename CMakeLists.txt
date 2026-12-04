@@ -138,3 +138,34 @@ add_custom_target(generate-headers
     COMMENT "Generating C++ headers from OpenSpec specifications"
     VERBATIM
 )
+
+# Extension header generation
+add_custom_target(generate-extensions
+    COMMAND ${CMAKE_COMMAND} -E env PYTHONPATH=${CMAKE_SOURCE_DIR}/scripts
+        ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/generate_headers.py
+        --extension
+        --spec-dir ${CMAKE_SOURCE_DIR}/openspec/specs/api/extension
+        --output-dir ${CMAKE_SOURCE_DIR}/include/firebolt/extension
+        --test-dir ${CMAKE_SOURCE_DIR}/tests/integration
+    COMMENT "Generating extension C++ headers from OpenSpec specifications"
+    VERBATIM
+)
+
+# CMake options for installing extension headers
+option(FIREBOLT_INSTALL_NRDP "Install NRDP extension headers" OFF)
+option(FIREBOLT_INSTALL_LARBOARD "Install Larboard extension headers" OFF)
+
+# Install extension headers based on build flags
+if(FIREBOLT_INSTALL_NRDP)
+    install(FILES ${CMAKE_SOURCE_DIR}/include/firebolt/extension/NRDP/nrdp.h
+        DESTINATION include/firebolt/extension/NRDP
+        COMPONENT Development)
+    message(STATUS "NRDP extension headers will be installed")
+endif()
+
+if(FIREBOLT_INSTALL_LARBOARD)
+    install(FILES ${CMAKE_SOURCE_DIR}/include/firebolt/extension/Larboard/larboard.h
+        DESTINATION include/firebolt/extension/Larboard
+        COMPONENT Development)
+    message(STATUS "Larboard extension headers will be installed")
+endif()

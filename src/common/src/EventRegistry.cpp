@@ -141,40 +141,57 @@ bool EventRegistry::RemoveListener(const std::string& event,
 }
 
 void EventRegistry::DeliverEvent(const std::string& event, const std::string& eventJson) {
-    // Deliver to all active callbacks with recheck under mutex for each invocation
-    while (true) {
-        std::function<void(const std::string&)> callback;
-        std::shared_ptr<std::atomic<int>> inflightCounter;
-        uint64_t handleId;
+    // Snapshot callback handles first, then deliver each with immediate counter increment
+    // This prevents deadlocks when one listener unsubscribes another
+    std::vector<std::pair<std::function<void(const std::string&)>, uint64_t>> callbackSnapshot;
+    
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
 
+        auto it = m_subscriptions.find(event);
+        if (it == m_subscriptions.end()) {
+            return; // No listeners for this event
+        }
+
+        SharedSubscription& subscription = it->second;
+
+        // Snapshot all active callback handles (their identities)
+        for (auto& callbackHandle : subscription.callbacks) {
+            if (*callbackHandle.active) {
+                callbackSnapshot.push_back({callbackHandle.callback, callbackHandle.handleId});
+            }
+        }
+    }
+
+    // Deliver each callback with immediate counter increment
+    for (auto& [callback, handleId] : callbackSnapshot) {
+        std::shared_ptr<std::atomic<int>> inflightCounter;
+        bool shouldDeliver = false;
+
+        // Recheck activity and increment counter under mutex immediately before delivery
         {
             std::lock_guard<std::mutex> lock(m_mutex);
 
             auto it = m_subscriptions.find(event);
             if (it == m_subscriptions.end()) {
-                return; // No listeners for this event
+                continue; // Event was removed
             }
 
             SharedSubscription& subscription = it->second;
-            bool found = false;
 
-            // Find the next active callback to deliver
+            // Find the callback by handleId and recheck activity
             for (auto& callbackHandle : subscription.callbacks) {
-                if (*callbackHandle.active) {
-                    // Recheck activity and increment in-flight count together under mutex
-                    // This prevents the callback from running after Unsubscribe() returns
-                    callback = callbackHandle.callback;
+                if (callbackHandle.handleId == handleId && *callbackHandle.active) {
                     inflightCounter = callbackHandle.inflightDeliveries;
-                    handleId = callbackHandle.handleId;
                     (*inflightCounter)++;
-                    found = true;
+                    shouldDeliver = true;
                     break;
                 }
             }
+        }
 
-            if (!found) {
-                return; // No more active callbacks
-            }
+        if (!shouldDeliver) {
+            continue; // Callback was deactivated or removed
         }
 
         // Deliver the callback outside lock
