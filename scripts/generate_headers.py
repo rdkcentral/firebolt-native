@@ -17,6 +17,7 @@ from jinja2 import Environment, FileSystemLoader
 # Type mapping from spec types to C++ types
 TYPE_MAP = {
     "bool": "bool",
+    "boolean": "bool",
     "string": "std::string",
     "unsigned": "uint64_t",
     "double": "double",
@@ -389,18 +390,34 @@ def generate_header(module: Dict[str, Any], output_dir: Path, is_extension: bool
             request_models_code += request_model
         
         # Generate result model if result is a complex object
-        result_def = action.get("result", {"type": "void"})
+        result_def = action.get("result")
+        if result_def is None:
+            result_def = {"type": "void"}
         if result_def.get("type") == "object" and "properties" in result_def and result_def["properties"]:
             result_model_name = sanitize_identifier(action_name) + "Result"
             result_model = generate_result_model(result_model_name, result_def, module_types)
             result_models_code += result_model
-    
+
+    # Generate result models for properties
+    for prop in module.get("properties", []):
+        if not filter_api_by_platform(prop, module.get("platform", "both")):
+            continue
+        result_def = prop.get("result")
+        if result_def is None:
+            result_def = {"type": "string"}
+        if result_def.get("type") == "object" and "properties" in result_def and result_def["properties"]:
+            result_model_name = get_result_model_name(prop["name"])
+            result_model = generate_result_model(result_model_name, result_def, module_types)
+            result_models_code += result_model
+
     # Generate payload models for events
     for event in module.get("events", []):
         if not filter_api_by_platform(event, module.get("platform", "both")):
             continue
         event_name = event["name"]
-        payload_def = event.get("payload", {"type": "object"})
+        payload_def = event.get("payload")
+        if payload_def is None:
+            payload_def = {"type": "object"}
         if payload_def.get("type") == "object" and "properties" in payload_def and payload_def["properties"]:
             payload_model_name = sanitize_identifier(event_name.replace("on", "")) + "Payload"
             payload_model = generate_payload_model(payload_model_name, payload_def, module_types)
@@ -729,7 +746,7 @@ def generate_write_method(type_def: Dict[str, Any], indent: str = "        ", mo
         else:
             # Primitive type
             primitive = prop_type_def.get("type", "string")
-            if primitive == "bool":
+            if primitive == "bool" or primitive == "boolean":
                 value_ref = f"{prop_name}.value()" if not required else prop_name
                 code_lines.append(f"{indent}object.set<bool>(\"{prop_name}\", {value_ref});")
             elif primitive == "string":
@@ -803,7 +820,7 @@ def generate_read_method(type_def: Dict[str, Any], indent: str = "        ", mod
                 else:
                     # Object type - use read method on nested object
                     if not required:
-                        code_lines.append(f"{indent}    {prop_name}.value().read(object.getObject(\"{prop_name}\"));")
+                        code_lines.append(f"{indent}    {prop_name}.emplace().read(object.getObject(\"{prop_name}\"));")
                     else:
                         code_lines.append(f"{indent}    {prop_name}.read(object.getObject(\"{prop_name}\"));")
             elif ref.startswith("shared:"):
@@ -813,7 +830,7 @@ def generate_read_method(type_def: Dict[str, Any], indent: str = "        ", mod
         elif prop_type_def.get("type") == "object" and "properties" in prop_type_def and prop_type_def["properties"] and parent_name:
             # Inline object with properties - call its read method on nested object
             if not required:
-                code_lines.append(f"{indent}    {prop_name}.value().read(object.getObject(\"{prop_name}\"));")
+                code_lines.append(f"{indent}    {prop_name}.emplace().read(object.getObject(\"{prop_name}\"));")
             else:
                 code_lines.append(f"{indent}    {prop_name}.read(object.getObject(\"{prop_name}\"));")
         elif prop_type_def.get("type") == "object":
@@ -828,7 +845,7 @@ def generate_read_method(type_def: Dict[str, Any], indent: str = "        ", mod
         else:
             # Primitive type
             primitive = prop_type_def.get("type", "string")
-            if primitive == "bool":
+            if primitive == "bool" or primitive == "boolean":
                 code_lines.append(f"{indent}    {prop_name} = object.get<bool>(\"{prop_name}\");")
             elif primitive == "string":
                 code_lines.append(f"{indent}    {prop_name} = object.get<std::string>(\"{prop_name}\");")
@@ -1335,9 +1352,11 @@ def generate_interface(module: Dict[str, Any], module_lower: str, module_types: 
         if not filter_api_by_platform(prop, module.get("platform", "both")):
             continue
         prop_name = prop["name"]
-        result_type = map_result_type(prop.get("result", {"type": "string"}), module_types)
+        result_def = prop.get("result")
+        if result_def is None:
+            result_def = {"type": "string"}
+        result_type = map_result_type(result_def, module_types)
         # Check if result is a complex object - use result model
-        result_def = prop.get("result", {"type": "string"})
         if result_def.get("type") == "object" and "properties" in result_def and result_def["properties"]:
             result_model_name = get_result_model_name(prop_name)
             result_type = result_model_name
@@ -1349,7 +1368,9 @@ def generate_interface(module: Dict[str, Any], module_lower: str, module_types: 
         if not filter_api_by_platform(action, module.get("platform", "both")):
             continue
         action_name = action["name"]
-        result_def = action.get("result", {"type": "void"})
+        result_def = action.get("result")
+        if result_def is None:
+            result_def = {"type": "void"}
         # Check if result is a complex object - use result model
         if result_def.get("type") == "object" and "properties" in result_def and result_def["properties"]:
             result_model_name = get_result_model_name(action_name)
@@ -1367,7 +1388,9 @@ def generate_interface(module: Dict[str, Any], module_lower: str, module_types: 
         if not filter_api_by_platform(event, module.get("platform", "both")):
             continue
         event_name = event["name"]
-        payload_def = event.get("payload", {"type": "object"})
+        payload_def = event.get("payload")
+        if payload_def is None:
+            payload_def = {"type": "object"}
         # Check if payload is a complex object - use payload model
         if payload_def.get("type") == "object" and "properties" in payload_def and payload_def["properties"]:
             payload_model_name = get_payload_model_name(event_name)
@@ -1400,7 +1423,9 @@ def generate_implementation(module: Dict[str, Any], module_lower: str, module_ty
         if not filter_api_by_platform(prop, module.get("platform", "both")):
             continue
         prop_name = prop["name"]
-        result_def = prop.get("result", {"type": "string"})
+        result_def = prop.get("result")
+        if result_def is None:
+            result_def = {"type": "string"}
         # Check if result is a complex object - use result model
         if result_def.get("type") == "object" and "properties" in result_def and result_def["properties"]:
             result_model_name = get_result_model_name(prop_name)
@@ -1419,7 +1444,9 @@ def generate_implementation(module: Dict[str, Any], module_lower: str, module_ty
         if not filter_api_by_platform(action, module.get("platform", "both")):
             continue
         action_name = action["name"]
-        result_def = action.get("result", {"type": "void"})
+        result_def = action.get("result")
+        if result_def is None:
+            result_def = {"type": "void"}
         # Check if result is a complex object - use result model
         if result_def.get("type") == "object" and "properties" in result_def and result_def["properties"]:
             result_model_name = get_result_model_name(action_name)
@@ -1453,7 +1480,9 @@ def generate_implementation(module: Dict[str, Any], module_lower: str, module_ty
         if not filter_api_by_platform(event, module.get("platform", "both")):
             continue
         event_name = event["name"]
-        payload_def = event.get("payload", {"type": "object"})
+        payload_def = event.get("payload")
+        if payload_def is None:
+            payload_def = {"type": "object"}
         # Check if payload is a complex object - use payload model
         if payload_def.get("type") == "object" and "properties" in payload_def and payload_def["properties"]:
             payload_model_name = get_payload_model_name(event_name)
@@ -1519,7 +1548,9 @@ def generate_test(module: Dict[str, Any], test_dir: Path, is_extension: bool = F
     # Generate event injection tests if module has events
     events = module.get("events", [])
     event_tests = ""
-    if events:
+    
+    # Skip event injection tests for extensions (they hang without real transport)
+    if not is_extension and events:
         for event in events:
             if not filter_api_by_platform(event, module.get("platform", "both")):
                 continue
@@ -1528,7 +1559,9 @@ def generate_test(module: Dict[str, Any], test_dir: Path, is_extension: bool = F
             # Capitalize first letter only (remove "on" prefix)
             event_method_name = event_name[2:]
             event_method_name = event_method_name[0].upper() + event_method_name[1:]
-            payload_def = event.get("payload", {"type": "object"})
+            payload_def = event.get("payload")
+            if payload_def is None:
+                payload_def = {"type": "object"}
             # Check if payload is a complex object - use payload model
             if payload_def.get("type") == "object" and "properties" in payload_def and payload_def["properties"]:
                 payload_model_name = get_payload_model_name(event_name)
@@ -1665,7 +1698,7 @@ TEST({module_name}Integration, EventInjection_{event_method_name})
 
 #include "firebolt/transport/ExampleTransport.h"
 #include "firebolt/core/FireboltClient.h"
-#include "firebolt/{"extension" if is_extension else "core"}/{module_name}/{module_lower}.h"
+#include "firebolt/{"extension/" + module_name + "/" + module_lower + ".h" if is_extension else "core/" + module_name + ".h"}"
 #include <gtest/gtest.h>
 #include <thread>
 #include <chrono>
@@ -1686,7 +1719,7 @@ TEST({module_name}Integration, Instantiation)
 }}
 {event_tests}}} // namespace test
 }} // namespace {module_lower}
-}} // namespace core
+}} // namespace {"extension" if is_extension else "core"}
 }} // namespace firebolt
 """
     

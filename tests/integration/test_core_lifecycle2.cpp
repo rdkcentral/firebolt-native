@@ -52,8 +52,8 @@ TEST(Lifecycle2Integration, EventInjection_StateChanged)
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
-    ASSERT_EQ(received_payload.oldState, lifecycle2::LifecycleState::Paused);
-    ASSERT_EQ(received_payload.newState, lifecycle2::LifecycleState::Active);
+    ASSERT_EQ(received_payload.oldState, LifecycleState::Paused);
+    ASSERT_EQ(received_payload.newState, LifecycleState::Active);
 }
 
 } // namespace test

@@ -25,5 +25,5 @@ TEST(LarboardIntegration, Instantiation)
 }
 } // namespace test
 } // namespace larboard
-} // namespace core
+} // namespace extension
 } // namespace firebolt
