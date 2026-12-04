@@ -514,8 +514,9 @@ inline I{module_name}& {module_name}Interface(core::FireboltClient& client)
     
     # Write header file
     if is_extension:
-        # Use flat structure: include/firebolt/extension/<Module>/<module>.h
-        output_path = output_dir / f"{module_lower}.h"
+        # Use nested structure: include/firebolt/extension/<Module>/<module>.h
+        output_path = output_dir / module_name / f"{module_lower}.h"
+        output_path.parent.mkdir(parents=True, exist_ok=True)
     else:
         # Use flat structure: include/firebolt/core/<Module>.h
         output_path = output_dir / f"{module_name}.h"
@@ -1244,11 +1245,13 @@ def generate_request_model(action_name: str, params: List[Dict[str, Any]], modul
                 else:
                     # Primitive type
                     primitive = param_type_def.get("type", "string")
-                    if primitive == "bool":
+                    if primitive == "bool" or primitive == "boolean":
                         code_lines.append(f"{indent}object.set<bool>(\"{param_name}\", {value_ref});")
                     elif primitive == "string":
                         code_lines.append(f"{indent}object.set<std::string>(\"{param_name}\", {value_ref});")
                     elif primitive == "unsigned":
+                        code_lines.append(f"{indent}object.set<uint64_t>(\"{param_name}\", {value_ref});")
+                    elif primitive == "integer":
                         code_lines.append(f"{indent}object.set<uint64_t>(\"{param_name}\", {value_ref});")
                     elif primitive == "double":
                         code_lines.append(f"{indent}object.set<double>(\"{param_name}\", {value_ref});")
@@ -1328,11 +1331,13 @@ def generate_request_model(action_name: str, params: List[Dict[str, Any]], modul
                 else:
                     # Primitive type
                     primitive = param_type_def.get("type", "string")
-                    if primitive == "bool":
+                    if primitive == "bool" or primitive == "boolean":
                         code_lines.append(f"            {param_name} = object.get<bool>(\"{param_name}\");")
                     elif primitive == "string":
                         code_lines.append(f"            {param_name} = object.get<std::string>(\"{param_name}\");")
                     elif primitive == "unsigned":
+                        code_lines.append(f"            {param_name} = object.get<uint64_t>(\"{param_name}\");")
+                    elif primitive == "integer":
                         code_lines.append(f"            {param_name} = object.get<uint64_t>(\"{param_name}\");")
                     elif primitive == "double":
                         code_lines.append(f"            {param_name} = object.get<double>(\"{param_name}\");")

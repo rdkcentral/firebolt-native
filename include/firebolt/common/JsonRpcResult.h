@@ -102,14 +102,12 @@ FireboltResult<T> ParseJsonRpcResult(const std::string& jsonRpc) {
                 // We need to get it as a JSON array first
                 auto resultJson = envelope.toString();
                 nlohmann::json json = nlohmann::json::parse(resultJson);
-                if (json.contains("result") && json["result"].is_array()) {
-                    for (const auto& item : json["result"]) {
-                        ElementType element;
-                        FireboltObject elementObj;
-                        elementObj.fromString(item.dump());
-                        element.read(elementObj);
-                        value.push_back(element);
-                    }
+                for (const auto& item : json["result"]) {
+                    ElementType element;
+                    FireboltObject elementObj;
+                    elementObj.fromString(item.dump());
+                    element.read(elementObj);
+                    value.push_back(element);
                 }
                 return FireboltResult<T>::Success(value);
             } else {
@@ -192,14 +190,12 @@ FireboltResult<T> ParseJsonRpcEvent(const std::string& jsonRpc) {
                     // Get the array from the field object
                     auto fieldJson = envelope.toString();
                     nlohmann::json json = nlohmann::json::parse(fieldJson);
-                    if (json.contains(fieldName) && json[fieldName].is_array()) {
-                        for (const auto& item : json[fieldName]) {
-                            ElementType element;
-                            FireboltObject elementObj;
-                            elementObj.fromString(item.dump());
-                            element.read(elementObj);
-                            value.push_back(element);
-                        }
+                    for (const auto& item : json[fieldName]) {
+                        ElementType element;
+                        FireboltObject elementObj;
+                        elementObj.fromString(item.dump());
+                        element.read(elementObj);
+                        value.push_back(element);
                     }
                     return FireboltResult<T>::Success(value);
                 } else {
