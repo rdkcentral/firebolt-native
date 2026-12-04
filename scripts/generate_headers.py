@@ -1545,12 +1545,11 @@ def generate_test(module: Dict[str, Any], test_dir: Path, is_extension: bool = F
     
     client_qualifier = "core::" if is_extension else ""
     
-    # Generate event injection tests if module has events
+    # Generate event injection tests for all modules
     events = module.get("events", [])
     event_tests = ""
     
-    # Skip event injection tests for extensions (they hang without real transport)
-    if not is_extension and events:
+    if events:
         for event in events:
             if not filter_api_by_platform(event, module.get("platform", "both")):
                 continue
