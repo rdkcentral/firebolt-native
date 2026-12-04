@@ -141,11 +141,10 @@ bool EventRegistry::RemoveListener(const std::string& event,
 }
 
 void EventRegistry::DeliverEvent(const std::string& event, const std::string& eventJson) {
-    // Collect all active callbacks first, then deliver them
-    std::vector<std::function<void(const std::string&)>> callbacks;
-    std::vector<std::shared_ptr<std::atomic<int>>> inflightCounters;
-    std::vector<uint64_t> handleIds;
-
+    // Snapshot callback handles first, then deliver each with immediate counter increment
+    // This prevents deadlocks when one listener unsubscribes another
+    std::vector<std::pair<std::function<void(const std::string&)>, uint64_t>> callbackSnapshot;
+    
     {
         std::lock_guard<std::mutex> lock(m_mutex);
 
@@ -156,25 +155,50 @@ void EventRegistry::DeliverEvent(const std::string& event, const std::string& ev
 
         SharedSubscription& subscription = it->second;
 
-        // Collect all active callbacks
+        // Snapshot all active callback handles (their identities)
         for (auto& callbackHandle : subscription.callbacks) {
             if (*callbackHandle.active) {
-                // Recheck activity and increment in-flight count together under mutex
-                // This prevents the callback from running after Unsubscribe() returns
-                callbacks.push_back(callbackHandle.callback);
-                inflightCounters.push_back(callbackHandle.inflightDeliveries);
-                handleIds.push_back(callbackHandle.handleId);
-                (*callbackHandle.inflightDeliveries)++;
+                callbackSnapshot.push_back({callbackHandle.callback, callbackHandle.handleId});
             }
         }
     }
 
-    // Deliver all callbacks outside lock
-    for (size_t i = 0; i < callbacks.size(); i++) {
-        s_currentCallback = {event, handleIds[i], s_currentCallback.depth + 1};
+    // Deliver each callback with immediate counter increment
+    for (auto& [callback, handleId] : callbackSnapshot) {
+        std::shared_ptr<std::atomic<int>> inflightCounter;
+        bool shouldDeliver = false;
+
+        // Recheck activity and increment counter under mutex immediately before delivery
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+
+            auto it = m_subscriptions.find(event);
+            if (it == m_subscriptions.end()) {
+                continue; // Event was removed
+            }
+
+            SharedSubscription& subscription = it->second;
+
+            // Find the callback by handleId and recheck activity
+            for (auto& callbackHandle : subscription.callbacks) {
+                if (callbackHandle.handleId == handleId && *callbackHandle.active) {
+                    inflightCounter = callbackHandle.inflightDeliveries;
+                    (*inflightCounter)++;
+                    shouldDeliver = true;
+                    break;
+                }
+            }
+        }
+
+        if (!shouldDeliver) {
+            continue; // Callback was deactivated or removed
+        }
+
+        // Deliver the callback outside lock
+        s_currentCallback = {event, handleId, s_currentCallback.depth + 1};
 
         try {
-            callbacks[i](eventJson);
+            callback(eventJson);
         } catch (...) {
             // Log error but don't prevent other callbacks from receiving the event
         }
@@ -182,8 +206,8 @@ void EventRegistry::DeliverEvent(const std::string& event, const std::string& ev
         s_currentCallback.depth--;
 
         // Decrement in-flight count after callback completes
-        if (inflightCounters[i]) {
-            (*inflightCounters[i])--;
+        if (inflightCounter) {
+            (*inflightCounter)--;
         }
     }
 }

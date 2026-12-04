@@ -150,149 +150,149 @@ struct InterfaceConfigResult : public FireboltModel<InterfaceConfigResult> {
     }
 };
 struct InterfaceStatisticsResultInterfaceStats {
-    std::string txPackets;
-    std::string txError;
-    std::string txDropped;
-    std::string txFifoErrors;
-    std::string txCarrierErrors;
-    std::string rxPackets;
-    std::string rxError;
-    std::string rxDropped;
-    std::string rxFifoErrors;
-    std::string rxFrameErrors;
-    std::string linkTxBitRate;
-    std::string linkRxBitRate;
+    uint64_t txPackets;
+    uint64_t txError;
+    uint64_t txDropped;
+    uint64_t txFifoErrors;
+    uint64_t txCarrierErrors;
+    uint64_t rxPackets;
+    uint64_t rxError;
+    uint64_t rxDropped;
+    uint64_t rxFifoErrors;
+    uint64_t rxFrameErrors;
+    uint64_t linkTxBitRate;
+    uint64_t linkRxBitRate;
 
     void write(FireboltObject& object) const {
-        object.set<std::string>("txPackets", txPackets);
-        object.set<std::string>("txError", txError);
-        object.set<std::string>("txDropped", txDropped);
-        object.set<std::string>("txFifoErrors", txFifoErrors);
-        object.set<std::string>("txCarrierErrors", txCarrierErrors);
-        object.set<std::string>("rxPackets", rxPackets);
-        object.set<std::string>("rxError", rxError);
-        object.set<std::string>("rxDropped", rxDropped);
-        object.set<std::string>("rxFifoErrors", rxFifoErrors);
-        object.set<std::string>("rxFrameErrors", rxFrameErrors);
-        object.set<std::string>("linkTxBitRate", linkTxBitRate);
-        object.set<std::string>("linkRxBitRate", linkRxBitRate);
+        object.set<uint64_t>("txPackets", txPackets);
+        object.set<uint64_t>("txError", txError);
+        object.set<uint64_t>("txDropped", txDropped);
+        object.set<uint64_t>("txFifoErrors", txFifoErrors);
+        object.set<uint64_t>("txCarrierErrors", txCarrierErrors);
+        object.set<uint64_t>("rxPackets", rxPackets);
+        object.set<uint64_t>("rxError", rxError);
+        object.set<uint64_t>("rxDropped", rxDropped);
+        object.set<uint64_t>("rxFifoErrors", rxFifoErrors);
+        object.set<uint64_t>("rxFrameErrors", rxFrameErrors);
+        object.set<uint64_t>("linkTxBitRate", linkTxBitRate);
+        object.set<uint64_t>("linkRxBitRate", linkRxBitRate);
     }
 
     void read(const FireboltObject& object) {
         if (object.has("txPackets")) {
-            txPackets = object.get<std::string>("txPackets");
+            txPackets = object.get<uint64_t>("txPackets");
         }
         if (object.has("txError")) {
-            txError = object.get<std::string>("txError");
+            txError = object.get<uint64_t>("txError");
         }
         if (object.has("txDropped")) {
-            txDropped = object.get<std::string>("txDropped");
+            txDropped = object.get<uint64_t>("txDropped");
         }
         if (object.has("txFifoErrors")) {
-            txFifoErrors = object.get<std::string>("txFifoErrors");
+            txFifoErrors = object.get<uint64_t>("txFifoErrors");
         }
         if (object.has("txCarrierErrors")) {
-            txCarrierErrors = object.get<std::string>("txCarrierErrors");
+            txCarrierErrors = object.get<uint64_t>("txCarrierErrors");
         }
         if (object.has("rxPackets")) {
-            rxPackets = object.get<std::string>("rxPackets");
+            rxPackets = object.get<uint64_t>("rxPackets");
         }
         if (object.has("rxError")) {
-            rxError = object.get<std::string>("rxError");
+            rxError = object.get<uint64_t>("rxError");
         }
         if (object.has("rxDropped")) {
-            rxDropped = object.get<std::string>("rxDropped");
+            rxDropped = object.get<uint64_t>("rxDropped");
         }
         if (object.has("rxFifoErrors")) {
-            rxFifoErrors = object.get<std::string>("rxFifoErrors");
+            rxFifoErrors = object.get<uint64_t>("rxFifoErrors");
         }
         if (object.has("rxFrameErrors")) {
-            rxFrameErrors = object.get<std::string>("rxFrameErrors");
+            rxFrameErrors = object.get<uint64_t>("rxFrameErrors");
         }
         if (object.has("linkTxBitRate")) {
-            linkTxBitRate = object.get<std::string>("linkTxBitRate");
+            linkTxBitRate = object.get<uint64_t>("linkTxBitRate");
         }
         if (object.has("linkRxBitRate")) {
-            linkRxBitRate = object.get<std::string>("linkRxBitRate");
+            linkRxBitRate = object.get<uint64_t>("linkRxBitRate");
         }
     }
 };
 
 struct InterfaceStatisticsResultWirelessStats {
-    std::string wirelessFrequency;
-    std::string wirelessQuality;
+    uint64_t wirelessFrequency;
+    uint64_t wirelessQuality;
     std::string wirelessSignal;
-    std::string wirelessTxBitrate;
-    std::string wirelessRxBitrate;
-    std::string wirelessInactiveTime;
-    std::string wirelessRxBytes;
-    std::string wirelessRxPackets;
-    std::string wirelessRxDropped;
-    std::string wirelessTxBytes;
-    std::string wirelessTxPackets;
-    std::string wirelessTxRetries;
-    std::string wirelessTxFailed;
-    std::string wirelessExpectedThroughput;
+    uint64_t wirelessTxBitrate;
+    uint64_t wirelessRxBitrate;
+    uint64_t wirelessInactiveTime;
+    uint64_t wirelessRxBytes;
+    uint64_t wirelessRxPackets;
+    uint64_t wirelessRxDropped;
+    uint64_t wirelessTxBytes;
+    uint64_t wirelessTxPackets;
+    uint64_t wirelessTxRetries;
+    uint64_t wirelessTxFailed;
+    uint64_t wirelessExpectedThroughput;
 
     void write(FireboltObject& object) const {
-        object.set<std::string>("wirelessFrequency", wirelessFrequency);
-        object.set<std::string>("wirelessQuality", wirelessQuality);
+        object.set<uint64_t>("wirelessFrequency", wirelessFrequency);
+        object.set<uint64_t>("wirelessQuality", wirelessQuality);
         object.set<std::string>("wirelessSignal", wirelessSignal);
-        object.set<std::string>("wirelessTxBitrate", wirelessTxBitrate);
-        object.set<std::string>("wirelessRxBitrate", wirelessRxBitrate);
-        object.set<std::string>("wirelessInactiveTime", wirelessInactiveTime);
-        object.set<std::string>("wirelessRxBytes", wirelessRxBytes);
-        object.set<std::string>("wirelessRxPackets", wirelessRxPackets);
-        object.set<std::string>("wirelessRxDropped", wirelessRxDropped);
-        object.set<std::string>("wirelessTxBytes", wirelessTxBytes);
-        object.set<std::string>("wirelessTxPackets", wirelessTxPackets);
-        object.set<std::string>("wirelessTxRetries", wirelessTxRetries);
-        object.set<std::string>("wirelessTxFailed", wirelessTxFailed);
-        object.set<std::string>("wirelessExpectedThroughput", wirelessExpectedThroughput);
+        object.set<uint64_t>("wirelessTxBitrate", wirelessTxBitrate);
+        object.set<uint64_t>("wirelessRxBitrate", wirelessRxBitrate);
+        object.set<uint64_t>("wirelessInactiveTime", wirelessInactiveTime);
+        object.set<uint64_t>("wirelessRxBytes", wirelessRxBytes);
+        object.set<uint64_t>("wirelessRxPackets", wirelessRxPackets);
+        object.set<uint64_t>("wirelessRxDropped", wirelessRxDropped);
+        object.set<uint64_t>("wirelessTxBytes", wirelessTxBytes);
+        object.set<uint64_t>("wirelessTxPackets", wirelessTxPackets);
+        object.set<uint64_t>("wirelessTxRetries", wirelessTxRetries);
+        object.set<uint64_t>("wirelessTxFailed", wirelessTxFailed);
+        object.set<uint64_t>("wirelessExpectedThroughput", wirelessExpectedThroughput);
     }
 
     void read(const FireboltObject& object) {
         if (object.has("wirelessFrequency")) {
-            wirelessFrequency = object.get<std::string>("wirelessFrequency");
+            wirelessFrequency = object.get<uint64_t>("wirelessFrequency");
         }
         if (object.has("wirelessQuality")) {
-            wirelessQuality = object.get<std::string>("wirelessQuality");
+            wirelessQuality = object.get<uint64_t>("wirelessQuality");
         }
         if (object.has("wirelessSignal")) {
             wirelessSignal = object.get<std::string>("wirelessSignal");
         }
         if (object.has("wirelessTxBitrate")) {
-            wirelessTxBitrate = object.get<std::string>("wirelessTxBitrate");
+            wirelessTxBitrate = object.get<uint64_t>("wirelessTxBitrate");
         }
         if (object.has("wirelessRxBitrate")) {
-            wirelessRxBitrate = object.get<std::string>("wirelessRxBitrate");
+            wirelessRxBitrate = object.get<uint64_t>("wirelessRxBitrate");
         }
         if (object.has("wirelessInactiveTime")) {
-            wirelessInactiveTime = object.get<std::string>("wirelessInactiveTime");
+            wirelessInactiveTime = object.get<uint64_t>("wirelessInactiveTime");
         }
         if (object.has("wirelessRxBytes")) {
-            wirelessRxBytes = object.get<std::string>("wirelessRxBytes");
+            wirelessRxBytes = object.get<uint64_t>("wirelessRxBytes");
         }
         if (object.has("wirelessRxPackets")) {
-            wirelessRxPackets = object.get<std::string>("wirelessRxPackets");
+            wirelessRxPackets = object.get<uint64_t>("wirelessRxPackets");
         }
         if (object.has("wirelessRxDropped")) {
-            wirelessRxDropped = object.get<std::string>("wirelessRxDropped");
+            wirelessRxDropped = object.get<uint64_t>("wirelessRxDropped");
         }
         if (object.has("wirelessTxBytes")) {
-            wirelessTxBytes = object.get<std::string>("wirelessTxBytes");
+            wirelessTxBytes = object.get<uint64_t>("wirelessTxBytes");
         }
         if (object.has("wirelessTxPackets")) {
-            wirelessTxPackets = object.get<std::string>("wirelessTxPackets");
+            wirelessTxPackets = object.get<uint64_t>("wirelessTxPackets");
         }
         if (object.has("wirelessTxRetries")) {
-            wirelessTxRetries = object.get<std::string>("wirelessTxRetries");
+            wirelessTxRetries = object.get<uint64_t>("wirelessTxRetries");
         }
         if (object.has("wirelessTxFailed")) {
-            wirelessTxFailed = object.get<std::string>("wirelessTxFailed");
+            wirelessTxFailed = object.get<uint64_t>("wirelessTxFailed");
         }
         if (object.has("wirelessExpectedThroughput")) {
-            wirelessExpectedThroughput = object.get<std::string>("wirelessExpectedThroughput");
+            wirelessExpectedThroughput = object.get<uint64_t>("wirelessExpectedThroughput");
         }
     }
 };
@@ -379,7 +379,7 @@ struct InterfaceStatusChangedPayload : public FireboltModel<InterfaceStatusChang
         }
     }
 };
-struct InterfaceCfigChangedPayload : public FireboltModel<InterfaceCfigChangedPayload> {
+struct InterfaceConfigChangedPayload : public FireboltModel<InterfaceConfigChangedPayload> {
     std::string interfaceName;
     std::string ipv4Address;
     std::vector<std::string> ipv4DNSAddresses;
@@ -457,7 +457,7 @@ public:
 
 virtual FireboltSubscription OnInterfaceStatusChanged(std::function<void(const InterfaceStatusChangedPayload&, bool cancelled)> listener) = 0;
 
-virtual FireboltSubscription OnInterfaceConfigChanged(std::function<void(const InterfaceCfigChangedPayload&, bool cancelled)> listener) = 0;
+virtual FireboltSubscription OnInterfaceConfigChanged(std::function<void(const InterfaceConfigChangedPayload&, bool cancelled)> listener) = 0;
 
 virtual FireboltSubscription OnInterfaceDetailsChanged(std::function<void(const InterfaceDetailsChangedPayload&, bool cancelled)> listener) = 0;
 
@@ -514,9 +514,9 @@ public:
         });
     }}
 
-    FireboltSubscription OnInterfaceConfigChanged(std::function<void(const InterfaceCfigChangedPayload&, bool cancelled)> listener) override
+    FireboltSubscription OnInterfaceConfigChanged(std::function<void(const InterfaceConfigChangedPayload&, bool cancelled)> listener) override
     {{
-        return m_client.Subscribe<InterfaceCfigChangedPayload>("nrdp.onInterfaceConfigChanged", [listener](const InterfaceCfigChangedPayload& value, bool cancelled) {
+        return m_client.Subscribe<InterfaceConfigChangedPayload>("nrdp.onInterfaceConfigChanged", [listener](const InterfaceConfigChangedPayload& value, bool cancelled) {
             listener(value, cancelled);
         });
     }}

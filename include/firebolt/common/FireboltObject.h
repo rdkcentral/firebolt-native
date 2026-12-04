@@ -125,6 +125,16 @@ inline int32_t FireboltObject::get<int32_t>(const std::string& name) const {
 }
 
 template<>
+inline void FireboltObject::set<uint64_t>(const std::string& name, const uint64_t& value) {
+    m_json[name] = value;
+}
+
+template<>
+inline uint64_t FireboltObject::get<uint64_t>(const std::string& name) const {
+    return m_json.at(name).get<uint64_t>();
+}
+
+template<>
 inline void FireboltObject::set<bool>(const std::string& name, const bool& value) {
     m_json[name] = value;
 }

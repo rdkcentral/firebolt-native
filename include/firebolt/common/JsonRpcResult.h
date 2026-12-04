@@ -24,6 +24,8 @@
 
 #include "FireboltObject.h"
 #include "FireboltResult.h"
+#include "FireboltModel.h"
+#include <nlohmann/json.hpp>
 
 namespace firebolt {
 namespace common {
@@ -33,6 +35,13 @@ template<typename T>
 struct is_vector : std::false_type {};
 template<typename T, typename A>
 struct is_vector<std::vector<T, A>> : std::true_type {};
+
+// Helper trait to detect if a type is a FireboltModel (has read method)
+template<typename T, typename = void>
+struct is_firebolt_model : std::false_type {};
+
+template<typename T>
+struct is_firebolt_model<T, std::void_t<decltype(std::declval<T&>().read(std::declval<const FireboltObject&>()))>> : std::true_type {};
 
 /**
  * @brief Converts a full JSON-RPC response or event message into a typed result
@@ -83,8 +92,31 @@ FireboltResult<T> ParseJsonRpcResult(const std::string& jsonRpc) {
         // Handle std::vector<T>
         else if constexpr (is_vector<T>::value) {
             using ElementType = typename T::value_type;
-            std::vector<ElementType> value = envelope.get<std::vector<ElementType>>("result");
-            return FireboltResult<T>::Success(value);
+            // Check if element type is a FireboltModel
+            if constexpr (is_firebolt_model<ElementType>::value) {
+                // Manually deserialize each element using FireboltModel::read
+                std::vector<ElementType> value;
+                FireboltObject resultArray = envelope.getObject("result");
+                // Get the array from the result object
+                // Note: FireboltObject doesn't directly support array iteration
+                // We need to get it as a JSON array first
+                auto resultJson = envelope.toString();
+                nlohmann::json json = nlohmann::json::parse(resultJson);
+                if (json.contains("result") && json["result"].is_array()) {
+                    for (const auto& item : json["result"]) {
+                        ElementType element;
+                        FireboltObject elementObj;
+                        elementObj.fromString(item.dump());
+                        element.read(elementObj);
+                        value.push_back(element);
+                    }
+                }
+                return FireboltResult<T>::Success(value);
+            } else {
+                // Use nlohmann::json for primitive types
+                std::vector<ElementType> value = envelope.get<std::vector<ElementType>>("result");
+                return FireboltResult<T>::Success(value);
+            }
         }
         // Handle model types with fromObject()
         else {
@@ -152,8 +184,29 @@ FireboltResult<T> ParseJsonRpcEvent(const std::string& jsonRpc) {
             // Handle std::vector<T>
             else if constexpr (is_vector<T>::value) {
                 using ElementType = typename T::value_type;
-                std::vector<ElementType> value = envelope.get<std::vector<ElementType>>(fieldName);
-                return FireboltResult<T>::Success(value);
+                // Check if element type is a FireboltModel
+                if constexpr (is_firebolt_model<ElementType>::value) {
+                    // Manually deserialize each element using FireboltModel::read
+                    std::vector<ElementType> value;
+                    FireboltObject fieldArray = envelope.getObject(fieldName);
+                    // Get the array from the field object
+                    auto fieldJson = envelope.toString();
+                    nlohmann::json json = nlohmann::json::parse(fieldJson);
+                    if (json.contains(fieldName) && json[fieldName].is_array()) {
+                        for (const auto& item : json[fieldName]) {
+                            ElementType element;
+                            FireboltObject elementObj;
+                            elementObj.fromString(item.dump());
+                            element.read(elementObj);
+                            value.push_back(element);
+                        }
+                    }
+                    return FireboltResult<T>::Success(value);
+                } else {
+                    // Use nlohmann::json for primitive types
+                    std::vector<ElementType> value = envelope.get<std::vector<ElementType>>(fieldName);
+                    return FireboltResult<T>::Success(value);
+                }
             }
             // Handle model types with fromObject()
             else {

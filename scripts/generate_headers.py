@@ -19,6 +19,7 @@ TYPE_MAP = {
     "bool": "bool",
     "boolean": "bool",
     "string": "std::string",
+    "integer": "uint64_t",
     "unsigned": "uint64_t",
     "double": "double",
     "number": "double",
@@ -41,6 +42,16 @@ def sanitize_identifier(wire_value: str) -> str:
     if safe and safe[0].isdigit():
         safe = "_" + safe
     return safe
+
+
+def strip_event_prefix(event_name: str) -> str:
+    """
+    Strip the leading "on" prefix from event names.
+    Example: "onInterfaceConfigChanged" -> "InterfaceConfigChanged"
+    """
+    if event_name.startswith("on") and len(event_name) > 2:
+        return event_name[2:]
+    return event_name
 
 
 def is_enum_type(type_def: Dict[str, Any], module_types: List[Dict[str, Any]] = None) -> bool:
@@ -419,7 +430,7 @@ def generate_header(module: Dict[str, Any], output_dir: Path, is_extension: bool
         if payload_def is None:
             payload_def = {"type": "object"}
         if payload_def.get("type") == "object" and "properties" in payload_def and payload_def["properties"]:
-            payload_model_name = sanitize_identifier(event_name.replace("on", "")) + "Payload"
+            payload_model_name = sanitize_identifier(strip_event_prefix(event_name)) + "Payload"
             payload_model = generate_payload_model(payload_model_name, payload_def, module_types)
             payload_models_code += payload_model
     
@@ -503,10 +514,8 @@ inline I{module_name}& {module_name}Interface(core::FireboltClient& client)
     
     # Write header file
     if is_extension:
-        # Use nested structure: include/firebolt/extension/<Module>/<module>.h
-        module_subdir = output_dir / module_name
-        module_subdir.mkdir(parents=True, exist_ok=True)
-        output_path = module_subdir / f"{module_lower}.h"
+        # Use flat structure: include/firebolt/extension/<Module>/<module>.h
+        output_path = output_dir / f"{module_lower}.h"
     else:
         # Use flat structure: include/firebolt/core/<Module>.h
         output_path = output_dir / f"{module_name}.h"
@@ -755,6 +764,9 @@ def generate_write_method(type_def: Dict[str, Any], indent: str = "        ", mo
             elif primitive == "unsigned":
                 value_ref = f"{prop_name}.value()" if not required else prop_name
                 code_lines.append(f"{indent}object.set<uint64_t>(\"{prop_name}\", {value_ref});")
+            elif primitive == "integer":
+                value_ref = f"{prop_name}.value()" if not required else prop_name
+                code_lines.append(f"{indent}object.set<uint64_t>(\"{prop_name}\", {value_ref});")
             elif primitive == "double":
                 value_ref = f"{prop_name}.value()" if not required else prop_name
                 code_lines.append(f"{indent}object.set<double>(\"{prop_name}\", {value_ref});")
@@ -850,6 +862,8 @@ def generate_read_method(type_def: Dict[str, Any], indent: str = "        ", mod
             elif primitive == "string":
                 code_lines.append(f"{indent}    {prop_name} = object.get<std::string>(\"{prop_name}\");")
             elif primitive == "unsigned":
+                code_lines.append(f"{indent}    {prop_name} = object.get<uint64_t>(\"{prop_name}\");")
+            elif primitive == "integer":
                 code_lines.append(f"{indent}    {prop_name} = object.get<uint64_t>(\"{prop_name}\");")
             elif primitive == "double":
                 code_lines.append(f"{indent}    {prop_name} = object.get<double>(\"{prop_name}\");")
@@ -1072,7 +1086,7 @@ def get_result_model_name(action_name: str) -> str:
 
 def get_payload_model_name(event_name: str) -> str:
     """Generate payload model name from event name."""
-    return sanitize_identifier(event_name.replace("on", "")) + "Payload"
+    return sanitize_identifier(strip_event_prefix(event_name)) + "Payload"
 
 
 def generate_request_model(action_name: str, params: List[Dict[str, Any]], module_types: List[Dict[str, Any]]) -> str:
@@ -1775,7 +1789,8 @@ def main():
     test_dir.mkdir(parents=True, exist_ok=True)
     
     # Discover all spec files
-    spec_files = list(spec_dir.glob("*/spec.md"))
+    # Look for both spec.md in current dir and */spec.md in subdirectories
+    spec_files = list(spec_dir.glob("spec.md")) + list(spec_dir.glob("*/spec.md"))
     
     print(f"Found {len(spec_files)} spec files")
     
