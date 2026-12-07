@@ -109,6 +109,12 @@ specFiles.forEach(specFile => {
     return name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
   }
 
+  // Helper to convert action name to preserve casing for type names
+  // Matches header generator: uppercase the first character and preserve the rest
+  function toTypeCase(name) {
+    return name.charAt(0).toUpperCase() + name.slice(1);
+  }
+
   // Helper to convert property name to Get{PascalCase} for C++ methods
   // Matches Python's capitalize() which uppercases first char and lowercases the rest
   function toPropertyMethod(name) {
@@ -116,14 +122,14 @@ specFiles.forEach(specFile => {
   }
 
   // Helper to convert event name to On{PascalCase} for C++ methods (strips "on" prefix)
-  // Matches Python's capitalize() which uppercases first char and lowercases the rest
+  // Matches the header generator: uppercase the first character and preserve the rest
   function toEventMethod(name) {
     // Strip "on" prefix if present
     let eventName = name;
     if (eventName.startsWith('on') && eventName.length > 2) {
       eventName = eventName.slice(2);
     }
-    return 'On' + eventName.charAt(0).toUpperCase() + eventName.slice(1).toLowerCase();
+    return 'On' + eventName.charAt(0).toUpperCase() + eventName.slice(1);
   }
 
   // Helper to map result type (converts enums to std::string for results)
@@ -878,10 +884,10 @@ description: "${sanitizedDescription}"
             let paramsTypeName;
             
             if (isInlineObject && param.properties && param.properties.length > 0) {
-              // Generate request model type name matching header generator: {ActionName}{ParamName}Build
-              const actionNameCapitalized = action.name.charAt(0).toUpperCase() + action.name.slice(1).toLowerCase();
+              // Generate request model type name matching header generator: {ActionName}Params{ParamName}
+              const actionNameCapitalized = action.name.charAt(0).toUpperCase() + action.name.slice(1);
               const paramNameCapitalized = param.name.charAt(0).toUpperCase() + param.name.slice(1);
-              paramsTypeName = `${actionNameCapitalized}${paramNameCapitalized}Build`;
+              paramsTypeName = `${actionNameCapitalized}Params${paramNameCapitalized}`;
               displayType = `[${paramsTypeName}](#type-${paramsTypeName.toLowerCase()})`;
               
               // Collect this inline type for documentation
@@ -901,7 +907,7 @@ description: "${sanitizedDescription}"
             markdown += `| ${param.name} | ${displayType} | ${cleanParamDescription} |\n`;
           } else {
             // Multiple parameters - show as object
-            const paramsTypeName = `${action.name.charAt(0).toUpperCase() + action.name.slice(1).toLowerCase()}Params`;
+            const paramsTypeName = `${toTypeCase(action.name)}Params`;
             markdown += `| Parameter | Type | Description |\n`;
             markdown += `|-----------|------|-------------|\n`;
             markdown += `| params | [${paramsTypeName}](#type-${paramsTypeName.toLowerCase()}) | Request parameters object |\n`;
@@ -920,7 +926,11 @@ description: "${sanitizedDescription}"
         }
         // Generate C++ usage example
         const actionMethodName = toPascalCase(action.name);
-        const actionCppType = mapResultType(action.result, frontmatter.types || []); // For code generation (converts enums to std::string)
+        // Use named result model for inline object results
+        const actionCppType = action.result && action.result.type === 'object' &&
+                              action.result.properties && action.result.properties.length > 0
+                              ? getResultModelName(action.name)
+                              : mapResultType(action.result, frontmatter.types || []);
         const actionReturnVar = getReturnVarName(actionCppType);
         
         // Generate parameter code
@@ -941,10 +951,10 @@ description: "${sanitizedDescription}"
             let paramsTypeName;
             
             if (isInlineObject) {
-              // Generate request model type name matching header generator: {ActionName}{ParamName}Build
-              const actionNameCapitalized = action.name.charAt(0).toUpperCase() + action.name.slice(1).toLowerCase();
+              // Generate request model type name matching header generator: {ActionName}Params{ParamName}
+              const actionNameCapitalized = action.name.charAt(0).toUpperCase() + action.name.slice(1);
               const paramNameCapitalized = param.name.charAt(0).toUpperCase() + param.name.slice(1);
-              paramsTypeName = `${actionNameCapitalized}${paramNameCapitalized}Build`;
+              paramsTypeName = `${actionNameCapitalized}Params${paramNameCapitalized}`;
               paramType = paramsTypeName;
             } else {
               paramType = getCppType(param, param.name);
@@ -993,7 +1003,7 @@ description: "${sanitizedDescription}"
             paramCode = `${paramValue}`;
           } else {
             // Multiple parameters - use object
-            const paramsTypeName = `${action.name.charAt(0).toUpperCase() + action.name.slice(1).toLowerCase()}Params`;
+            const paramsTypeName = `${toTypeCase(action.name)}Params`;
             paramCode = `/* ${paramsTypeName} object */`;
           }
         }
@@ -1045,8 +1055,12 @@ description: "${sanitizedDescription}"
         // Add cancelled parameter
         markdown += `| cancelled | bool | True if the listener was cancelled by the platform |\n`;
         markdown += `\n`;
-        // Use getCppType for code generation
-        const codeDataType = getCppType(event.payload || event.result);
+        // Use named payload model for inline object payloads
+        const payload = event.payload || event.result;
+        const codeDataType = payload && payload.type === 'object' &&
+                              payload.properties && payload.properties.length > 0
+                              ? getPayloadModelName(event.name)
+                              : getCppType(payload);
         // Generate C++ usage example
         markdown += `**Async usage:**\n\n`;
         markdown += `\`\`\`cpp\nauto subscription = ${moduleNameLower}.${toEventMethod(event.name)}([](const ${codeDataType}& data, bool cancelled) {\n  if (!cancelled) {\n    // Handle event\n  }\n});\n\`\`\`\n\n`;
@@ -1072,7 +1086,7 @@ description: "${sanitizedDescription}"
         
         // Only create a Params type if there are multiple params or optional params
         if (hasMultipleParams || hasOptionalParams) {
-          const paramsTypeName = `${action.name.charAt(0).toUpperCase() + action.name.slice(1)}Params`;
+          const paramsTypeName = `${toTypeCase(action.name)}Params`;
           
           if (!inlineTypes.has(paramsTypeName)) {
             inlineTypes.set(paramsTypeName, {
