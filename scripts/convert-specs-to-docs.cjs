@@ -612,50 +612,27 @@ description: "${sanitizedDescription}"
         markdown += `${cleanDescription}\n\n`;
         if (action.params && action.params.length > 0) {
           markdown += `**Parameters:**\n\n`;
-          markdown += `| Parameter | Type | Description |\n`;
-          markdown += `|-----------|------|-------------|\n`;
-          action.params.forEach(param => {
-            // Check if this is a primitive-wrap pattern (only applies when there's exactly 1 param)
-            const isPrimitiveWrap = action.params.length === 1 && getParamPattern(action.params, frontmatter.types || []) === 'primitive-wrap';
-
-            if (isPrimitiveWrap) {
-              // For primitive-wrap, show the inner primitive type instead of the object
-              let innerType = 'object';
-              if (param.type && param.type.$ref) {
-                const ref = param.type.$ref;
-                if (typeof ref === 'string' && ref.includes('#/types/')) {
-                  const match = ref.match(/\/types\/(.+)$/);
-                  const typeName = match ? match[1] : ref;
-                  const typeDecl = (frontmatter.types || []).find(t => t.name === typeName);
-                  if (typeDecl && typeDecl.properties && typeDecl.properties.length > 0) {
-                    innerType = typeDecl.properties[0].type;
-                  }
-                }
-              } else if (param.type === 'object' && param.properties && param.properties.length > 0) {
-                innerType = param.properties[0].type;
-              }
-              const displayType = innerType || 'object';
-              const cleanParamDescription = sanitizeText((param.description || '').replace(/\n/g, ' '));
-              markdown += `| ${param.name} | ${displayType} | ${cleanParamDescription} |\n`;
-            } else {
-              // Normal parameter - show the type
-              const paramType = formatReturnType(param, param.name);
-              const displayType = paramType === 'object' ? 'FireboltObject' : paramType;
-              const cleanParamDescription = sanitizeText((param.description || '').replace(/\n/g, ' '));
-              markdown += `| ${param.name}${param.required === false ? ' (optional)' : ''} | ${displayType} | ${cleanParamDescription} |\n`;
-
-              // If this param has nested properties, expand them
-              if (param.properties && param.properties.length > 0) {
-                param.properties.forEach(prop => {
-                  const propType = formatReturnType(prop, prop.name);
-                  const displayPropType = propType === '[object Object]' ? 'object' : propType;
-                  const cleanPropDescription = sanitizeText((prop.description || '').replace(/\n/g, ' '));
-                  const required = prop.required === true ? '' : ' (optional)';
-                  markdown += `| &nbsp;&nbsp;${prop.name}${required} | ${displayPropType} | ${cleanPropDescription} |\n`;
-                });
-              }
-            }
-          });
+          
+          // Determine parameter pattern based on new header structure
+          const hasOptionalParams = action.params.some(p => p.required === false);
+          const hasMultipleParams = action.params.length > 1;
+          
+          if (action.params.length === 1 && !hasOptionalParams) {
+            // Single required primitive parameter - show as direct parameter
+            const param = action.params[0];
+            const paramType = formatReturnType(param, param.name);
+            const displayType = paramType === 'object' ? 'FireboltObject' : paramType;
+            const cleanParamDescription = sanitizeText((param.description || '').replace(/\n/g, ' '));
+            markdown += `| Parameter | Type | Description |\n`;
+            markdown += `|-----------|------|-------------|\n`;
+            markdown += `| ${param.name} | ${displayType} | ${cleanParamDescription} |\n`;
+          } else {
+            // Multiple parameters or optional parameters - show as object
+            const paramsTypeName = `${action.name.charAt(0).toUpperCase() + action.name.slice(1)}Params`;
+            markdown += `| Parameter | Type | Description |\n`;
+            markdown += `|-----------|------|-------------|\n`;
+            markdown += `| params | [${paramsTypeName}](#type-${paramsTypeName.toLowerCase()}) | Request parameters object |\n`;
+          }
           markdown += `\n`;
         }
         if (action.result) {
@@ -679,9 +656,14 @@ description: "${sanitizedDescription}"
         // Generate parameter code
         let paramCode = '';
         if (action.params && action.params.length > 0) {
-          const paramsList = action.params.map(param => {
+          const hasOptionalParams = action.params.some(p => p.required === false);
+          const hasMultipleParams = action.params.length > 1;
+          
+          if (action.params.length === 1 && !hasOptionalParams) {
+            // Single required primitive parameter
+            const param = action.params[0];
             const paramName = param.name;
-            const paramType = getCppType(param, param.name); // Use plain C++ type
+            const paramType = getCppType(param, param.name);
             // Use example value if available
             let paramValue = '/* value */';
             if (action.examples && action.examples.length > 0 && action.examples[0].params) {
@@ -696,9 +678,12 @@ description: "${sanitizedDescription}"
                 }
               }
             }
-            return `${paramType} ${paramName} = ${paramValue}`;
-          }).join(', ');
-          paramCode = paramsList;
+            paramCode = `${paramValue}`;
+          } else {
+            // Multiple parameters or optional parameters - use object
+            const paramsTypeName = `${action.name.charAt(0).toUpperCase() + action.name.slice(1)}Params`;
+            paramCode = `/* ${paramsTypeName} object */`;
+          }
         }
         
         markdown += `**Async usage:**\n\n`;
@@ -797,8 +782,43 @@ description: "${sanitizedDescription}"
     }
   }
 
-  // Collect inline types from action results and event payloads
+  // Collect inline types from action results, event payloads, and action params
   const inlineTypes = new Map();
+  
+  // Helper to collect Params types from actions
+  function collectParamsTypes() {
+    if (!frontmatter.actions) return;
+    
+    frontmatter.actions.forEach(action => {
+      if (action.params && action.params.length > 0) {
+        const hasOptionalParams = action.params.some(p => p.required === false);
+        const hasMultipleParams = action.params.length > 1;
+        
+        // Only create a Params type if there are multiple params or optional params
+        if (hasMultipleParams || hasOptionalParams) {
+          const paramsTypeName = `${action.name.charAt(0).toUpperCase() + action.name.slice(1)}Params`;
+          
+          if (!inlineTypes.has(paramsTypeName)) {
+            inlineTypes.set(paramsTypeName, {
+              name: paramsTypeName,
+              kind: 'object',
+              description: `Request parameters for ${action.name}`,
+              properties: action.params.map(param => ({
+                name: param.name,
+                type: param.type,
+                required: param.required !== false,
+                description: param.description || ''
+              }))
+            });
+          }
+        }
+      }
+    });
+  }
+  
+  collectParamsTypes();
+  
+  // Collect inline types from action results and event payloads
   
   // Helper to recursively collect nested object types
   function collectNestedTypes(obj, prefix = '') {

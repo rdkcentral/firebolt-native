@@ -8,7 +8,11 @@
     "docs:build": "npm run docs:convert && GITHUB_PAGES=true vitepress build docs"
   },
   "devDependencies": {
-    "js-yaml": "^4.1.0",
+    "js-yaml": "^5.5.1",
     "vitepress": "^1.6.4"
+  },
+  "overrides": {
+    "esbuild": "^0.25.0",
+    "vite": "^6.4.6"
   }
 }

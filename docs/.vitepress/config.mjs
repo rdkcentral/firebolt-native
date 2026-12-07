@@ -23,6 +23,9 @@ export default defineConfig({
             { text: 'Accessibility', link: '/api-docs/api/core/accessibility' },
             { text: 'Actions', link: '/api-docs/api/core/actions' },
             { text: 'Advertising', link: '/api-docs/api/core/advertising' },
+            { text: 'App Session', link: '/api-docs/api/core/app-session' },
+            { text: 'Audio', link: '/api-docs/api/core/audio' },
+            { text: 'Audio Output', link: '/api-docs/api/core/audio-output' },
             { text: 'Device', link: '/api-docs/api/core/device' },
             { text: 'Discovery', link: '/api-docs/api/core/discovery' },
             { text: 'Display', link: '/api-docs/api/core/display' },
@@ -30,7 +33,12 @@ export default defineConfig({
             { text: 'Localization', link: '/api-docs/api/core/localization' },
             { text: 'Metrics', link: '/api-docs/api/core/metrics' },
             { text: 'Network', link: '/api-docs/api/core/network' },
-            { text: 'VideoOutput', link: '/api-docs/api/core/video-output' }
+            { text: 'Presentation', link: '/api-docs/api/core/presentation' },
+            { text: 'Speech Synthesis', link: '/api-docs/api/core/speech-synthesis' },
+            { text: 'Stats', link: '/api-docs/api/core/stats' },
+            { text: 'Text to Speech', link: '/api-docs/api/core/text-to-speech' },
+            { text: 'Video Output', link: '/api-docs/api/core/video-output' },
+            { text: 'Window', link: '/api-docs/api/core/window' }
           ]
         }
       ],
