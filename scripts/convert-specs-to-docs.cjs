@@ -1,0 +1,955 @@
+/**
+ * Convert OpenSpec spec.md files to VitePress Markdown documentation
+ *
+ * This script reads Firebolt API spec files from openspec/specs/api/<module>/spec.md
+ * and generates VitePress-compatible Markdown files in docs/api/<module>.md
+ *
+ * Spec format assumptions:
+ * - YAML frontmatter with module metadata (module, version, platform, stability, description)
+ * - Types array with name, description, and properties
+ * - Properties array with name, description, result, and examples
+ * - Actions array with name, description, params, and result
+ * - Events array with name, description, params
+ * - Description fields may contain multiline text
+ * - Examples contain description and result fields
+ *
+ * Usage:
+ *   node scripts/convert-specs-to-docs.cjs
+ *
+ * Output:
+ *   docs/api/<module>.md for each module (excludes 'shared' module)
+ */
+
+const fs = require('node:fs');
+const path = require('node:path');
+const yaml = require('js-yaml');
+
+const root = path.resolve(__dirname, '..');
+const specsDir = path.join(root, 'openspec/specs/api');
+const outputDir = path.join(root, 'docs/api-docs/api');
+
+// Function to recursively find all spec.md files
+function findSpecFiles(dir, results = []) {
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  
+  for (const entry of entries) {
+    const fullPath = path.join(dir, entry.name);
+    
+    if (entry.isDirectory()) {
+      findSpecFiles(fullPath, results);
+    } else if (entry.name === 'spec.md') {
+      results.push(fullPath);
+    }
+  }
+  
+  return results;
+}
+
+// Get all spec.md files recursively
+const allSpecFiles = findSpecFiles(specsDir);
+
+// Filter specs based on platform and exclude shared
+const specFiles = allSpecFiles.filter(specFile => {
+  const content = fs.readFileSync(specFile, 'utf8');
+  const frontmatterMatch = content.match(/^---\n([\s\S]*?)\n---/);
+  if (frontmatterMatch) {
+    const frontmatter = yaml.load(frontmatterMatch[1]);
+    // Exclude shared module (internal types)
+    const isShared = specFile.includes(path.sep + 'shared' + path.sep);
+    if (isShared) return false;
+    // Exclude web-only modules (only include native and both)
+    return frontmatter.platform !== 'web';
+  }
+  return true;
+});
+
+
+
+console.log(`Found ${specFiles.length} spec files:`);
+specFiles.forEach(file => console.log(`  - ${file}`));
+
+// Process each spec file
+specFiles.forEach(specFile => {
+  const content = fs.readFileSync(specFile, 'utf8');
+
+  // Split frontmatter and content
+  const frontmatterMatch = content.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
+  if (!frontmatterMatch) {
+    throw new Error(`No frontmatter found in ${specFile}`);
+  }
+
+  const frontmatterText = frontmatterMatch[1];
+  const markdownContent = frontmatterMatch[2];
+
+  // Parse YAML frontmatter
+  let frontmatter;
+  try {
+    // Use default schema to parse quoted references correctly
+    frontmatter = yaml.load(frontmatterText);
+  } catch (e) {
+    throw new Error(`Failed to parse YAML in ${specFile}: ${e.message}`);
+  }
+
+  const moduleName = frontmatter.module;
+  if (!moduleName) {
+    throw new Error(`No module name in ${specFile}`);
+  }
+
+  console.log(`Processing module: ${moduleName}`);
+
+  // Determine module type and path info
+  const specPathParts = specFile.split(path.sep);
+  const apiIndex = specPathParts.indexOf('api');
+  const moduleType = specPathParts[apiIndex + 1]; // 'core' or 'extension'
+  const modulePath = specPathParts[apiIndex + 2] || moduleName; // e.g., 'device' or 'nrdp'
+
+  // Helper to convert module name to lowercase for C++ namespace
+  const moduleNameLower = moduleName.toLowerCase();
+
+  // Helper to convert method name to camelCase for C++ methods
+  function toCamelCase(name) {
+    return name.charAt(0).toLowerCase() + name.slice(1);
+  }
+
+  // Helper to get return type variable name
+  function getReturnVarName(type) {
+    if (type === 'std::string') return 'value';
+    if (type === 'bool') return 'value';
+    if (type === 'double') return 'value';
+    if (type === 'uint64_t') return 'value';
+    if (type.startsWith('std::vector')) return 'values';
+    return 'result';
+  }
+
+  // Generate VitePress frontmatter
+  const description = frontmatter.description || '';
+  // Sanitize description for YAML frontmatter: replace newlines, escape double quotes, replace em dashes, escape angle brackets, and truncate if too long
+  const sanitizedDescription = description
+    .replace(/\n/g, ' ')
+    .replace(/"/g, '\\"')
+    .replace(/[\u2014\u2013]/g, '--')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .substring(0, 500); // Truncate to avoid YAML parsing issues
+  const vitepressFrontmatter = `---
+title: "${moduleName}"
+description: "${sanitizedDescription}"
+---
+
+`;
+
+  // Generate module content
+  let markdown = vitepressFrontmatter;
+  // Use markdown syntax instead of HTML div to avoid Vue parsing issues
+  markdown += `# ${moduleName}\n\n`;
+  // Sanitize body description: replace em dashes with regular dashes
+  let bodyDescription = sanitizeText(frontmatter.description || '');
+  // For Shared module, provide a web-focused description
+  if (moduleName === 'Shared') {
+    bodyDescription = 'Common type definitions used across Firebolt Web modules. This page documents types that are referenced by multiple modules.';
+  }
+  markdown += `${bodyDescription}\n\n`;
+
+  // Add setup section
+  markdown += `## Setup\n\n`;
+  markdown += `See the [Core APIs](/api-docs/api/core/) page for CMake setup, transport initialization, and client instantiation.\n\n`;
+  markdown += `\`\`\`cpp\n#include "firebolt/${moduleType === 'extension' ? 'extension/' : ''}${modulePath}/${moduleType === 'extension' ? moduleName : moduleName}.h"\n\n`;
+  markdown += `using namespace firebolt::${moduleType === 'extension' ? 'extension::' : ''}${moduleType === 'extension' ? modulePath : moduleName.toLowerCase()};\n\n`;
+  markdown += `auto& ${moduleNameLower} = ${moduleName}Interface(client);\n\`\`\`\n\n`;
+
+  // Add version and platform info (normalize version to 9.0)
+  markdown += `**Version:** 9.0\n\n`;
+  if (frontmatter.platform) {
+    markdown += `**Platform:** ${frontmatter.platform}\n\n`;
+  }
+  if (frontmatter.stability) {
+    markdown += `**Stability:** ${frontmatter.stability}\n\n`;
+  }
+
+  // Track what sections exist
+  for (const section of ['properties', 'actions', 'events']) {
+    frontmatter[section] = (frontmatter[section] || []).filter(item => item.platform !== 'native');
+  }
+  const hasProperties = frontmatter.properties.length > 0;
+  const hasActions = frontmatter.actions.length > 0;
+  const hasEvents = frontmatter.events.length > 0;
+  const hasTypes = frontmatter.types && frontmatter.types.length > 0;
+
+  // Helper function to sanitize text for Vue/VitePress
+  function sanitizeText(text) {
+    if (!text) return '';
+    // Replace em dash (U+2014) and en dash (U+2013) with regular dashes, and escape angle brackets
+    return text
+      .replace(/[\u2014\u2013]/g, '--')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  // Helper function to determine parameter pattern (matches inject-js generator logic)
+  function getParamPattern(params, types) {
+    if (!params || params.length === 0) {
+      return 'no-params';
+    }
+    if (params.length === 1) {
+      const param = params[0];
+      // Check for single-primitive-wrap pattern:
+      // - param is a NamedRef to an object type OR inline object
+      // - object has exactly 1 property
+      // - that property is required
+      // - that property is a primitive type
+
+      // First check for NamedRef pattern
+      if (param.type && param.type.$ref) {
+        const ref = param.type.$ref;
+        if (typeof ref === 'string' && ref.includes('#/types/')) {
+          const match = ref.match(/\/types\/(.+)$/);
+          const typeName = match ? match[1] : ref;
+          const typeDecl = types.find(t => t.name === typeName);
+          if (typeDecl && typeDecl.kind === 'object' &&
+              typeDecl.properties && typeDecl.properties.length === 1 &&
+              typeDecl.properties[0].required &&
+              typeDecl.properties[0].type && typeof typeDecl.properties[0].type === 'string') {
+            // Check if it's a primitive type
+            const primitiveTypes = ['string', 'number', 'bool', 'boolean', 'integer', 'unsigned'];
+            if (primitiveTypes.includes(typeDecl.properties[0].type)) {
+              return 'primitive-wrap';
+            }
+          }
+        }
+      }
+
+      // Check for inline object pattern (like appInfo)
+      if (param.type === 'object' && param.properties && param.properties.length === 1) {
+        const prop = param.properties[0];
+        if (prop.required && prop.type && typeof prop.type === 'string') {
+          const primitiveTypes = ['string', 'number', 'bool', 'boolean', 'integer', 'unsigned'];
+          if (primitiveTypes.includes(prop.type)) {
+            return 'primitive-wrap';
+          }
+        }
+      }
+    }
+    return 'single-param';
+  }
+
+  // Helper function to get C++ type without markdown links (for code examples)
+  function getCppType(result, propertyName = null) {
+    if (!result) return 'void';
+    if (typeof result === 'string') {
+      // Remove any markdown links
+      const type = result.replace(/\[.*?\]\(.*?\)/g, (match, type) => {
+        // Extract just the type name from [Type](#link) or [Type](/path#link)
+        const match2 = match.match(/\[(.*?)\]/);
+        return match2 ? match2[1] : match;
+      });
+      // Map "object" to "FireboltObject" for C++ code
+      if (type === 'object') {
+        return 'FireboltObject';
+      }
+      return type;
+    }
+    if (typeof result === 'object') {
+      const typeValue = result.type;
+      const itemsValue = result.items;
+      const propName = result.name || propertyName;
+
+      // Special case: agePolicy property should use AgePolicy type
+      if (propName === 'agePolicy') {
+        return 'AgePolicy';
+      }
+      
+      if (typeValue) {
+        if (typeof typeValue === 'string') {
+          // Map "object" to "FireboltObject" for C++ code
+          if (typeValue === 'object') {
+            if (itemsValue) {
+              const itemsType = getCppType(itemsValue);
+              return `${itemsType}[]`;
+            }
+            return 'FireboltObject';
+          }
+          if (itemsValue) {
+            const itemsType = getCppType(itemsValue);
+            return `${itemsType}[]`;
+          }
+          return typeValue;
+        }
+        if (typeValue.type) {
+          const baseType = typeValue.type;
+          const items = typeValue.items;
+          if (items) {
+            const itemsType = getCppType(items);
+            return `${itemsType}[]`;
+          }
+          // Map "object" to "FireboltObject" for C++ code
+          if (baseType === 'object') {
+            return 'FireboltObject';
+          }
+          return baseType;
+        }
+      }
+      return 'FireboltObject';
+    }
+    return typeof result;
+  }
+
+  // Helper function to format return type (for display - keeps markdown links)
+  function formatReturnType(result, propertyName = null, actionName = null) {
+    if (!result) return 'void';
+    if (typeof result === 'string') {
+      // Handle "#/types/SomeType" format
+      if (result.includes('#/types/')) {
+        const match = result.match(/\/types\/(.+)$/);
+        const typeName = match ? match[1] : result;
+        // Create deeplink to type (with 'type-' prefix)
+        return `[${typeName}](#type-${typeName.toLowerCase()})`;
+      }
+      // Handle "shared:SomeType" format - link to shared types page
+      if (result.includes('shared:')) {
+        const typeName = result.replace('shared:', '');
+        return `[${typeName}](/api/shared#type-${typeName.toLowerCase()})`;
+      }
+      // Special case: agePolicy property should link to shared type even if defined as string
+      if (propertyName === 'agePolicy' && result === 'string') {
+        return `[AgePolicy](/api/shared#type-agepolicy)`;
+      }
+      // Map "object" to "FireboltObject" for C++ display
+      if (result === 'object') {
+        return 'FireboltObject';
+      }
+      return result;
+    }
+    if (typeof result === 'object') {
+      // First check if this is a param/prop object with a type field
+      const typeValue = result.type;
+      const itemsValue = result.items;
+      const refValue = result.$ref;
+      const propName = result.name || propertyName;
+
+      // Handle inline object types (from action results)
+      if (typeValue === 'object' && result.properties && actionName) {
+        const typeName = actionName.charAt(0).toUpperCase() + actionName.slice(1);
+        return `[${typeName}](#type-${typeName.toLowerCase()})`;
+      }
+      if (typeValue === 'object' && result.properties && propertyName) {
+        const typeName = propertyName.charAt(0).toUpperCase() + propertyName.slice(1);
+        return `[${typeName}](#type-${typeName.toLowerCase()})`;
+      }
+
+      // Handle direct $ref (like Accessibility pattern): { $ref: "#/types/TypeName" }
+      if (refValue) {
+        const ref = refValue;
+        if (typeof ref === 'string') {
+          if (ref.includes('shared:')) {
+            const typeName = ref.replace('shared:', '');
+            return `[${typeName}](/api/shared#type-${typeName.toLowerCase()})`;
+          }
+          const match = ref.match(/\/types\/(.+)$/);
+          const typeName = match ? match[1] : ref;
+          // Create deeplink to type (with 'type-' prefix)
+          return `[${typeName}](#type-${typeName.toLowerCase()})`;
+        }
+        // If it's a YAML reference, try to convert to string
+        try {
+          const refStr = String(ref);
+          if (refStr.includes('shared:')) {
+            const typeName = refStr.replace('shared:', '');
+            return `[${typeName}](/api/shared#type-${typeName.toLowerCase()})`;
+          }
+          const match = refStr.match(/\/types\/(.+)$/);
+          const typeName = match ? match[1] : refStr;
+          return `[${typeName}](#type-${typeName.toLowerCase()})`;
+        } catch {
+          return 'FireboltObject';
+        }
+      }
+      if (typeValue) {
+        if (typeof typeValue === 'string') {
+          // Direct type string like "bool", "string", etc.
+          const baseType = typeValue;
+          // Special case: agePolicy property should link to shared type even if defined as string
+          if (propName === 'agePolicy' && baseType === 'string') {
+            return `[AgePolicy](/api/shared#type-agepolicy)`;
+          }
+          // Map "object" to "FireboltObject" for C++ display
+          if (baseType === 'object') {
+            return 'FireboltObject';
+          }
+          // Handle array with items at the top level
+          if (itemsValue) {
+            const itemsType = formatReturnType(itemsValue);
+            return `${itemsType}[]`;
+          }
+          return baseType;
+        }
+        if (typeof typeValue === 'object') {
+          // Handle nested { $ref: "..." }
+          if (typeValue.$ref) {
+            const ref = typeValue.$ref;
+            if (typeof ref === 'string') {
+              if (ref.includes('shared:')) {
+                const typeName = ref.replace('shared:', '');
+                return `[${typeName}](/api/shared#type-${typeName.toLowerCase()})`;
+              }
+              const match = ref.match(/\/types\/(.+)$/);
+              const typeName = match ? match[1] : ref;
+              // Create deeplink to type (with 'type-' prefix)
+              return `[${typeName}](#type-${typeName.toLowerCase()})`;
+            }
+            // Handle case where $ref is still an object due to YAML parsing
+            if (ref && typeof ref === 'object' && ref.$ref) {
+              const refStr = ref.$ref;
+              if (refStr.includes('shared:')) {
+                const typeName = refStr.replace('shared:', '');
+                return `[${typeName}](/api/shared#type-${typeName.toLowerCase()})`;
+              }
+              const match = refStr.match(/\/types\/(.+)$/);
+              const typeName = match ? match[1] : refStr;
+              return `[${typeName}](#type-${typeName.toLowerCase()})`;
+            }
+          }
+          // Handle nested { type: "bool", items: "string" } for arrays
+          if (typeValue.type) {
+            const baseType = typeValue.type;
+            const items = typeValue.items;
+            if (items) {
+              const itemsType = formatReturnType(items);
+              return `${itemsType}[]`;
+            }
+            // Map "object" to "FireboltObject" for C++ display
+            if (baseType === 'object') {
+              return 'FireboltObject';
+            }
+            return baseType;
+          }
+        }
+        return typeValue;
+      }
+      // For complex objects, return FireboltObject
+      return 'FireboltObject';
+    }
+    return typeof result;
+  }
+  function formatReturnType(result, propertyName = null, actionName = null) {
+    if (!result) return 'void';
+    if (typeof result === 'string') {
+      // Handle "#/types/SomeType" format
+      if (result.includes('#/types/')) {
+        const match = result.match(/\/types\/(.+)$/);
+        const typeName = match ? match[1] : result;
+        // Create deeplink to type (with 'type-' prefix)
+        return `[${typeName}](#type-${typeName.toLowerCase()})`;
+      }
+      // Handle "shared:SomeType" format - link to shared types page
+      if (result.includes('shared:')) {
+        const typeName = result.replace('shared:', '');
+        return `[${typeName}](/api/shared#type-${typeName.toLowerCase()})`;
+      }
+      // Special case: agePolicy property should link to shared type even if defined as string
+      if (propertyName === 'agePolicy' && result === 'string') {
+        return `[AgePolicy](/api/shared#type-agepolicy)`;
+      }
+      return result;
+    }
+    if (typeof result === 'object') {
+      // First check if this is a param/prop object with a type field
+      const typeValue = result.type;
+      const itemsValue = result.items;
+      const refValue = result.$ref;
+      const propName = result.name || propertyName;
+
+      // Handle inline object types (from action results)
+      if (typeValue === 'object' && result.properties && actionName) {
+        const typeName = actionName.charAt(0).toUpperCase() + actionName.slice(1);
+        return `[${typeName}](#type-${typeName.toLowerCase()})`;
+      }
+      if (typeValue === 'object' && result.properties && propertyName) {
+        const typeName = propertyName.charAt(0).toUpperCase() + propertyName.slice(1);
+        return `[${typeName}](#type-${typeName.toLowerCase()})`;
+      }
+
+      // Handle direct $ref (like Accessibility pattern): { $ref: "#/types/TypeName" }
+      if (refValue) {
+        const ref = refValue;
+        if (typeof ref === 'string') {
+          if (ref.includes('shared:')) {
+            const typeName = ref.replace('shared:', '');
+            return `[${typeName}](/api/shared#type-${typeName.toLowerCase()})`;
+          }
+          const match = ref.match(/\/types\/(.+)$/);
+          const typeName = match ? match[1] : ref;
+          // Create deeplink to type (with 'type-' prefix)
+          return `[${typeName}](#type-${typeName.toLowerCase()})`;
+        }
+        // If it's a YAML reference, try to convert to string
+        try {
+          const refStr = String(ref);
+          if (refStr.includes('shared:')) {
+            const typeName = refStr.replace('shared:', '');
+            return `[${typeName}](/api/shared#type-${typeName.toLowerCase()})`;
+          }
+          const match = refStr.match(/\/types\/(.+)$/);
+          const typeName = match ? match[1] : refStr;
+          return `[${typeName}](#type-${typeName.toLowerCase()})`;
+        } catch {
+          return 'object';
+        }
+      }
+      if (typeValue) {
+        if (typeof typeValue === 'string') {
+          // Direct type string like "bool", "string", etc.
+          const baseType = typeValue;
+          // Special case: agePolicy property should link to shared type even if defined as string
+          if (propName === 'agePolicy' && baseType === 'string') {
+            return `[AgePolicy](/api/shared#type-agepolicy)`;
+          }
+          // Handle array with items at the top level
+          if (itemsValue) {
+            const itemsType = formatReturnType(itemsValue);
+            return `${itemsType}[]`;
+          }
+          return baseType;
+        }
+        if (typeof typeValue === 'object') {
+          // Handle nested { $ref: "..." }
+          if (typeValue.$ref) {
+            const ref = typeValue.$ref;
+            if (typeof ref === 'string') {
+              if (ref.includes('shared:')) {
+                const typeName = ref.replace('shared:', '');
+                return `[${typeName}](/api/shared#type-${typeName.toLowerCase()})`;
+              }
+              const match = ref.match(/\/types\/(.+)$/);
+              const typeName = match ? match[1] : ref;
+              // Create deeplink to type (with 'type-' prefix)
+              return `[${typeName}](#type-${typeName.toLowerCase()})`;
+            }
+            // Handle case where $ref is still an object due to YAML parsing
+            if (ref && typeof ref === 'object' && ref.$ref) {
+              const refStr = ref.$ref;
+              if (refStr.includes('shared:')) {
+                const typeName = refStr.replace('shared:', '');
+                return `[${typeName}](/api/shared#type-${typeName.toLowerCase()})`;
+              }
+              const match = refStr.match(/\/types\/(.+)$/);
+              const typeName = match ? match[1] : refStr;
+              return `[${typeName}](#type-${typeName.toLowerCase()})`;
+            }
+          }
+          // Handle nested { type: "bool", items: "string" } for arrays
+          if (typeValue.type) {
+            const baseType = typeValue.type;
+            const items = typeValue.items;
+            if (items) {
+              const itemsType = formatReturnType(items);
+              return `${itemsType}[]`;
+            }
+            return baseType;
+          }
+        }
+        return typeValue;
+      }
+      // For complex objects, just return 'object' - the examples will show the structure
+      return 'object';
+    }
+    return typeof result;
+  }
+
+  // Process Methods (combining properties, actions, and events)
+  if (hasProperties || hasActions || hasEvents) {
+    markdown += `## Methods\n\n`;
+
+    // Process properties
+    if (hasProperties) {
+      frontmatter.properties.forEach(prop => {
+        markdown += `### ${prop.name}\n\n`;
+        // Replace newlines in description with spaces and sanitize special chars
+        const cleanDescription = sanitizeText((prop.description || '').replace(/\n/g, ' '));
+        markdown += `${cleanDescription}\n\n`;
+        if (prop.result) {
+          const returnType = formatReturnType(prop.result);
+          const returnValue = getReturnVarName(returnType);
+          const propMethodName = toCamelCase(prop.name);
+          // Fallback for any remaining [object Object]
+          const displayType = returnType === '[object Object]' ? 'object' : returnType;
+          // Don't wrap in backticks if it's a link (contains markdown link syntax)
+          if (displayType.includes('[') && displayType.includes('](')) {
+            markdown += `**Returns:** ${displayType}\n\n`;
+          } else {
+            markdown += `**Returns:** \`${displayType}\`\n\n`;
+          }
+        }
+        // Generate C++ usage example
+        const propReturnType = formatReturnType(prop.result); // For display
+        const propCppType = getCppType(prop.result); // For code - but if it's a named type, use the type name
+        // If the return type is a named type (has a link), use the type name not "object"
+        const propCodeType = propReturnType.includes('](') ? propReturnType.match(/\[(.*?)\]/)?.[1] || propCppType : propCppType;
+        const propReturnValue = getReturnVarName(propReturnType);
+        const propMethodName = toCamelCase(prop.name);
+        
+        markdown += `**Async usage:**\n\n`;
+        markdown += `\`\`\`cpp\n${moduleNameLower}.${propMethodName}().Then([](const FireboltResult<${propCodeType}>& result) {\n  if (result.Success()) {\n    ${propReturnValue} = result.Value();\n    // Use ${propReturnValue}\n  }\n});\n\`\`\`\n\n`;
+        markdown += `**Sync usage:**\n\n`;
+        markdown += `\`\`\`cpp\nauto result = ${moduleNameLower}.${propMethodName}().Get(std::chrono::milliseconds(5000));\nif (result.Success()) {\n  ${propReturnValue} = result.Value();\n  // Use ${propReturnValue}\n}\n\`\`\`\n\n`;
+        if (prop.examples && prop.examples.length > 0) {
+          markdown += `**Example Response:**\n\n`;
+          prop.examples.forEach(example => {
+            markdown += `${example.description || ''}:\n\n`;
+            if (example.result !== undefined) {
+              markdown += `\`\`\`json\n${JSON.stringify(example.result, null, 2)}\n\`\`\`\n\n`;
+            }
+          });
+        }
+      });
+    }
+
+    // Process actions
+    if (hasActions) {
+      frontmatter.actions.forEach(action => {
+        markdown += `### ${action.name}\n\n`;
+        // Replace newlines in description with spaces and sanitize special chars
+        const cleanDescription = sanitizeText((action.description || '').replace(/\n/g, ' '));
+        markdown += `${cleanDescription}\n\n`;
+        if (action.params && action.params.length > 0) {
+          markdown += `**Parameters:**\n\n`;
+          markdown += `| Parameter | Type | Description |\n`;
+          markdown += `|-----------|------|-------------|\n`;
+          action.params.forEach(param => {
+            // Check if this is a primitive-wrap pattern (only applies when there's exactly 1 param)
+            const isPrimitiveWrap = action.params.length === 1 && getParamPattern(action.params, frontmatter.types || []) === 'primitive-wrap';
+
+            if (isPrimitiveWrap) {
+              // For primitive-wrap, show the inner primitive type instead of the object
+              let innerType = 'object';
+              if (param.type && param.type.$ref) {
+                const ref = param.type.$ref;
+                if (typeof ref === 'string' && ref.includes('#/types/')) {
+                  const match = ref.match(/\/types\/(.+)$/);
+                  const typeName = match ? match[1] : ref;
+                  const typeDecl = (frontmatter.types || []).find(t => t.name === typeName);
+                  if (typeDecl && typeDecl.properties && typeDecl.properties.length > 0) {
+                    innerType = typeDecl.properties[0].type;
+                  }
+                }
+              } else if (param.type === 'object' && param.properties && param.properties.length > 0) {
+                innerType = param.properties[0].type;
+              }
+              const displayType = innerType || 'object';
+              const cleanParamDescription = sanitizeText((param.description || '').replace(/\n/g, ' '));
+              markdown += `| ${param.name} | ${displayType} | ${cleanParamDescription} |\n`;
+            } else {
+              // Normal parameter - show the type
+              const paramType = formatReturnType(param, param.name);
+              const displayType = paramType === 'object' ? 'FireboltObject' : paramType;
+              const cleanParamDescription = sanitizeText((param.description || '').replace(/\n/g, ' '));
+              markdown += `| ${param.name}${param.required === false ? ' (optional)' : ''} | ${displayType} | ${cleanParamDescription} |\n`;
+
+              // If this param has nested properties, expand them
+              if (param.properties && param.properties.length > 0) {
+                param.properties.forEach(prop => {
+                  const propType = formatReturnType(prop, prop.name);
+                  const displayPropType = propType === '[object Object]' ? 'object' : propType;
+                  const cleanPropDescription = sanitizeText((prop.description || '').replace(/\n/g, ' '));
+                  const required = prop.required === true ? '' : ' (optional)';
+                  markdown += `| &nbsp;&nbsp;${prop.name}${required} | ${displayPropType} | ${cleanPropDescription} |\n`;
+                });
+              }
+            }
+          });
+          markdown += `\n`;
+        }
+        if (action.result) {
+          const returnType = formatReturnType(action.result, null, action.name);
+          const displayType = returnType === '[object Object]' ? 'object' : returnType;
+          // Don't wrap in backticks if it's a link (contains markdown link syntax)
+          if (displayType.includes('[') && displayType.includes('](')) {
+            markdown += `**Returns:** ${displayType}\n\n`;
+          } else {
+            markdown += `**Returns:** \`${displayType}\`\n\n`;
+          }
+        }
+        // Generate C++ usage example
+        const actionMethodName = toCamelCase(action.name);
+        const actionReturnType = formatReturnType(action.result, null, action.name); // For display
+        const actionCppType = getCppType(action.result, null, action.name); // For code - but if it's a named type, use the type name
+        // If the return type is a named type (has a link), use the type name not "object"
+        const actionCodeType = actionReturnType.includes('](') ? actionReturnType.match(/\[(.*?)\]/)?.[1] || actionCppType : actionCppType;
+        const actionReturnVar = getReturnVarName(actionReturnType);
+        
+        // Generate parameter code
+        let paramCode = '';
+        if (action.params && action.params.length > 0) {
+          const paramsList = action.params.map(param => {
+            const paramName = param.name;
+            const paramType = getCppType(param, param.name); // Use plain C++ type
+            // Use example value if available
+            let paramValue = '/* value */';
+            if (action.examples && action.examples.length > 0 && action.examples[0].params) {
+              const exampleValue = action.examples[0].params[paramName];
+              if (exampleValue !== undefined) {
+                if (typeof exampleValue === 'string') {
+                  paramValue = `"${exampleValue}"`;
+                } else if (paramType === 'FireboltObject' && typeof exampleValue === 'object') {
+                  paramValue = `/* JSON object */`;
+                } else {
+                  paramValue = String(exampleValue);
+                }
+              }
+            }
+            return `${paramType} ${paramName} = ${paramValue}`;
+          }).join(', ');
+          paramCode = paramsList;
+        }
+        
+        markdown += `**Async usage:**\n\n`;
+        if (action.params && action.params.length > 0) {
+          markdown += `\`\`\`cpp\n${moduleNameLower}.${actionMethodName}(${paramCode}).Then([](const FireboltResult<${actionCodeType}>& result) {\n  if (result.Success()) {\n    ${actionReturnVar} = result.Value();\n    // Use ${actionReturnVar}\n  }\n});\n\`\`\`\n\n`;
+        } else {
+          markdown += `\`\`\`cpp\n${moduleNameLower}.${actionMethodName}().Then([](const FireboltResult<${actionCodeType}>& result) {\n  if (result.Success()) {\n    ${actionReturnVar} = result.Value();\n    // Use ${actionReturnVar}\n  }\n});\n\`\`\`\n\n`;
+        }
+        
+        markdown += `**Sync usage:**\n\n`;
+        if (action.params && action.params.length > 0) {
+          markdown += `\`\`\`cpp\nauto result = ${moduleNameLower}.${actionMethodName}(${paramCode}).Get(std::chrono::milliseconds(5000));\nif (result.Success()) {\n  ${actionReturnVar} = result.Value();\n  // Use ${actionReturnVar}\n}\n\`\`\`\n\n`;
+        } else {
+          markdown += `\`\`\`cpp\nauto result = ${moduleNameLower}.${actionMethodName}().Get(std::chrono::milliseconds(5000));\nif (result.Success()) {\n  ${actionReturnVar} = result.Value();\n  // Use ${actionReturnVar}\n}\n\`\`\`\n\n`;
+        }
+      });
+    }
+
+    // Process events (both explicit events and auto-generated property change events)
+    if (hasEvents) {
+      frontmatter.events.forEach(event => {
+        markdown += `### ${event.name}\n\n`;
+        // Replace newlines in description with spaces and sanitize special chars
+        const cleanDescription = sanitizeText((event.description || '').replace(/\n/g, ' '));
+        markdown += `${cleanDescription}\n\n`;
+        // Always show data and cancelled parameters for events
+        markdown += `**Parameters:**\n\n`;
+        markdown += `| Parameter | Type | Description |\n`;
+        markdown += `|-----------|------|-------------|\n`;
+        // Add data parameter
+        let dataType = 'void';
+        if (event.result) {
+          const typeName = event.name.replace('on', '').replace('Changed', 'Payload');
+          const capitalizedName = typeName.charAt(0).toUpperCase() + typeName.slice(1);
+          dataType = formatReturnType(event.payload, null, capitalizedName);
+        } else if (event.payload) {
+          const typeName = event.name.replace('on', '').replace('Changed', 'Payload');
+          const capitalizedName = typeName.charAt(0).toUpperCase() + typeName.slice(1);
+          dataType = formatReturnType(event.payload, null, capitalizedName);
+        }
+        const displayDataType = dataType === '[object Object]' ? 'object' : dataType;
+        markdown += `| data | ${displayDataType} | Event payload data |\n`;
+        // Add cancelled parameter
+        markdown += `| cancelled | bool | True if the listener was cancelled by the platform |\n`;
+        markdown += `\n`;
+        // Strip markdown links for code example
+        const codeDataType = dataType.replace(/\[.*?\]\(.*?\)/g, (match, type) => {
+          const match2 = match.match(/\[(.*?)\]/);
+          return match2 ? match2[1] : match;
+        });
+        // Generate C++ usage example
+        markdown += `**Async usage:**\n\n`;
+        markdown += `\`\`\`cpp\nauto subscription = ${moduleNameLower}.${toCamelCase(event.name)}([](const ${codeDataType}& data, bool cancelled) {\n  if (!cancelled) {\n    // Handle event\n  }\n});\n\`\`\`\n\n`;
+        markdown += `**Sync usage:**\n\n`;
+        markdown += `\`\`\`cpp\nauto subscription = ${moduleNameLower}.${toCamelCase(event.name)}([](const ${codeDataType}& data, bool cancelled) {\n  if (!cancelled) {\n    // Handle event\n  }\n});\n\`\`\`\n\n`;
+      });
+    }
+
+    // Auto-generate property change events (avoid duplicates with explicit events)
+    if (hasProperties) {
+      const explicitEventNames = (frontmatter.events || []).map(e => e.name);
+      frontmatter.properties.forEach(prop => {
+        const eventName = `on${prop.name.charAt(0).toUpperCase() + prop.name.slice(1)}Changed`;
+        // Skip if this event already exists explicitly in the spec
+        if (!explicitEventNames.includes(eventName)) {
+          markdown += `### ${eventName}\n\n`;
+          // Replace newlines in property description with spaces and sanitize special chars
+          const cleanPropDescription = sanitizeText((prop.description || '').replace(/\n/g, ' '));
+          markdown += `Event for when ${moduleName}.${prop.name} changed. ${cleanPropDescription}\n\n`;
+          // Always show data and cancelled parameters
+          markdown += `**Parameters:**\n\n`;
+          markdown += `| Parameter | Type | Description |\n`;
+          markdown += `|-----------|------|-------------|\n`;
+          // Add data parameter
+          let dataType = 'void';
+          if (prop.result) {
+            dataType = formatReturnType(prop.result);
+          }
+          const displayDataType = dataType === '[object Object]' ? 'object' : dataType;
+          markdown += `| data | ${displayDataType} | Event payload data |\n`;
+          // Add cancelled parameter
+          markdown += `| cancelled | bool | True if the listener was cancelled by the platform |\n`;
+          markdown += `\n`;
+          // Strip markdown links for code example
+          const codeDataType = dataType.replace(/\[.*?\]\(.*?\)/g, (match, type) => {
+            const match2 = match.match(/\[(.*?)\]/);
+            return match2 ? match2[1] : match;
+          });
+          // Generate C++ usage example
+          markdown += `**Async usage:**\n\n`;
+          markdown += `\`\`\`cpp\nauto subscription = ${moduleNameLower}.${toCamelCase(eventName)}([](const ${codeDataType}& data, bool cancelled) {\n  if (!cancelled) {\n    // Handle event\n  }\n});\n\`\`\`\n\n`;
+          markdown += `**Sync usage:**\n\n`;
+          markdown += `\`\`\`cpp\nauto subscription = ${moduleNameLower}.${toCamelCase(eventName)}([](const ${codeDataType}& data, bool cancelled) {\n  if (!cancelled) {\n    // Handle event\n  }\n});\n\`\`\`\n\n`;
+        }
+      });
+    }
+  }
+
+  // Collect inline types from action results and event payloads
+  const inlineTypes = new Map();
+  
+  // Helper to recursively collect nested object types
+  function collectNestedTypes(obj, prefix = '') {
+    if (!obj || typeof obj !== 'object') return;
+    
+    if (obj.type === 'object' && obj.properties) {
+      const typeName = prefix || obj.name;
+      if (typeName && !inlineTypes.has(typeName)) {
+        inlineTypes.set(typeName, {
+          name: typeName,
+          kind: 'object',
+          description: obj.description || `Nested object type`,
+          properties: obj.properties
+        });
+      }
+      // Recursively collect nested properties
+      obj.properties.forEach(prop => {
+        if (prop.type === 'object' && prop.properties) {
+          collectNestedTypes(prop, prop.name);
+        }
+      });
+    }
+  }
+  
+  // Extract inline types from action results
+  if (frontmatter.actions) {
+    frontmatter.actions.forEach(action => {
+      if (action.result && action.result.type === 'object' && action.result.properties) {
+        const typeName = action.name.charAt(0).toUpperCase() + action.name.slice(1);
+        if (!inlineTypes.has(typeName)) {
+          inlineTypes.set(typeName, {
+            name: typeName,
+            kind: 'object',
+            description: `Result type for ${action.name}`,
+            properties: action.result.properties
+          });
+        }
+        // Recursively collect nested types
+        collectNestedTypes(action.result, typeName);
+      }
+    });
+  }
+  
+  // Extract inline types from event payloads
+  if (frontmatter.events) {
+    frontmatter.events.forEach(event => {
+      if (event.payload && event.payload.type === 'object' && event.payload.properties) {
+        const typeName = event.name.replace('on', '').replace('Changed', 'Payload');
+        // Capitalize first letter
+        const capitalizedName = typeName.charAt(0).toUpperCase() + typeName.slice(1);
+        if (!inlineTypes.has(capitalizedName)) {
+          inlineTypes.set(capitalizedName, {
+            name: capitalizedName,
+            kind: 'object',
+            description: `Payload type for ${event.name}`,
+            properties: event.payload.properties
+          });
+        }
+        // Recursively collect nested types
+        collectNestedTypes(event.payload, capitalizedName);
+      }
+    });
+  }
+
+  // Process types (both top-level and inline)
+  const allTypes = [...(frontmatter.types || [])];
+  // Add inline types if not already defined
+  inlineTypes.forEach((inlineType, name) => {
+    if (!allTypes.find(t => t.name === name)) {
+      allTypes.push(inlineType);
+    }
+  });
+  
+  if (allTypes.length > 0) {
+    markdown += `## Types\n\n`;
+    // Filter types: for shared module, only include types that are publicly referenced (e.g., AgePolicy)
+    // Exclude internal transport types like ListenResponse and FireboltError
+    const typesToInclude = allTypes.filter(type => {
+      if (moduleName === 'Shared') {
+        // Only include AgePolicy for web documentation
+        return type.name === 'AgePolicy';
+      }
+      return true;
+    });
+
+    typesToInclude.forEach(type => {
+      // Add anchor for deeplinking (prefix with 'type-' to avoid conflicts)
+      markdown += `### ${type.name} {#type-${type.name.toLowerCase()}}\n\n`;
+      // Replace newlines in type description with spaces and sanitize special chars
+      const cleanTypeDescription = sanitizeText((type.description || '').replace(/\n/g, ' '));
+      markdown += `${cleanTypeDescription}\n\n`;
+      if (type.kind === 'enum' && type.values && type.values.length > 0) {
+        markdown += `**Possible values:**\n\n`;
+        type.values.forEach(value => {
+          const valueStr = typeof value.id === 'string' ? `"${value.id}"` : value.id;
+          // Replace newlines in description with spaces and sanitize special chars
+          const cleanValueDescription = sanitizeText((value.description || '').replace(/\n/g, ' '));
+          markdown += `- \`${valueStr}\` - ${cleanValueDescription}\n`;
+        });
+        markdown += `\n`;
+      }
+      if (type.properties && type.properties.length > 0) {
+        markdown += `| Property | Type | Description |\n`;
+        markdown += `|----------|------|-------------|\n`;
+        type.properties.forEach(prop => {
+          // Pass the complete prop object to formatReturnType
+          const propType = formatReturnType(prop, prop.name);
+          const displayType = propType === 'object' ? 'FireboltObject' : propType;
+          // Replace newlines in description with spaces and sanitize special chars
+          const cleanDescription = sanitizeText((prop.description || '').replace(/\n/g, ' '));
+          markdown += `| ${prop.name} | ${displayType} | ${cleanDescription} |\n`;
+        });
+        markdown += `\n`;
+      }
+    });
+  }
+
+  // Write output file (convert PascalCase to kebab-case for filename)
+  const fileName = moduleName
+    .replace(/([a-z])([A-Z])/g, '$1-$2')
+    .toLowerCase();
+  
+  let outputFile;
+  if (moduleType === 'extension') {
+    // Extension modules go to api-docs/api/extension/<name>/index.md
+    const extensionName = specPathParts[apiIndex + 2]; // e.g., 'nrdp'
+    const extensionOutputDir = path.join(root, 'docs/api-docs/api/extension', extensionName);
+    if (!fs.existsSync(extensionOutputDir)) {
+      fs.mkdirSync(extensionOutputDir, { recursive: true });
+    }
+    outputFile = path.join(extensionOutputDir, 'index.md');
+  } else {
+    // Core modules go to api-docs/api/core/<module>.md
+    const coreOutputDir = path.join(root, 'docs/api-docs/api/core');
+    if (!fs.existsSync(coreOutputDir)) {
+      fs.mkdirSync(coreOutputDir, { recursive: true });
+    }
+    outputFile = path.join(coreOutputDir, `${fileName}.md`);
+  }
+  // Replace any remaining [object Object] with 'object'
+  let cleanMarkdown = markdown.replace(/\[object Object\]/g, 'object');
+  // Convert type names in backticks to deeplinks (e.g., `ClosedCaptionsSettings` -> `[ClosedCaptionsSettings](#type-closedcaptionssettings)`)
+  cleanMarkdown = cleanMarkdown.replace(/`([A-Z][a-zA-Z0-9]+)`/g, (match, typeName) => {
+    // Don't convert simple types
+    if (['bool', 'string', 'number', 'array', 'object', 'void', 'unsigned'].includes(typeName)) {
+      return match;
+    }
+    return `[${typeName}](#type-${typeName.toLowerCase()})`;
+  });
+  fs.writeFileSync(outputFile, cleanMarkdown);
+  console.log(`  Generated: ${outputFile}`);
+});
+
+console.log(`\nConversion complete. Generated ${specFiles.length} documentation files.`);

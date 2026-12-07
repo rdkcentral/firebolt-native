@@ -1,0 +1,14 @@
+{
+  "name": "firebolt-native",
+  "version": "1.0.0",
+  "description": "Firebolt Native C++ Client Documentation",
+  "scripts": {
+    "docs:convert": "node scripts/convert-specs-to-docs.cjs",
+    "docs:dev": "npm run docs:convert && vitepress dev docs",
+    "docs:build": "npm run docs:convert && GITHUB_PAGES=true vitepress build docs"
+  },
+  "devDependencies": {
+    "js-yaml": "^4.1.0",
+    "vitepress": "^1.6.4"
+  }
+}
