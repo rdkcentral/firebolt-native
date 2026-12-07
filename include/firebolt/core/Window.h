@@ -90,19 +90,15 @@ public:
 
     FireboltOperation<void> Addkeyintercepts(std::vector<std::string> keys) override
     {
-        AddKeyInterceptsParams params;
-        params.keys = keys;
         FireboltObject request;
-        params.write(request);
+        request.set<std::vector<std::string>>("keys", keys);
         return m_client.Send<void>("window.addKeyIntercepts", request);
     }
 
     FireboltOperation<void> Removekeyintercepts(std::vector<std::string> keys) override
     {
-        RemoveKeyInterceptsParams params;
-        params.keys = keys;
         FireboltObject request;
-        params.write(request);
+        request.set<std::vector<std::string>>("keys", keys);
         return m_client.Send<void>("window.removeKeyIntercepts", request);
     }
 

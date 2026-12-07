@@ -26,11 +26,14 @@ TYPE_MAP = {
 }
 
 
-def sanitize_identifier(wire_value: str) -> str:
+def sanitize_identifier(wire_value) -> str:
     """
     Convert wire value to safe C++ identifier.
-    Example: "app:adult" -> AppAdult, "hdcp2.2" -> Hdcp2_2
+    Example: "app:adult" -> AppAdult, "hdcp2.2" -> Hdcp2_2, 0 -> _0
     """
+    # Convert to string if it's not already
+    wire_value = str(wire_value)
+    
     # Replace non-alphanumeric characters with underscores
     safe = ""
     for i, c in enumerate(wire_value):
@@ -231,11 +234,30 @@ def map_result_type(type_def: Dict[str, Any], module_types: List[Dict[str, Any]]
     return "std::string"  # Default fallback
 
 
+def get_param_type_def(param: Dict[str, Any]) -> Dict[str, Any]:
+    """Get type definition from a parameter."""
+    if "type" in param:
+        type_value = param["type"]
+        if isinstance(type_value, str):
+            return {"type": type_value}
+        else:
+            return type_value
+    elif "$ref" in param:
+        return param
+    else:
+        return {"type": "string"}
+
+
 def generate_params(params: List[Dict[str, Any]], module_types: List[Dict[str, Any]] = None, request_model_name: str = None) -> str:
     """Generate parameter list for method signature."""
     if not params:
         return ""
     
+    # If there's more than 1 parameter and we have a request model name, use the request object
+    if len(params) > 1 and request_model_name:
+        return f"const {request_model_name}& params"
+    
+    # Single parameter or no request model - use individual parameters
     param_strs = []
     for param in params:
         param_name = param["name"]
@@ -1478,16 +1500,97 @@ def generate_implementation(module: Dict[str, Any], module_lower: str, module_ty
         jsonrpc_method = f"{module_lower}.{action_name}"
         code_lines.append(f"    FireboltOperation<{result_type}> {action_name.capitalize()}({param_str}) override")
         code_lines.append("    {")
-        if params:
-            # Use request model
-            code_lines.append(f"        {request_model_name} params;")
-            # Assign parameters to request model - always use named fields
-            for param in params:
-                param_name = param["name"]
-                code_lines.append(f"        params.{param_name} = {param_name};")
-            code_lines.append("        FireboltObject request;")
-            code_lines.append("        params.write(request);")
+        if len(params) > 1 and request_model_name:
+            # Multiple parameters - use request object directly
+            code_lines.append(f"        FireboltObject request;")
+            code_lines.append(f"        params.write(request);")
             code_lines.append(f"        return m_client.Send<{result_type}>(\"{jsonrpc_method}\", request);")
+        elif params:
+            # Single parameter - check if it's an object type
+            param = params[0]
+            param_name = param["name"]
+            param_type_def = get_param_type_def(param)
+            primitive = param_type_def.get("type", "string")
+            required = param.get("required", True)
+            
+            # Check if this is an object type (has properties)
+            has_properties = "properties" in param and param["properties"]
+            if not has_properties and "properties" in param_type_def:
+                has_properties = param_type_def["properties"]
+            
+            if has_properties:
+                # Single object parameter - use request object pattern
+                code_lines.append(f"        FireboltObject request;")
+                code_lines.append(f"        {param_name}.write(request);")
+                code_lines.append(f"        return m_client.Send<{result_type}>(\"{jsonrpc_method}\", request);")
+            else:
+                # Single primitive, array, or enum parameter
+                code_lines.append(f"        FireboltObject request;")
+                
+                # Check if this is an enum type
+                is_enum = False
+                if "$ref" in param_type_def:
+                    ref = param_type_def["$ref"]
+                    if ref.startswith("#/types/"):
+                        type_name = ref.replace("#/types/", "")
+                        for type_info in module_types:
+                            if type_info.get("name") == type_name and type_info.get("kind") == "enum":
+                                is_enum = True
+                                enum_name = type_name
+                                break
+                elif "kind" in param_type_def and param_type_def["kind"] == "enum":
+                    is_enum = True
+                    enum_name = param_name
+                
+                if primitive == "array":
+                    # Array parameter - use vector
+                    item_type_def = param_type_def.get("items", {"type": "string"})
+                    item_type = map_type(item_type_def, True, module_types)
+                    code_lines.append(f"        request.set<std::vector<{item_type}>>(\"{param_name}\", {param_name});")
+                elif is_enum:
+                    # Convert enum to string using enum helper
+                    if required:
+                        code_lines.append(f"        request.set<std::string>(\"{param_name}\", {enum_name}ToString({param_name}));")
+                    else:
+                        code_lines.append(f"        if ({param_name}.has_value()) {{")
+                        code_lines.append(f"            request.set<std::string>(\"{param_name}\", {enum_name}ToString({param_name}.value()));")
+                        code_lines.append(f"        }}")
+                elif primitive == "bool" or primitive == "boolean":
+                    if required:
+                        code_lines.append(f"        request.set<bool>(\"{param_name}\", {param_name});")
+                    else:
+                        code_lines.append(f"        if ({param_name}.has_value()) {{")
+                        code_lines.append(f"            request.set<bool>(\"{param_name}\", {param_name}.value());")
+                        code_lines.append(f"        }}")
+                elif primitive == "unsigned":
+                    if required:
+                        code_lines.append(f"        request.set<uint64_t>(\"{param_name}\", {param_name});")
+                    else:
+                        code_lines.append(f"        if ({param_name}.has_value()) {{")
+                        code_lines.append(f"            request.set<uint64_t>(\"{param_name}\", {param_name}.value());")
+                        code_lines.append(f"        }}")
+                elif primitive == "integer":
+                    if required:
+                        code_lines.append(f"        request.set<int64_t>(\"{param_name}\", {param_name});")
+                    else:
+                        code_lines.append(f"        if ({param_name}.has_value()) {{")
+                        code_lines.append(f"            request.set<int64_t>(\"{param_name}\", {param_name}.value());")
+                        code_lines.append(f"        }}")
+                elif primitive == "double" or primitive == "number":
+                    if required:
+                        code_lines.append(f"        request.set<double>(\"{param_name}\", {param_name});")
+                    else:
+                        code_lines.append(f"        if ({param_name}.has_value()) {{")
+                        code_lines.append(f"            request.set<double>(\"{param_name}\", {param_name}.value());")
+                        code_lines.append(f"        }}")
+                else:
+                    if required:
+                        code_lines.append(f"        request.set<std::string>(\"{param_name}\", {param_name});")
+                    else:
+                        code_lines.append(f"        if ({param_name}.has_value()) {{")
+                        code_lines.append(f"            request.set<std::string>(\"{param_name}\", {param_name}.value());")
+                        code_lines.append(f"        }}")
+                code_lines.append(f"        return m_client.Send<{result_type}>(\"{jsonrpc_method}\", request);")
         else:
             # No parameters - use empty object
             code_lines.append(f"        return m_client.Send<{result_type}>(\"{jsonrpc_method}\", FireboltObject{{}});")
@@ -1597,6 +1700,11 @@ def generate_test(module: Dict[str, Any], test_dir: Path, is_extension: bool = F
             # Check if payload is an enum type
             is_enum = is_enum_type(payload_def, module_types)
             
+            # Handle primitive payloads with "value" key pattern
+            if isinstance(example_data, dict) and "value" in example_data and len(example_data) == 1:
+                # Extract the actual value for primitive payloads
+                example_data = example_data["value"]
+            
             # Build the params field JSON
             if is_enum:
                 # Enum payload - use the example string value
@@ -1664,7 +1772,18 @@ TEST({module_name}Integration, EventInjection_{event_method_name})
     ASSERT_TRUE(event_received);"""
 
             # Add payload field assertions for structured payloads
-            if isinstance(example_data, dict) and example_data:
+            # For primitive payloads, just assert the value directly
+            if payload_type in ["std::string", "uint64_t", "bool", "int", "float", "double"]:
+                # Primitive payload - assert the value directly
+                if isinstance(example_data, str):
+                    event_tests += f'\n    ASSERT_EQ(received_payload, "{example_data}");'
+                elif isinstance(example_data, bool):
+                    event_tests += f'\n    ASSERT_EQ(received_payload, {str(example_data).lower()});'
+                elif isinstance(example_data, (int, float)):
+                    event_tests += f'\n    ASSERT_EQ(received_payload, {example_data});'
+                else:
+                    event_tests += f'\n    // TODO: Add assertion for {payload_type}'
+            elif isinstance(example_data, dict) and example_data:
                 # Check if payload is a struct with properties
                 # Handle both type: object and kind: object
                 has_properties = payload_def.get("type") == "object" and "properties" in payload_def

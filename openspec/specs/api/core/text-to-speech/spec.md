@@ -151,7 +151,8 @@ events:
       description: Speech ID
     examples:
       - description: About to speak
-        params: 1
+        params:
+          value: 1
 
   - name: onSpeechStart
     description: Utterance is about to be spoken.
@@ -161,7 +162,8 @@ events:
       description: Speech ID
     examples:
       - description: Starting to speak
-        params: 1
+        params:
+          value: 1
 
   - name: onSpeechPause
     description: Ongoing speech was paused.
@@ -171,7 +173,8 @@ events:
       description: Speech ID
     examples:
       - description: Speech paused
-        params: 1
+        params:
+          value: 1
 
   - name: onSpeechResume
     description: Paused speech was resumed.
@@ -181,7 +184,8 @@ events:
       description: Speech ID
     examples:
       - description: Speech resumed
-        params: 1
+        params:
+          value: 1
 
   - name: onSpeechComplete
     description: Speech completed successfully.
@@ -191,7 +195,8 @@ events:
       description: Speech ID
     examples:
       - description: Speech completed
-        params: 1
+        params:
+          value: 1
 
   - name: onSpeechInterrupted
     description: Speech was stopped, due to another call to speak or cancel.
@@ -201,7 +206,8 @@ events:
       description: Speech ID
     examples:
       - description: Speech interrupted
-        params: 1
+        params:
+          value: 1
 
   - name: onNetworkError
     description: Utterance failed due to network.
@@ -211,7 +217,8 @@ events:
       description: Speech ID
     examples:
       - description: Network error
-        params: 1
+        params:
+          value: 1
 
   - name: onPlaybackError
     description: Utterance failed during playback.
@@ -221,20 +228,21 @@ events:
       description: Speech ID
     examples:
       - description: Playback error
-        params: 1
+        params:
+          value: 1
 
 types:
   - name: TtsStatus
     kind: enum
     description: TTS operation status codes.
     values:
-      - id: "0"
+      - id: 0
         description: OK
-      - id: "1"
+      - id: 1
         description: Fail
-      - id: "2"
+      - id: 2
         description: Not enabled
-      - id: "3"
+      - id: 3
         description: Invalid configuration
 
   - name: SpeechState

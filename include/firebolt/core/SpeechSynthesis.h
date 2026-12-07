@@ -227,7 +227,7 @@ public:
 
     virtual FireboltOperation<std::vector<Voice>> Voices() = 0;
 
-    virtual FireboltOperation<uint64_t> Speak(std::string text, std::optional<std::string> lang = std::nullopt, std::optional<std::string> voice = std::nullopt, std::optional<double> volume = std::nullopt, std::optional<double> rate = std::nullopt, std::optional<double> pitch = std::nullopt, std::optional<bool> pii = std::nullopt) = 0;
+    virtual FireboltOperation<uint64_t> Speak(const SpeakParams& params) = 0;
 
     virtual FireboltOperation<void> Cancel(uint64_t utteranceId) = 0;
 
@@ -251,16 +251,8 @@ public:
         return m_client.Send<std::vector<Voice>>("speechsynthesis.voices", FireboltObject{});
     }
 
-    FireboltOperation<uint64_t> Speak(std::string text, std::optional<std::string> lang = std::nullopt, std::optional<std::string> voice = std::nullopt, std::optional<double> volume = std::nullopt, std::optional<double> rate = std::nullopt, std::optional<double> pitch = std::nullopt, std::optional<bool> pii = std::nullopt) override
+    FireboltOperation<uint64_t> Speak(const SpeakParams& params) override
     {
-        SpeakParams params;
-        params.text = text;
-        params.lang = lang;
-        params.voice = voice;
-        params.volume = volume;
-        params.rate = rate;
-        params.pitch = pitch;
-        params.pii = pii;
         FireboltObject request;
         params.write(request);
         return m_client.Send<uint64_t>("speechsynthesis.speak", request);
@@ -268,28 +260,22 @@ public:
 
     FireboltOperation<void> Cancel(uint64_t utteranceId) override
     {
-        CancelParams params;
-        params.utteranceId = utteranceId;
         FireboltObject request;
-        params.write(request);
+        request.set<uint64_t>("utteranceId", utteranceId);
         return m_client.Send<void>("speechsynthesis.cancel", request);
     }
 
     FireboltOperation<void> Pause(uint64_t utteranceId) override
     {
-        PauseParams params;
-        params.utteranceId = utteranceId;
         FireboltObject request;
-        params.write(request);
+        request.set<uint64_t>("utteranceId", utteranceId);
         return m_client.Send<void>("speechsynthesis.pause", request);
     }
 
     FireboltOperation<void> Resume(uint64_t utteranceId) override
     {
-        ResumeParams params;
-        params.utteranceId = utteranceId;
         FireboltObject request;
-        params.write(request);
+        request.set<uint64_t>("utteranceId", utteranceId);
         return m_client.Send<void>("speechsynthesis.resume", request);
     }
 

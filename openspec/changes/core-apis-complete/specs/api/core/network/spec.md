@@ -28,7 +28,8 @@ events:
       type: bool
     examples:
       - description: Network connectivity changed
-        payload: false
+        params:
+          value: false
 
   - name: connectedInterfaceType
     description: |

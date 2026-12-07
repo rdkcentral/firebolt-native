@@ -52,6 +52,7 @@ TEST(AccessibilityIntegration, EventInjection_AudioDescriptionChanged)
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
+    ASSERT_EQ(received_payload, true);
 }
 
 
@@ -116,6 +117,7 @@ TEST(AccessibilityIntegration, EventInjection_HighContrastUIChanged)
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
+    ASSERT_EQ(received_payload, true);
 }
 
 

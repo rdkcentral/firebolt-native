@@ -25,10 +25,10 @@ actions:
         result:
           - name: "Alex"
             lang: "en-US"
-            default: true
+            isDefault: true
           - name: "Samantha"
             lang: "en-US"
-            default: false
+            isDefault: false
 
   - name: speak
     description: |

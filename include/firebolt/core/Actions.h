@@ -89,7 +89,7 @@ public:
 
     virtual FireboltOperation<IntentPayload> GetIntent() = 0;
 
-    virtual FireboltOperation<void> Start(FireboltObject intent, std::optional<std::string> handlerAppId = std::nullopt) = 0;
+    virtual FireboltOperation<void> Start(const StartParams& params) = 0;
 
     virtual FireboltSubscription OnIntent(std::function<void(const IntentPayload&, bool cancelled)> listener) = 0;
 
@@ -107,11 +107,8 @@ public:
         return m_client.Send<IntentPayload>("actions.intent", FireboltObject{});
     }
 
-    FireboltOperation<void> Start(FireboltObject intent, std::optional<std::string> handlerAppId = std::nullopt) override
+    FireboltOperation<void> Start(const StartParams& params) override
     {
-        StartParams params;
-        params.intent = intent;
-        params.handlerAppId = handlerAppId;
         FireboltObject request;
         params.write(request);
         return m_client.Send<void>("actions.start", request);

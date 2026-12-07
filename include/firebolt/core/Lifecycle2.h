@@ -153,10 +153,8 @@ public:
 
     FireboltOperation<void> Close(CloseType type) override
     {
-        CloseParams params;
-        params.type = type;
         FireboltObject request;
-        params.write(request);
+        request.set<std::string>("type", CloseTypeToString(type));
         return m_client.Send<void>("lifecycle2.close", request);
     }
 

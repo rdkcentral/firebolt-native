@@ -472,35 +472,35 @@ public:
 
     virtual FireboltOperation<void> Signout() = 0;
 
-    virtual FireboltOperation<void> Startcontent(std::string entityId, shared::AgePolicy agePolicy) = 0;
+    virtual FireboltOperation<void> Startcontent(const StartContentParams& params) = 0;
 
-    virtual FireboltOperation<void> Stopcontent(std::string entityId, shared::AgePolicy agePolicy) = 0;
+    virtual FireboltOperation<void> Stopcontent(const StopContentParams& params) = 0;
 
-    virtual FireboltOperation<void> Page(std::string pageId, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
+    virtual FireboltOperation<void> Page(const PageParams& params) = 0;
 
-    virtual FireboltOperation<void> Error(ErrorType type, std::string code, std::string description, bool visible, std::optional<FireboltObject> parameters = std::nullopt, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
+    virtual FireboltOperation<void> Error(const ErrorParams& params) = 0;
 
-    virtual FireboltOperation<void> Medialoadstart(std::string entityId, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
+    virtual FireboltOperation<void> Medialoadstart(const MediaLoadStartParams& params) = 0;
 
-    virtual FireboltOperation<void> Mediaplay(std::string entityId, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
+    virtual FireboltOperation<void> Mediaplay(const MediaPlayParams& params) = 0;
 
-    virtual FireboltOperation<void> Mediaplaying(std::string entityId, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
+    virtual FireboltOperation<void> Mediaplaying(const MediaPlayingParams& params) = 0;
 
-    virtual FireboltOperation<void> Mediapause(std::string entityId, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
+    virtual FireboltOperation<void> Mediapause(const MediaPauseParams& params) = 0;
 
-    virtual FireboltOperation<void> Mediawaiting(std::string entityId, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
+    virtual FireboltOperation<void> Mediawaiting(const MediaWaitingParams& params) = 0;
 
-    virtual FireboltOperation<void> Mediaseeking(std::string entityId, double target, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
+    virtual FireboltOperation<void> Mediaseeking(const MediaSeekingParams& params) = 0;
 
-    virtual FireboltOperation<void> Mediaseeked(std::string entityId, double position, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
+    virtual FireboltOperation<void> Mediaseeked(const MediaSeekedParams& params) = 0;
 
-    virtual FireboltOperation<void> Mediaratechanged(std::string entityId, double rate, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
+    virtual FireboltOperation<void> Mediaratechanged(const MediaRateChangedParams& params) = 0;
 
-    virtual FireboltOperation<void> Mediarenditionchanged(std::string entityId, double bitrate, double width, double height, std::optional<std::string> profile = std::nullopt, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
+    virtual FireboltOperation<void> Mediarenditionchanged(const MediaRenditionChangedParams& params) = 0;
 
-    virtual FireboltOperation<void> Mediaended(std::string entityId, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
+    virtual FireboltOperation<void> Mediaended(const MediaEndedParams& params) = 0;
 
-    virtual FireboltOperation<void> Event(std::string schema, std::string data, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
+    virtual FireboltOperation<void> Event(const EventParams& params) = 0;
 
     virtual FireboltOperation<void> Appinfo(AppInfoParamsBuild build) = 0;
 
@@ -528,163 +528,106 @@ public:
         return m_client.Send<void>("metrics.signOut", FireboltObject{});
     }
 
-    FireboltOperation<void> Startcontent(std::string entityId, shared::AgePolicy agePolicy) override
+    FireboltOperation<void> Startcontent(const StartContentParams& params) override
     {
-        StartContentParams params;
-        params.entityId = entityId;
-        params.agePolicy = agePolicy;
         FireboltObject request;
         params.write(request);
         return m_client.Send<void>("metrics.startContent", request);
     }
 
-    FireboltOperation<void> Stopcontent(std::string entityId, shared::AgePolicy agePolicy) override
+    FireboltOperation<void> Stopcontent(const StopContentParams& params) override
     {
-        StopContentParams params;
-        params.entityId = entityId;
-        params.agePolicy = agePolicy;
         FireboltObject request;
         params.write(request);
         return m_client.Send<void>("metrics.stopContent", request);
     }
 
-    FireboltOperation<void> Page(std::string pageId, std::optional<shared::AgePolicy> agePolicy = std::nullopt) override
+    FireboltOperation<void> Page(const PageParams& params) override
     {
-        PageParams params;
-        params.pageId = pageId;
-        params.agePolicy = agePolicy;
         FireboltObject request;
         params.write(request);
         return m_client.Send<void>("metrics.page", request);
     }
 
-    FireboltOperation<void> Error(ErrorType type, std::string code, std::string description, bool visible, std::optional<FireboltObject> parameters = std::nullopt, std::optional<shared::AgePolicy> agePolicy = std::nullopt) override
+    FireboltOperation<void> Error(const ErrorParams& params) override
     {
-        ErrorParams params;
-        params.type = type;
-        params.code = code;
-        params.description = description;
-        params.visible = visible;
-        params.parameters = parameters;
-        params.agePolicy = agePolicy;
         FireboltObject request;
         params.write(request);
         return m_client.Send<void>("metrics.error", request);
     }
 
-    FireboltOperation<void> Medialoadstart(std::string entityId, std::optional<shared::AgePolicy> agePolicy = std::nullopt) override
+    FireboltOperation<void> Medialoadstart(const MediaLoadStartParams& params) override
     {
-        MediaLoadStartParams params;
-        params.entityId = entityId;
-        params.agePolicy = agePolicy;
         FireboltObject request;
         params.write(request);
         return m_client.Send<void>("metrics.mediaLoadStart", request);
     }
 
-    FireboltOperation<void> Mediaplay(std::string entityId, std::optional<shared::AgePolicy> agePolicy = std::nullopt) override
+    FireboltOperation<void> Mediaplay(const MediaPlayParams& params) override
     {
-        MediaPlayParams params;
-        params.entityId = entityId;
-        params.agePolicy = agePolicy;
         FireboltObject request;
         params.write(request);
         return m_client.Send<void>("metrics.mediaPlay", request);
     }
 
-    FireboltOperation<void> Mediaplaying(std::string entityId, std::optional<shared::AgePolicy> agePolicy = std::nullopt) override
+    FireboltOperation<void> Mediaplaying(const MediaPlayingParams& params) override
     {
-        MediaPlayingParams params;
-        params.entityId = entityId;
-        params.agePolicy = agePolicy;
         FireboltObject request;
         params.write(request);
         return m_client.Send<void>("metrics.mediaPlaying", request);
     }
 
-    FireboltOperation<void> Mediapause(std::string entityId, std::optional<shared::AgePolicy> agePolicy = std::nullopt) override
+    FireboltOperation<void> Mediapause(const MediaPauseParams& params) override
     {
-        MediaPauseParams params;
-        params.entityId = entityId;
-        params.agePolicy = agePolicy;
         FireboltObject request;
         params.write(request);
         return m_client.Send<void>("metrics.mediaPause", request);
     }
 
-    FireboltOperation<void> Mediawaiting(std::string entityId, std::optional<shared::AgePolicy> agePolicy = std::nullopt) override
+    FireboltOperation<void> Mediawaiting(const MediaWaitingParams& params) override
     {
-        MediaWaitingParams params;
-        params.entityId = entityId;
-        params.agePolicy = agePolicy;
         FireboltObject request;
         params.write(request);
         return m_client.Send<void>("metrics.mediaWaiting", request);
     }
 
-    FireboltOperation<void> Mediaseeking(std::string entityId, double target, std::optional<shared::AgePolicy> agePolicy = std::nullopt) override
+    FireboltOperation<void> Mediaseeking(const MediaSeekingParams& params) override
     {
-        MediaSeekingParams params;
-        params.entityId = entityId;
-        params.target = target;
-        params.agePolicy = agePolicy;
         FireboltObject request;
         params.write(request);
         return m_client.Send<void>("metrics.mediaSeeking", request);
     }
 
-    FireboltOperation<void> Mediaseeked(std::string entityId, double position, std::optional<shared::AgePolicy> agePolicy = std::nullopt) override
+    FireboltOperation<void> Mediaseeked(const MediaSeekedParams& params) override
     {
-        MediaSeekedParams params;
-        params.entityId = entityId;
-        params.position = position;
-        params.agePolicy = agePolicy;
         FireboltObject request;
         params.write(request);
         return m_client.Send<void>("metrics.mediaSeeked", request);
     }
 
-    FireboltOperation<void> Mediaratechanged(std::string entityId, double rate, std::optional<shared::AgePolicy> agePolicy = std::nullopt) override
+    FireboltOperation<void> Mediaratechanged(const MediaRateChangedParams& params) override
     {
-        MediaRateChangedParams params;
-        params.entityId = entityId;
-        params.rate = rate;
-        params.agePolicy = agePolicy;
         FireboltObject request;
         params.write(request);
         return m_client.Send<void>("metrics.mediaRateChanged", request);
     }
 
-    FireboltOperation<void> Mediarenditionchanged(std::string entityId, double bitrate, double width, double height, std::optional<std::string> profile = std::nullopt, std::optional<shared::AgePolicy> agePolicy = std::nullopt) override
+    FireboltOperation<void> Mediarenditionchanged(const MediaRenditionChangedParams& params) override
     {
-        MediaRenditionChangedParams params;
-        params.entityId = entityId;
-        params.bitrate = bitrate;
-        params.width = width;
-        params.height = height;
-        params.profile = profile;
-        params.agePolicy = agePolicy;
         FireboltObject request;
         params.write(request);
         return m_client.Send<void>("metrics.mediaRenditionChanged", request);
     }
 
-    FireboltOperation<void> Mediaended(std::string entityId, std::optional<shared::AgePolicy> agePolicy = std::nullopt) override
+    FireboltOperation<void> Mediaended(const MediaEndedParams& params) override
     {
-        MediaEndedParams params;
-        params.entityId = entityId;
-        params.agePolicy = agePolicy;
         FireboltObject request;
         params.write(request);
         return m_client.Send<void>("metrics.mediaEnded", request);
     }
 
-    FireboltOperation<void> Event(std::string schema, std::string data, std::optional<shared::AgePolicy> agePolicy = std::nullopt) override
+    FireboltOperation<void> Event(const EventParams& params) override
     {
-        EventParams params;
-        params.schema = schema;
-        params.data = data;
-        params.agePolicy = agePolicy;
         FireboltObject request;
         params.write(request);
         return m_client.Send<void>("metrics.event", request);
@@ -692,10 +635,8 @@ public:
 
     FireboltOperation<void> Appinfo(AppInfoParamsBuild build) override
     {
-        AppInfoParams params;
-        params.build = build;
         FireboltObject request;
-        params.write(request);
+        build.write(request);
         return m_client.Send<void>("metrics.appInfo", request);
     }
 

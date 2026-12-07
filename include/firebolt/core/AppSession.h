@@ -141,28 +141,22 @@ public:
 
     FireboltOperation<void> Setoutputrefreshrate(RefreshRate rate) override
     {
-        SetOutputRefreshRateParams params;
-        params.rate = rate;
         FireboltObject request;
-        params.write(request);
+        request.set<std::string>("rate", RefreshRateToString(rate));
         return m_client.Send<void>("appsession.setOutputRefreshRate", request);
     }
 
     FireboltOperation<void> Setatmoslock(bool atmosLock) override
     {
-        SetAtmosLockParams params;
-        params.atmosLock = atmosLock;
         FireboltObject request;
-        params.write(request);
+        request.set<bool>("atmosLock", atmosLock);
         return m_client.Send<void>("appsession.setAtmosLock", request);
     }
 
     FireboltOperation<void> Setlowlatencymode(bool lowLatencyMode) override
     {
-        SetLowLatencyModeParams params;
-        params.lowLatencyMode = lowLatencyMode;
         FireboltObject request;
-        params.write(request);
+        request.set<bool>("lowLatencyMode", lowLatencyMode);
         return m_client.Send<void>("appsession.setLowLatencyMode", request);
     }
 

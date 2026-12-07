@@ -55,7 +55,8 @@ events:
       type: bool
     examples:
       - description: Network connectivity changed
-        params: false
+        params:
+          value: false
 
 types:
   - name: InterfaceType

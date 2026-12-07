@@ -52,6 +52,7 @@ TEST(DeviceIntegration, EventInjection_NameChanged)
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
+    ASSERT_EQ(received_payload, "Bedroom TV");
 }
 
 
@@ -118,6 +119,7 @@ TEST(DeviceIntegration, EventInjection_DolbyAtmosExperienceAvailableChanged)
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
+    ASSERT_EQ(received_payload, true);
 }
 
 } // namespace test

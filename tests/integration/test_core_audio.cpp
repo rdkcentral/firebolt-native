@@ -52,6 +52,7 @@ TEST(AudioIntegration, EventInjection_VolumeChanged)
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
+    ASSERT_EQ(received_payload, 50);
 }
 
 
@@ -83,6 +84,7 @@ TEST(AudioIntegration, EventInjection_MuteChanged)
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
+    ASSERT_EQ(received_payload, true);
 }
 
 } // namespace test

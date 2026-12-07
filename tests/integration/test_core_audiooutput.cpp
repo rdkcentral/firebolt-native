@@ -33,8 +33,8 @@ TEST(AudioOutputIntegration, EventInjection_ConnectedPortsChanged)
 
     // Subscribe to event
     bool event_received = false;
-    std::vector<AudioPort> received_payload;
-    auto subscription = audiooutput.OnConnectedPortsChanged([&event_received, &received_payload](const std::vector<AudioPort>& payload, bool cancelled) {
+    std::vector<std::string> received_payload;
+    auto subscription = audiooutput.OnConnectedPortsChanged([&event_received, &received_payload](const std::vector<std::string>& payload, bool cancelled) {
         event_received = true;
         received_payload = payload;
     });
@@ -51,9 +51,7 @@ TEST(AudioOutputIntegration, EventInjection_ConnectedPortsChanged)
     // Wait for event to be processed
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
-    // TODO: Add payload assertion for array-of-enum deserialization
-    // The FireboltClient deserializer doesn't handle JSON string arrays to enum arrays
-    // ASSERT_TRUE(event_received);
+    ASSERT_TRUE(event_received);
 }
 
 
@@ -85,6 +83,7 @@ TEST(AudioOutputIntegration, EventInjection_PassthroughChanged)
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
+    ASSERT_EQ(received_payload, true);
 }
 
 } // namespace test

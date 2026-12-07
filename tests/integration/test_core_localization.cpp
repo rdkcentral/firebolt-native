@@ -52,6 +52,7 @@ TEST(LocalizationIntegration, EventInjection_CountryChanged)
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
+    ASSERT_EQ(received_payload, "US");
 }
 
 
@@ -114,6 +115,7 @@ TEST(LocalizationIntegration, EventInjection_PresentationLanguageChanged)
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
+    ASSERT_EQ(received_payload, "en-US");
 }
 
 
@@ -145,6 +147,7 @@ TEST(LocalizationIntegration, EventInjection_TimeZoneChanged)
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
+    ASSERT_EQ(received_payload, "Europe/London");
 }
 
 } // namespace test

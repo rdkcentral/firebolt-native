@@ -46,7 +46,8 @@ events:
       description: Volume level (0-100)
     examples:
       - description: Volume changed
-        payload: 50
+        params:
+          value: 50
 
   - name: onMuteChanged
     description: Event for when Audio.mute changed.
@@ -56,5 +57,6 @@ events:
       type: bool
     examples:
       - description: Mute state changed
-        payload: true
+        params:
+          value: true
 ---

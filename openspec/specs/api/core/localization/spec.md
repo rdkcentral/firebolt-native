@@ -72,7 +72,8 @@ events:
       description: ISO 3166-1 alpha-2 country code
     examples:
       - description: Country changed to United States
-        params: "US"
+        params:
+          value: "US"
 
   - name: onPreferredAudioLanguagesChanged
     description: Event for when Localization.preferredAudioLanguages changed.
@@ -97,7 +98,8 @@ events:
       description: BCP 47 locale tag
     examples:
       - description: Presentation language changed
-        params: "en-US"
+        params:
+          value: "en-US"
 
   - name: onTimeZoneChanged
     description: Event for when Localization.timeZone changed.
@@ -108,5 +110,6 @@ events:
       type: string
     examples:
       - description: Time zone changed
-        params: "Europe/London"
+        params:
+          value: "Europe/London"
 ---

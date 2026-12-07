@@ -64,7 +64,8 @@ events:
       type: bool
     examples:
       - description: Audio description setting changed
-        params: true
+        params:
+          value: true
 
   - name: onClosedCaptionsSettingsChanged
     description: Event for when Accessibility.closedCaptionsSettings changed.
@@ -88,7 +89,8 @@ events:
       type: bool
     examples:
       - description: High contrast UI setting changed
-        params: true
+        params:
+          value: true
 
   - name: onVoiceGuidanceSettingsChanged
     description: Event for when Accessibility.voiceGuidanceSettings changed.

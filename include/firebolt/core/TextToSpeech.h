@@ -308,55 +308,45 @@ public:
 
     FireboltOperation<SpeakResult> Speak(std::string text) override
     {
-        SpeakParams params;
-        params.text = text;
         FireboltObject request;
-        params.write(request);
+        request.set<std::string>("text", text);
         return m_client.Send<SpeakResult>("texttospeech.speak", request);
     }
 
     FireboltOperation<StatusResult> Pause(uint64_t speechid) override
     {
-        PauseParams params;
-        params.speechid = speechid;
         FireboltObject request;
-        params.write(request);
+        request.set<uint64_t>("speechid", speechid);
         return m_client.Send<StatusResult>("texttospeech.pause", request);
     }
 
     FireboltOperation<StatusResult> Resume(uint64_t speechid) override
     {
-        ResumeParams params;
-        params.speechid = speechid;
         FireboltObject request;
-        params.write(request);
+        request.set<uint64_t>("speechid", speechid);
         return m_client.Send<StatusResult>("texttospeech.resume", request);
     }
 
     FireboltOperation<StatusResult> Cancel(uint64_t speechid) override
     {
-        CancelParams params;
-        params.speechid = speechid;
         FireboltObject request;
-        params.write(request);
+        request.set<uint64_t>("speechid", speechid);
         return m_client.Send<StatusResult>("texttospeech.cancel", request);
     }
 
     FireboltOperation<SpeechStateResult> Getspeechstate(uint64_t speechid) override
     {
-        GetSpeechStateParams params;
-        params.speechid = speechid;
         FireboltObject request;
-        params.write(request);
+        request.set<uint64_t>("speechid", speechid);
         return m_client.Send<SpeechStateResult>("texttospeech.getSpeechState", request);
     }
 
     FireboltOperation<VoicesResult> Listvoices(std::optional<std::string> language = std::nullopt) override
     {
-        ListVoicesParams params;
-        params.language = language;
         FireboltObject request;
-        params.write(request);
+        if (language.has_value()) {
+            request.set<std::string>("language", language.value());
+        }
         return m_client.Send<VoicesResult>("texttospeech.listVoices", request);
     }
 

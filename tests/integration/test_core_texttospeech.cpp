@@ -52,6 +52,7 @@ TEST(TextToSpeechIntegration, EventInjection_WillSpeak)
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
+    ASSERT_EQ(received_payload, 1);
 }
 
 
@@ -83,6 +84,7 @@ TEST(TextToSpeechIntegration, EventInjection_SpeechStart)
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
+    ASSERT_EQ(received_payload, 1);
 }
 
 
@@ -114,6 +116,7 @@ TEST(TextToSpeechIntegration, EventInjection_SpeechPause)
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
+    ASSERT_EQ(received_payload, 1);
 }
 
 
@@ -145,6 +148,7 @@ TEST(TextToSpeechIntegration, EventInjection_SpeechResume)
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
+    ASSERT_EQ(received_payload, 1);
 }
 
 
@@ -176,6 +180,7 @@ TEST(TextToSpeechIntegration, EventInjection_SpeechComplete)
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
+    ASSERT_EQ(received_payload, 1);
 }
 
 
@@ -207,6 +212,7 @@ TEST(TextToSpeechIntegration, EventInjection_SpeechInterrupted)
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
+    ASSERT_EQ(received_payload, 1);
 }
 
 
@@ -238,6 +244,7 @@ TEST(TextToSpeechIntegration, EventInjection_NetworkError)
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
+    ASSERT_EQ(received_payload, 1);
 }
 
 
@@ -269,6 +276,7 @@ TEST(TextToSpeechIntegration, EventInjection_PlaybackError)
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
+    ASSERT_EQ(received_payload, 1);
 }
 
 } // namespace test

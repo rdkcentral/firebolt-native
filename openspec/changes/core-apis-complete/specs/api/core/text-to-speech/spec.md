@@ -142,130 +142,107 @@ actions:
           status: 0
           success: true
 
-properties:
-  - name: intent
-    description: |
-      Returns the intent that was most recently received from the platform.
-      Getter is typically called by an app after transitioning to the active lifecycle state.
-    since: "9.0.0"
-    result:
-      $ref: "#/types/IntentPayload"
-    examples:
-      - description: Recent intent received
-        result:
-          intentId: 1
-          intent:
-            action: "play"
-
 events:
   - name: onWillSpeak
     description: Text to speech conversion is about to start.
     since: "8.0.0"
-    params:
-      - name: speechid
-        type: unsigned
-        required: true
+    payload:
+      type: unsigned
+      description: Speech ID
     examples:
       - description: About to speak
         params:
-          speechid: 1
+          value: 1
 
   - name: onSpeechStart
     description: Utterance is about to be spoken.
     since: "8.0.0"
-    params:
-      - name: speechid
-        type: unsigned
-        required: true
+    payload:
+      type: unsigned
+      description: Speech ID
     examples:
       - description: Starting to speak
         params:
-          speechid: 1
+          value: 1
 
   - name: onSpeechPause
     description: Ongoing speech was paused.
     since: "8.0.0"
-    params:
-      - name: speechid
-        type: unsigned
-        required: true
+    payload:
+      type: unsigned
+      description: Speech ID
     examples:
       - description: Speech paused
         params:
-          speechid: 1
+          value: 1
 
   - name: onSpeechResume
     description: Paused speech was resumed.
     since: "8.0.0"
-    params:
-      - name: speechid
-        type: unsigned
-        required: true
+    payload:
+      type: unsigned
+      description: Speech ID
     examples:
       - description: Speech resumed
         params:
-          speechid: 1
+          value: 1
 
   - name: onSpeechComplete
     description: Speech completed successfully.
     since: "8.0.0"
-    params:
-      - name: speechid
-        type: unsigned
-        required: true
+    payload:
+      type: unsigned
+      description: Speech ID
     examples:
       - description: Speech completed
         params:
-          speechid: 1
+          value: 1
 
   - name: onSpeechInterrupted
     description: Speech was stopped, due to another call to speak or cancel.
     since: "8.0.0"
-    params:
-      - name: speechid
-        type: unsigned
-        required: true
+    payload:
+      type: unsigned
+      description: Speech ID
     examples:
       - description: Speech interrupted
         params:
-          speechid: 1
+          value: 1
 
   - name: onNetworkError
     description: Utterance failed due to network.
     since: "8.0.0"
-    params:
-      - name: speechid
-        type: unsigned
-        required: true
+    payload:
+      type: unsigned
+      description: Speech ID
     examples:
       - description: Network error
         params:
-          speechid: 1
+          value: 1
 
   - name: onPlaybackError
     description: Utterance failed during playback.
     since: "8.0.0"
-    params:
-      - name: speechid
-        type: unsigned
-        required: true
+    payload:
+      type: unsigned
+      description: Speech ID
     examples:
       - description: Playback error
         params:
-          speechid: 1
+          value: 1
 
 types:
   - name: TtsStatus
     kind: enum
     description: TTS operation status codes.
     values:
-      - id: "0"
+      - id: 0
         description: OK
-      - id: "1"
+      - id: 1
         description: Fail
-      - id: "2"
+      - id: 2
         description: Not enabled
-      - id: "3"
+      - id: 3
         description: Invalid configuration
 
   - name: SpeechState
