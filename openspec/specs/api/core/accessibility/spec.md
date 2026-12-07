@@ -55,6 +55,56 @@ properties:
           rate: 1.0
           navigationHints: true
 
+events:
+  - name: onAudioDescriptionChanged
+    description: Event for when Accessibility.audioDescription changed.
+    since: "8.0.0"
+    params: []
+    payload:
+      type: bool
+    examples:
+      - description: Audio description setting changed
+        params:
+          value: true
+
+  - name: onClosedCaptionsSettingsChanged
+    description: Event for when Accessibility.closedCaptionsSettings changed.
+    since: "8.0.0"
+    params: []
+    payload:
+      $ref: "#/types/ClosedCaptionsSettings"
+    examples:
+      - description: Closed captions settings changed
+        params:
+          enabled: true
+          preferredLanguages:
+            - "eng"
+            - "spa"
+
+  - name: onHighContrastUIChanged
+    description: Event for when Accessibility.highContrastUI changed.
+    since: "8.0.0"
+    params: []
+    payload:
+      type: bool
+    examples:
+      - description: High contrast UI setting changed
+        params:
+          value: true
+
+  - name: onVoiceGuidanceSettingsChanged
+    description: Event for when Accessibility.voiceGuidanceSettings changed.
+    since: "8.0.0"
+    params: []
+    payload:
+      $ref: "#/types/VoiceGuidanceSettings"
+    examples:
+      - description: Voice guidance settings changed
+        params:
+          enabled: true
+          rate: 1.0
+          navigationHints: true
+
 types:
   - name: ClosedCaptionsSettings
     description: Closed captions settings.

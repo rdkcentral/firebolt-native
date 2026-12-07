@@ -88,6 +88,38 @@ actions:
       - description: Firmware version
         result: "1.2.3"
 
+  - name: timeInActiveState
+    description: Returns the number of seconds since the device transitioned to the ON power state.
+    since: "9.0.0"
+    platform: native
+    params: []
+    result:
+      type: unsigned
+    examples:
+      - description: Time in active state
+        result: 3600
+
+  - name: chipsetId
+    description: Returns chipset ID as a printable string, e.g. "BCM72180".
+    since: "9.0.0"
+    platform: native
+    params: []
+    result:
+      type: string
+    examples:
+      - description: Chipset ID
+        result: "BCM72180"
+
+  - name: manufacturer
+    description: Returns the manufacturer responsible for building the hardware.
+    since: "9.0.0"
+    params: []
+    result:
+      type: string
+    examples:
+      - description: Manufacturer
+        result: "Acme Corp"
+
 properties:
   - name: hdr
     description: |
@@ -133,6 +165,30 @@ events:
     examples:
       - description: Device name changed
         params: "Bedroom TV"
+
+  - name: onHdrChanged
+    description: Event for when Device.hdr changed.
+    since: "8.0.0"
+    params: []
+    payload:
+      $ref: "#/types/HdrCapabilities"
+    examples:
+      - description: HDR capabilities changed
+        params:
+          hdr10: true
+          hdr10Plus: false
+          dolbyVision: true
+          hlg: false
+
+  - name: onDolbyAtmosExperienceAvailableChanged
+    description: Event for when Device.dolbyAtmosExperienceAvailable changed.
+    since: "9.0.0"
+    params: []
+    payload:
+      type: bool
+    examples:
+      - description: Dolby Atmos availability changed
+        params: true
 
 types:
   - name: DeviceClass

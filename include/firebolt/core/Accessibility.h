@@ -98,34 +98,70 @@ public:
 
     virtual FireboltOperation<VoiceGuidanceSettings> GetVoiceguidancesettings() = 0;
 
+    virtual FireboltSubscription OnAudioDescriptionChanged(std::function<void(const bool&, bool cancelled)> listener) = 0;
+
+    virtual FireboltSubscription OnClosedCaptionsSettingsChanged(std::function<void(const ClosedCaptionsSettings&, bool cancelled)> listener) = 0;
+
+    virtual FireboltSubscription OnHighContrastUIChanged(std::function<void(const bool&, bool cancelled)> listener) = 0;
+
+    virtual FireboltSubscription OnVoiceGuidanceSettingsChanged(std::function<void(const VoiceGuidanceSettings&, bool cancelled)> listener) = 0;
+
 };
 
 class Accessibility : public IAccessibility {
 public:
     explicit Accessibility(core::FireboltClient& client)
         : m_client(client)
-    {{
-    }}
+    {
+    }
 
     FireboltOperation<bool> GetAudiodescription() override
-    {{
+    {
         return m_client.Send<bool>("accessibility.audioDescription", FireboltObject{});
-    }}
+    }
 
     FireboltOperation<ClosedCaptionsSettings> GetClosedcaptionssettings() override
-    {{
+    {
         return m_client.Send<ClosedCaptionsSettings>("accessibility.closedCaptionsSettings", FireboltObject{});
-    }}
+    }
 
     FireboltOperation<bool> GetHighcontrastui() override
-    {{
+    {
         return m_client.Send<bool>("accessibility.highContrastUI", FireboltObject{});
-    }}
+    }
 
     FireboltOperation<VoiceGuidanceSettings> GetVoiceguidancesettings() override
-    {{
+    {
         return m_client.Send<VoiceGuidanceSettings>("accessibility.voiceGuidanceSettings", FireboltObject{});
-    }}
+    }
+
+    FireboltSubscription OnAudioDescriptionChanged(std::function<void(const bool&, bool cancelled)> listener) override
+    {
+        return m_client.Subscribe<bool>("accessibility.onAudioDescriptionChanged", [listener](const bool& value, bool cancelled) {
+            listener(value, cancelled);
+        });
+    }
+
+    FireboltSubscription OnClosedCaptionsSettingsChanged(std::function<void(const ClosedCaptionsSettings&, bool cancelled)> listener) override
+    {
+        return m_client.Subscribe<ClosedCaptionsSettings>("accessibility.onClosedCaptionsSettingsChanged", [listener](const ClosedCaptionsSettings& value, bool cancelled) {
+            listener(value, cancelled);
+        });
+    }
+
+    FireboltSubscription OnHighContrastUIChanged(std::function<void(const bool&, bool cancelled)> listener) override
+    {
+        return m_client.Subscribe<bool>("accessibility.onHighContrastUIChanged", [listener](const bool& value, bool cancelled) {
+            listener(value, cancelled);
+        });
+    }
+
+    FireboltSubscription OnVoiceGuidanceSettingsChanged(std::function<void(const VoiceGuidanceSettings&, bool cancelled)> listener) override
+    {
+        return m_client.Subscribe<VoiceGuidanceSettings>("accessibility.onVoiceGuidanceSettingsChanged", [listener](const VoiceGuidanceSettings& value, bool cancelled) {
+            listener(value, cancelled);
+        });
+    }
 
 private:
     core::FireboltClient& m_client;

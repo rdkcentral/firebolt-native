@@ -26,11 +26,14 @@ TYPE_MAP = {
 }
 
 
-def sanitize_identifier(wire_value: str) -> str:
+def sanitize_identifier(wire_value) -> str:
     """
     Convert wire value to safe C++ identifier.
-    Example: "app:adult" -> AppAdult, "hdcp2.2" -> Hdcp2_2
+    Example: "app:adult" -> AppAdult, "hdcp2.2" -> Hdcp2_2, 0 -> _0
     """
+    # Convert to string if it's not already
+    wire_value = str(wire_value)
+    
     # Replace non-alphanumeric characters with underscores
     safe = ""
     for i, c in enumerate(wire_value):
@@ -79,6 +82,32 @@ def is_enum_type(type_def: Dict[str, Any], module_types: List[Dict[str, Any]] = 
             for type_info in module_types:
                 if type_info.get("name") == type_name and type_info.get("kind") == "enum":
                     return True
+    
+    return False
+
+
+def is_enum_array_type(type_def: Dict[str, Any], module_types: List[Dict[str, Any]] = None) -> bool:
+    """Check if a type definition references an array of enum types."""
+    if module_types is None:
+        module_types = []
+    
+    if not isinstance(type_def, dict):
+        return False
+    
+    if type_def.get("type") != "array":
+        return False
+    
+    items_def = type_def.get("items", {})
+    # Handle both string and object formats for items
+    if isinstance(items_def, str):
+        items_def = {"type": items_def}
+    
+    ref = items_def.get("$ref", "")
+    if ref and ref.startswith("#/types/"):
+        type_name = ref.replace("#/types/", "")
+        for type_info in module_types:
+            if type_info.get("name") == type_name and type_info.get("kind") == "enum":
+                return True
     
     return False
 
@@ -231,11 +260,30 @@ def map_result_type(type_def: Dict[str, Any], module_types: List[Dict[str, Any]]
     return "std::string"  # Default fallback
 
 
+def get_param_type_def(param: Dict[str, Any]) -> Dict[str, Any]:
+    """Get type definition from a parameter."""
+    if "type" in param:
+        type_value = param["type"]
+        if isinstance(type_value, str):
+            return {"type": type_value}
+        else:
+            return type_value
+    elif "$ref" in param:
+        return param
+    else:
+        return {"type": "string"}
+
+
 def generate_params(params: List[Dict[str, Any]], module_types: List[Dict[str, Any]] = None, request_model_name: str = None) -> str:
     """Generate parameter list for method signature."""
     if not params:
         return ""
     
+    # If there's more than 1 parameter and we have a request model name, use the request object
+    if len(params) > 1 and request_model_name:
+        return f"const {request_model_name}& params"
+    
+    # Single parameter or no request model - use individual parameters
     param_strs = []
     for param in params:
         param_name = param["name"]
@@ -568,10 +616,24 @@ def generate_model_types(module: Dict[str, Any]) -> str:
         code_lines.append("")
     
     # Generate enum helpers right after enums (before structs)
+    # First, collect which enums are used in array event payloads
+    enums_needing_vector_helpers = set()
+    for event in module.get("events", []):
+        payload_def = event.get("payload", {})
+        if is_enum_array_type(payload_def, module_types):
+            items_def = payload_def.get("items", {})
+            if isinstance(items_def, str):
+                items_def = {"type": items_def}
+            ref = items_def.get("$ref", "")
+            if ref and ref.startswith("#/types/"):
+                enum_name = ref.replace("#/types/", "")
+                enums_needing_vector_helpers.add(enum_name)
+    
     for type_def in enum_types:
         name = type_def["name"]
         values = type_def.get("values", [])
-        code_lines.append(generate_enum_helper(name, values))
+        generate_vector_helpers = name in enums_needing_vector_helpers
+        code_lines.append(generate_enum_helper(name, values, generate_vector_helpers))
     
     # First pass: collect inline object definitions from type properties
     nested_objects = []
@@ -620,6 +682,8 @@ def generate_model_types(module: Dict[str, Any]) -> str:
         code_lines.append(f"struct {parent_name} : public FireboltModel<{parent_name}> {{")
         for prop in type_def.get("properties", []):
             prop_name = prop["name"]
+            # Map 'default' wire key to 'defaultValue' C++ member name
+            cpp_member_name = "defaultValue" if prop_name == "default" else prop_name
             # Check if this is an inline object with properties
             if prop.get("type") == "object" and "properties" in prop and prop["properties"]:
                 nested_name = get_nested_object_name(parent_name, prop_name)
@@ -633,7 +697,7 @@ def generate_model_types(module: Dict[str, Any]) -> str:
                 prop_type = map_type(prop, required, module_types)
             constraint = format_constraint(prop)
             constraint_comment = f"  // Constraints: {constraint}" if constraint else ""
-            code_lines.append(f"    {prop_type} {prop_name};{constraint_comment}")
+            code_lines.append(f"    {prop_type} {cpp_member_name};{constraint_comment}")
         code_lines.append("")
         write_body = generate_write_method(type_def, "        ", module_types, parent_name)
         code_lines.append(f"    void write(FireboltObject& object) const {{")
@@ -650,34 +714,94 @@ def generate_model_types(module: Dict[str, Any]) -> str:
     return "\n".join(code_lines)
 
 
-def generate_enum_helper(enum_name: str, values: List[Dict[str, Any]]) -> str:
+def generate_enum_helper(enum_name: str, values: List[Dict[str, Any]], generate_vector_helpers: bool = False) -> str:
     """Generate enum toString/fromString helper functions."""
     code_lines = []
     
-    # Generate toString helper
-    code_lines.append(f"inline static std::string {enum_name}ToString({enum_name} value) {{")
-    code_lines.append("    switch (value) {")
-    for value in values:
-        wire_id = value["id"]
-        safe_id = sanitize_identifier(wire_id)
-        code_lines.append(f"        case {enum_name}::{safe_id}: return \"{wire_id}\";")
-    code_lines.append("    }")
-    code_lines.append(f"    return \"{values[0]['id']}\";  // default")
-    code_lines.append("}")
-    code_lines.append("")
+    # Check if all enum IDs are numeric (actual int/float types, not string types with numeric content)
+    all_numeric = all(isinstance(value["id"], (int, float)) for value in values)
     
-    # Generate fromString helper
-    code_lines.append(f"inline static {enum_name} {enum_name}FromString(const std::string& str) {{")
-    for value in values:
-        wire_id = value["id"]
-        safe_id = sanitize_identifier(wire_id)
-        code_lines.append(f"    if (str == \"{wire_id}\") return {enum_name}::{safe_id};")
-    safe_default = sanitize_identifier(values[0]["id"])
-    code_lines.append(f"    return {enum_name}::{safe_default};  // default")
-    code_lines.append("}")
-    code_lines.append("")
+    if all_numeric:
+        # Generate numeric toInt/fromInt helpers
+        code_lines.append(f"inline static int {enum_name}ToInt({enum_name} value) {{")
+        code_lines.append("    switch (value) {")
+        for value in values:
+            wire_id = value["id"]
+            safe_id = sanitize_identifier(wire_id)
+            code_lines.append(f"        case {enum_name}::{safe_id}: return {wire_id};")
+        code_lines.append("    }")
+        code_lines.append(f"    return {values[0]['id']};  // default")
+        code_lines.append("}")
+        code_lines.append("")
+        
+        code_lines.append(f"inline static {enum_name} {enum_name}FromInt(int num) {{")
+        for value in values:
+            wire_id = value["id"]
+            safe_id = sanitize_identifier(wire_id)
+            code_lines.append(f"    if (num == {wire_id}) return {enum_name}::{safe_id};")
+        safe_default = sanitize_identifier(values[0]["id"])
+        code_lines.append(f"    return {enum_name}::{safe_default};  // default")
+        code_lines.append("}")
+        code_lines.append("")
+    else:
+        # Generate toString/fromString helpers
+        code_lines.append(f"inline static std::string {enum_name}ToString({enum_name} value) {{")
+        code_lines.append("    switch (value) {")
+        for value in values:
+            wire_id = value["id"]
+            safe_id = sanitize_identifier(wire_id)
+            code_lines.append(f"        case {enum_name}::{safe_id}: return \"{wire_id}\";")
+        code_lines.append("    }")
+        code_lines.append(f"    return \"{values[0]['id']}\";  // default")
+        code_lines.append("}")
+        code_lines.append("")
+        
+        code_lines.append(f"inline static {enum_name} {enum_name}FromString(const std::string& str) {{")
+        for value in values:
+            wire_id = value["id"]
+            safe_id = sanitize_identifier(wire_id)
+            code_lines.append(f"    if (str == \"{wire_id}\") return {enum_name}::{safe_id};")
+        safe_default = sanitize_identifier(values[0]["id"])
+        code_lines.append(f"    return {enum_name}::{safe_default};  // default")
+        code_lines.append("}")
+        code_lines.append("")
+        
+        # Only generate vector helpers if this enum is used in array event payloads
+        if generate_vector_helpers:
+            # Generate string array to enum array conversion helper
+            code_lines.append(f"inline static std::vector<{enum_name}> {enum_name}VectorFromStringArray(const std::vector<std::string>& str_array) {{")
+            code_lines.append(f"    std::vector<{enum_name}> result;")
+            code_lines.append(f"    result.reserve(str_array.size());")
+            code_lines.append(f"    for (const auto& str : str_array) {{")
+            code_lines.append(f"        result.push_back({enum_name}FromString(str));")
+            code_lines.append(f"    }}")
+            code_lines.append(f"    return result;")
+            code_lines.append("}")
+            code_lines.append("")
+            
+            # Generate enum array to string array conversion helper
+            code_lines.append(f"inline static std::vector<std::string> {enum_name}ToStringArray(const std::vector<{enum_name}>& enum_array) {{")
+            code_lines.append(f"    std::vector<std::string> result;")
+            code_lines.append(f"    result.reserve(enum_array.size());")
+            code_lines.append(f"    for (const auto& val : enum_array) {{")
+            code_lines.append(f"        result.push_back({enum_name}ToString(val));")
+            code_lines.append(f"    }}")
+            code_lines.append(f"    return result;")
+            code_lines.append("}")
+            code_lines.append("")
     
     return "\n".join(code_lines)
+
+
+def is_enum_numeric(enum_name: str, module_types: List[Dict[str, Any]]) -> bool:
+    """Check if an enum has numeric IDs (int/float types, not string types with numeric content)."""
+    for type_info in module_types:
+        if type_info.get("name") == enum_name and type_info.get("kind") == "enum":
+            values = type_info.get("values", [])
+            # Only return true if ALL values are actual numeric types (int or float)
+            # String types that happen to contain numbers (like "0", "1") should be treated as strings
+            return all(isinstance(value["id"], (int, float)) for value in values)
+    return False
 
 
 def generate_write_method(type_def: Dict[str, Any], indent: str = "        ", module_types: List[Dict[str, Any]] = None, parent_name: str = None) -> str:
@@ -686,13 +810,15 @@ def generate_write_method(type_def: Dict[str, Any], indent: str = "        ", mo
     
     for prop in type_def.get("properties", []):
         prop_name = prop["name"]
+        # Map 'default' wire key to 'defaultValue' C++ member name
+        cpp_member_name = "defaultValue" if prop_name == "default" else prop_name
         prop_type_def = prop
         required = prop.get("required", True)
         
         # Handle optional fields
         original_indent = indent
         if not required:
-            code_lines.append(f"{indent}if ({prop_name}.has_value()) {{")
+            code_lines.append(f"{indent}if ({cpp_member_name}.has_value()) {{")
             indent = indent + "    "
         
         # Generate the set call based on type
@@ -720,9 +846,13 @@ def generate_write_method(type_def: Dict[str, Any], indent: str = "        ", mo
                         is_enum = True
                         break
                 
-                value_ref = f"{prop_name}.value()" if not required else prop_name
+                value_ref = f"{cpp_member_name}.value()" if not required else cpp_member_name
                 if is_enum:
-                    code_lines.append(f"{indent}object.set<std::string>(\"{prop_name}\", {cpp_type}ToString({value_ref}));")
+                    # Check if this is a numeric enum
+                    if is_enum_numeric(type_name, module_types):
+                        code_lines.append(f"{indent}object.set<int>(\"{prop_name}\", {cpp_type}ToInt({value_ref}));")
+                    else:
+                        code_lines.append(f"{indent}object.set<std::string>(\"{prop_name}\", {cpp_type}ToString({value_ref}));")
                 else:
                     # Object type - create nested object, write to it, then setObject
                     nested_var = f"nested_{prop_name}"
@@ -737,48 +867,68 @@ def generate_write_method(type_def: Dict[str, Any], indent: str = "        ", mo
         elif prop_type_def.get("type") == "object" and "properties" in prop_type_def and prop_type_def["properties"] and parent_name:
             # Inline object with properties - create nested object, write to it, then setObject
             nested_name = get_nested_object_name(parent_name, prop_name)
-            value_ref = f"{prop_name}.value()" if not required else prop_name
+            value_ref = f"{cpp_member_name}.value()" if not required else cpp_member_name
             nested_var = f"nested_{prop_name}"
             code_lines.append(f"{indent}FireboltObject {nested_var};")
             code_lines.append(f"{indent}{value_ref}.write({nested_var});")
             code_lines.append(f"{indent}object.setObject(\"{prop_name}\", {nested_var});")
         elif prop_type_def.get("type") == "object":
             # Plain object type (FireboltObject) - use setObject
-            value_ref = f"{prop_name}.value()" if not required else prop_name
+            value_ref = f"{cpp_member_name}.value()" if not required else cpp_member_name
             code_lines.append(f"{indent}object.setObject(\"{prop_name}\", {value_ref});")
         elif is_shared:
             # Shared type detected from mapped type (fallback for nested refs)
             # Handle optional wrapper
             base_type = prop_type.replace("std::optional<", "").replace(">", "")
             type_name = base_type.replace("shared::", "")
-            value_ref = f"{prop_name}.value()" if not required else prop_name
+            value_ref = f"{cpp_member_name}.value()" if not required else cpp_member_name
             code_lines.append(f"{indent}object.set<std::string>(\"{prop_name}\", shared::{type_name}ToString({value_ref}));")
         else:
             # Primitive type
             primitive = prop_type_def.get("type", "string")
             if primitive == "bool" or primitive == "boolean":
-                value_ref = f"{prop_name}.value()" if not required else prop_name
+                value_ref = f"{cpp_member_name}.value()" if not required else cpp_member_name
                 code_lines.append(f"{indent}object.set<bool>(\"{prop_name}\", {value_ref});")
             elif primitive == "string":
-                value_ref = f"{prop_name}.value()" if not required else prop_name
+                value_ref = f"{cpp_member_name}.value()" if not required else cpp_member_name
                 code_lines.append(f"{indent}object.set<std::string>(\"{prop_name}\", {value_ref});")
             elif primitive == "unsigned":
-                value_ref = f"{prop_name}.value()" if not required else prop_name
+                value_ref = f"{cpp_member_name}.value()" if not required else cpp_member_name
                 code_lines.append(f"{indent}object.set<uint64_t>(\"{prop_name}\", {value_ref});")
             elif primitive == "integer":
-                value_ref = f"{prop_name}.value()" if not required else prop_name
-                code_lines.append(f"{indent}object.set<uint64_t>(\"{prop_name}\", {value_ref});")
+                value_ref = f"{cpp_member_name}.value()" if not required else cpp_member_name
+                code_lines.append(f"{indent}object.set<int64_t>(\"{prop_name}\", {value_ref});")
             elif primitive == "double":
-                value_ref = f"{prop_name}.value()" if not required else prop_name
+                value_ref = f"{cpp_member_name}.value()" if not required else cpp_member_name
                 code_lines.append(f"{indent}object.set<double>(\"{prop_name}\", {value_ref});")
             elif primitive == "number":
-                value_ref = f"{prop_name}.value()" if not required else prop_name
+                value_ref = f"{cpp_member_name}.value()" if not required else cpp_member_name
                 code_lines.append(f"{indent}object.set<double>(\"{prop_name}\", {value_ref});")
             elif primitive == "array":
                 # Array type - items are always required (the array itself is optional, not the items)
-                item_type = map_type(prop_type_def.get('items', {'type': 'string'}), True, module_types)
-                value_ref = f"{prop_name}.value()" if not required else prop_name
-                code_lines.append(f"{indent}object.set<std::vector<{item_type}>>(\"{prop_name}\", {value_ref});")
+                items_def = prop_type_def.get('items', {'type': 'string'})
+                # Handle both string and object formats for items
+                if isinstance(items_def, str):
+                    items_def = {"type": items_def}
+                item_type = map_type(items_def, True, module_types)
+                value_ref = f"{cpp_member_name}.value()" if not required else cpp_member_name
+                
+                # Check if the array items are an enum type
+                items_ref = items_def.get('$ref', '')
+                is_enum_array = False
+                enum_name = None
+                if items_ref and items_ref.startswith('#/types/'):
+                    enum_name = items_ref.replace('#/types/', '')
+                    for type_info in module_types:
+                        if type_info.get('name') == enum_name and type_info.get('kind') == 'enum':
+                            is_enum_array = True
+                            break
+                
+                if is_enum_array:
+                    # Use enum array to string array conversion
+                    code_lines.append(f"{indent}object.set<std::vector<std::string>>(\"{prop_name}\", {enum_name}ToStringArray({value_ref}));")
+                else:
+                    code_lines.append(f"{indent}object.set<std::vector<{item_type}>>(\"{prop_name}\", {value_ref});")
             else:
                 value_ref = f"{prop_name}.value()" if not required else prop_name
                 code_lines.append(f"{indent}object.set<std::string>(\"{prop_name}\", {value_ref});")
@@ -797,6 +947,8 @@ def generate_read_method(type_def: Dict[str, Any], indent: str = "        ", mod
     
     for prop in type_def.get("properties", []):
         prop_name = prop["name"]
+        # Map 'default' wire key to 'defaultValue' C++ member name
+        cpp_member_name = "defaultValue" if prop_name == "default" else prop_name
         prop_type_def = prop
         required = prop.get("required", True)
         
@@ -829,53 +981,77 @@ def generate_read_method(type_def: Dict[str, Any], indent: str = "        ", mod
                         break
                 
                 if is_enum:
-                    code_lines.append(f"{indent}    {prop_name} = {cpp_type}FromString(object.get<std::string>(\"{prop_name}\"));")
+                    # Check if this is a numeric enum
+                    if is_enum_numeric(type_name, module_types):
+                        code_lines.append(f"{indent}    {prop_name} = {cpp_type}FromInt(object.get<int>(\"{prop_name}\"));")
+                    else:
+                        code_lines.append(f"{indent}    {prop_name} = {cpp_type}FromString(object.get<std::string>(\"{prop_name}\"));")
                 else:
                     # Object type - use read method on nested object
                     if not required:
-                        code_lines.append(f"{indent}    {prop_name}.emplace().read(object.getObject(\"{prop_name}\"));")
+                        code_lines.append(f"{indent}    {cpp_member_name}.emplace().read(object.getObject(\"{prop_name}\"));")
                     else:
-                        code_lines.append(f"{indent}    {prop_name}.read(object.getObject(\"{prop_name}\"));")
+                        code_lines.append(f"{indent}    {cpp_member_name}.read(object.getObject(\"{prop_name}\"));")
             elif ref.startswith("shared:"):
                 type_name = ref.replace("shared:", "")
                 cpp_type = sanitize_identifier(type_name)
-                code_lines.append(f"{indent}    {prop_name} = shared::{cpp_type}FromString(object.get<std::string>(\"{prop_name}\"));")
+                code_lines.append(f"{indent}    {cpp_member_name} = shared::{cpp_type}FromString(object.get<std::string>(\"{prop_name}\"));")
         elif prop_type_def.get("type") == "object" and "properties" in prop_type_def and prop_type_def["properties"] and parent_name:
             # Inline object with properties - call its read method on nested object
             if not required:
-                code_lines.append(f"{indent}    {prop_name}.emplace().read(object.getObject(\"{prop_name}\"));")
+                code_lines.append(f"{indent}    {cpp_member_name}.emplace().read(object.getObject(\"{prop_name}\"));")
             else:
-                code_lines.append(f"{indent}    {prop_name}.read(object.getObject(\"{prop_name}\"));")
+                code_lines.append(f"{indent}    {cpp_member_name}.read(object.getObject(\"{prop_name}\"));")
         elif prop_type_def.get("type") == "object":
             # Plain object type (FireboltObject) - use getObject
-            code_lines.append(f"{indent}    {prop_name} = object.getObject(\"{prop_name}\");")
+            code_lines.append(f"{indent}    {cpp_member_name} = object.getObject(\"{prop_name}\");")
         elif is_shared:
             # Shared type detected from mapped type (fallback for nested refs)
             # Handle optional wrapper
             base_type = prop_type.replace("std::optional<", "").replace(">", "")
             type_name = base_type.replace("shared::", "")
-            code_lines.append(f"{indent}    {prop_name} = shared::{type_name}FromString(object.get<std::string>(\"{prop_name}\"));")
+            code_lines.append(f"{indent}    {cpp_member_name} = shared::{type_name}FromString(object.get<std::string>(\"{prop_name}\"));")
         else:
             # Primitive type
             primitive = prop_type_def.get("type", "string")
             if primitive == "bool" or primitive == "boolean":
-                code_lines.append(f"{indent}    {prop_name} = object.get<bool>(\"{prop_name}\");")
+                code_lines.append(f"{indent}    {cpp_member_name} = object.get<bool>(\"{prop_name}\");")
             elif primitive == "string":
-                code_lines.append(f"{indent}    {prop_name} = object.get<std::string>(\"{prop_name}\");")
+                code_lines.append(f"{indent}    {cpp_member_name} = object.get<std::string>(\"{prop_name}\");")
             elif primitive == "unsigned":
-                code_lines.append(f"{indent}    {prop_name} = object.get<uint64_t>(\"{prop_name}\");")
+                code_lines.append(f"{indent}    {cpp_member_name} = object.get<uint64_t>(\"{prop_name}\");")
             elif primitive == "integer":
-                code_lines.append(f"{indent}    {prop_name} = object.get<uint64_t>(\"{prop_name}\");")
+                code_lines.append(f"{indent}    {cpp_member_name} = object.get<int64_t>(\"{prop_name}\");")
             elif primitive == "double":
-                code_lines.append(f"{indent}    {prop_name} = object.get<double>(\"{prop_name}\");")
+                code_lines.append(f"{indent}    {cpp_member_name} = object.get<double>(\"{prop_name}\");")
             elif primitive == "number":
-                code_lines.append(f"{indent}    {prop_name} = object.get<double>(\"{prop_name}\");")
+                code_lines.append(f"{indent}    {cpp_member_name} = object.get<double>(\"{prop_name}\");")
             elif primitive == "array":
                 # Array type
-                item_type = map_type(prop_type_def.get("items", {"type": "string"}), True)
-                code_lines.append(f"{indent}    {prop_name} = object.get<std::vector<{item_type}>>(\"{prop_name}\");")
+                items_def = prop_type_def.get("items", {"type": "string"})
+                # Handle both string and object formats for items
+                if isinstance(items_def, str):
+                    items_def = {"type": items_def}
+                item_type = map_type(items_def, True)
+                
+                # Check if the array items are an enum type
+                items_ref = items_def.get('$ref', '')
+                is_enum_array = False
+                enum_name = None
+                if items_ref and items_ref.startswith('#/types/'):
+                    enum_name = items_ref.replace('#/types/', '')
+                    for type_info in module_types:
+                        if type_info.get('name') == enum_name and type_info.get('kind') == 'enum':
+                            is_enum_array = True
+                            break
+                
+                if is_enum_array:
+                    # Use string array to enum array conversion
+                    code_lines.append(f"{indent}    {cpp_member_name} = {enum_name}VectorFromStringArray(object.get<std::vector<std::string>>(\"{prop_name}\"));")
+                else:
+                    code_lines.append(f"{indent}    {cpp_member_name} = object.get<std::vector<{item_type}>>(\"{prop_name}\");")
             else:
-                code_lines.append(f"{indent}    {prop_name} = object.get<std::string>(\"{prop_name}\");")
+                code_lines.append(f"{indent}    {cpp_member_name} = object.get<std::string>(\"{prop_name}\");")
         
         code_lines.append(f"{indent}}}")
     
@@ -1195,7 +1371,11 @@ def generate_request_model(action_name: str, params: List[Dict[str, Any]], modul
                 
                 value_ref = f"{param_name}.value()" if not required else param_name
                 if is_enum:
-                    code_lines.append(f"{indent}object.set<std::string>(\"{param_name}\", {cpp_type}ToString({value_ref}));")
+                    # Check if this is a numeric enum
+                    if is_enum_numeric(type_name, module_types):
+                        code_lines.append(f"{indent}object.set<int>(\"{param_name}\", {cpp_type}ToInt({value_ref}));")
+                    else:
+                        code_lines.append(f"{indent}object.set<std::string>(\"{param_name}\", {cpp_type}ToString({value_ref}));")
                 else:
                     # Object type - create nested object, write to it, then setObject
                     nested_var = f"nested_{param_name}"
@@ -1258,8 +1438,28 @@ def generate_request_model(action_name: str, params: List[Dict[str, Any]], modul
                     elif primitive == "number":
                         code_lines.append(f"{indent}object.set<double>(\"{param_name}\", {value_ref});")
                     elif primitive == "array":
-                        item_type = map_type(param_type_def.get("items", {"type": "string"}), True, module_types)
-                        code_lines.append(f"{indent}object.set<std::vector<{item_type}>>(\"{param_name}\", {value_ref});")
+                        items_def = param_type_def.get("items", {"type": "string"})
+                        # Handle both string and object formats for items
+                        if isinstance(items_def, str):
+                            items_def = {"type": items_def}
+                        item_type = map_type(items_def, True, module_types)
+                        
+                        # Check if the array items are an enum type
+                        items_ref = items_def.get('$ref', '')
+                        is_enum_array = False
+                        enum_name = None
+                        if items_ref and items_ref.startswith('#/types/'):
+                            enum_name = items_ref.replace('#/types/', '')
+                            for type_info in module_types:
+                                if type_info.get('name') == enum_name and type_info.get('kind') == 'enum':
+                                    is_enum_array = True
+                                    break
+                        
+                        if is_enum_array:
+                            # Use enum array to string array conversion
+                            code_lines.append(f"{indent}object.set<std::vector<std::string>>(\"{param_name}\", {enum_name}ToStringArray({value_ref}));")
+                        else:
+                            code_lines.append(f"{indent}object.set<std::vector<{item_type}>>(\"{param_name}\", {value_ref});")
                     else:
                         code_lines.append(f"{indent}object.set<std::string>(\"{param_name}\", {value_ref});")
         
@@ -1298,7 +1498,11 @@ def generate_request_model(action_name: str, params: List[Dict[str, Any]], modul
                         break
                 
                 if is_enum:
-                    code_lines.append(f"            {param_name} = {cpp_type}FromString(object.get<std::string>(\"{param_name}\"));")
+                    # Check if this is a numeric enum
+                    if is_enum_numeric(type_name, module_types):
+                        code_lines.append(f"            {param_name} = {cpp_type}FromInt(object.get<int>(\"{param_name}\"));")
+                    else:
+                        code_lines.append(f"            {param_name} = {cpp_type}FromString(object.get<std::string>(\"{param_name}\"));")
                 else:
                     # Object type - use read method on nested object
                     code_lines.append(f"            {param_name}.read(object.getObject(\"{param_name}\"));")
@@ -1344,8 +1548,28 @@ def generate_request_model(action_name: str, params: List[Dict[str, Any]], modul
                     elif primitive == "number":
                         code_lines.append(f"            {param_name} = object.get<double>(\"{param_name}\");")
                     elif primitive == "array":
-                        item_type = map_type(param_type_def.get("items", {"type": "string"}), True, module_types)
-                        code_lines.append(f"            {param_name} = object.get<std::vector<{item_type}>>(\"{param_name}\");")
+                        item_type_def = param_type_def.get("items", {"type": "string"})
+                        # Handle both string and object formats for items
+                        if isinstance(item_type_def, str):
+                            item_type_def = {"type": item_type_def}
+                        item_type = map_type(item_type_def, True)
+                        
+                        # Check if the array items are an enum type
+                        items_ref = item_type_def.get('$ref', '')
+                        is_enum_array = False
+                        enum_name = None
+                        if items_ref and items_ref.startswith('#/types/'):
+                            enum_name = items_ref.replace('#/types/', '')
+                            for type_info in module_types:
+                                if type_info.get('name') == enum_name and type_info.get('kind') == 'enum':
+                                    is_enum_array = True
+                                    break
+                        
+                        if is_enum_array:
+                            # Use string array to enum array conversion
+                            code_lines.append(f"            {param_name} = {enum_name}VectorFromStringArray(object.get<std::vector<std::string>>(\"{param_name}\"));")
+                        else:
+                            code_lines.append(f"            {param_name} = object.get<std::vector<{item_type}>>(\"{param_name}\");")
                     else:
                         code_lines.append(f"            {param_name} = object.get<std::string>(\"{param_name}\");")
         
@@ -1419,7 +1643,7 @@ def generate_interface(module: Dict[str, Any], module_lower: str, module_types: 
         # Capitalize first letter only (remove "on" prefix)
         event_method_name = event_name[2:]
         event_method_name = event_method_name[0].upper() + event_method_name[1:]
-        code_lines.append(f"virtual FireboltSubscription On{event_method_name}(std::function<void(const {payload_type}&, bool cancelled)> listener) = 0;")
+        code_lines.append(f"    virtual FireboltSubscription On{event_method_name}(std::function<void(const {payload_type}&, bool cancelled)> listener) = 0;")
         code_lines.append("")
     
     code_lines.append("};")
@@ -1433,8 +1657,8 @@ def generate_implementation(module: Dict[str, Any], module_lower: str, module_ty
     code_lines.append("public:")
     code_lines.append(f"    explicit {module_name}(core::FireboltClient& client)")
     code_lines.append(f"        : m_client(client)")
-    code_lines.append("    {{")
-    code_lines.append("    }}")
+    code_lines.append("    {")
+    code_lines.append("    }")
     code_lines.append("")
     
     # Generate methods for properties
@@ -1453,9 +1677,9 @@ def generate_implementation(module: Dict[str, Any], module_lower: str, module_ty
             result_type = map_result_type(result_def, module_types)
         jsonrpc_method = f"{module_lower}.{prop_name}"
         code_lines.append(f"    FireboltOperation<{result_type}> Get{prop_name.capitalize()}() override")
-        code_lines.append("    {{")
+        code_lines.append("    {")
         code_lines.append(f"        return m_client.Send<{result_type}>(\"{jsonrpc_method}\", FireboltObject{{}});")
-        code_lines.append("    }}")
+        code_lines.append("    }")
         code_lines.append("")
     
     # Generate methods for actions
@@ -1477,21 +1701,102 @@ def generate_implementation(module: Dict[str, Any], module_lower: str, module_ty
         param_str = generate_params(params, module_types, request_model_name)
         jsonrpc_method = f"{module_lower}.{action_name}"
         code_lines.append(f"    FireboltOperation<{result_type}> {action_name.capitalize()}({param_str}) override")
-        code_lines.append("    {{")
-        if params:
-            # Use request model
-            code_lines.append(f"        {request_model_name} params;")
-            # Assign parameters to request model - always use named fields
-            for param in params:
-                param_name = param["name"]
-                code_lines.append(f"        params.{param_name} = {param_name};")
-            code_lines.append("        FireboltObject request;")
-            code_lines.append("        params.write(request);")
+        code_lines.append("    {")
+        if len(params) > 1 and request_model_name:
+            # Multiple parameters - use request object directly
+            code_lines.append(f"        FireboltObject request;")
+            code_lines.append(f"        params.write(request);")
             code_lines.append(f"        return m_client.Send<{result_type}>(\"{jsonrpc_method}\", request);")
+        elif params:
+            # Single parameter - check if it's an object type
+            param = params[0]
+            param_name = param["name"]
+            param_type_def = get_param_type_def(param)
+            primitive = param_type_def.get("type", "string")
+            required = param.get("required", True)
+            
+            # Check if this is an object type (has properties)
+            has_properties = "properties" in param and param["properties"]
+            if not has_properties and "properties" in param_type_def:
+                has_properties = param_type_def["properties"]
+            
+            if has_properties:
+                # Single object parameter - use request object pattern
+                code_lines.append(f"        FireboltObject request;")
+                code_lines.append(f"        {param_name}.write(request);")
+                code_lines.append(f"        return m_client.Send<{result_type}>(\"{jsonrpc_method}\", request);")
+            else:
+                # Single primitive, array, or enum parameter
+                code_lines.append(f"        FireboltObject request;")
+                
+                # Check if this is an enum type
+                is_enum = False
+                if "$ref" in param_type_def:
+                    ref = param_type_def["$ref"]
+                    if ref.startswith("#/types/"):
+                        type_name = ref.replace("#/types/", "")
+                        for type_info in module_types:
+                            if type_info.get("name") == type_name and type_info.get("kind") == "enum":
+                                is_enum = True
+                                enum_name = type_name
+                                break
+                elif "kind" in param_type_def and param_type_def["kind"] == "enum":
+                    is_enum = True
+                    enum_name = param_name
+                
+                if primitive == "array":
+                    # Array parameter - use vector
+                    item_type_def = param_type_def.get("items", {"type": "string"})
+                    item_type = map_type(item_type_def, True, module_types)
+                    code_lines.append(f"        request.set<std::vector<{item_type}>>(\"{param_name}\", {param_name});")
+                elif is_enum:
+                    # Convert enum to string using enum helper
+                    if required:
+                        code_lines.append(f"        request.set<std::string>(\"{param_name}\", {enum_name}ToString({param_name}));")
+                    else:
+                        code_lines.append(f"        if ({param_name}.has_value()) {{")
+                        code_lines.append(f"            request.set<std::string>(\"{param_name}\", {enum_name}ToString({param_name}.value()));")
+                        code_lines.append(f"        }}")
+                elif primitive == "bool" or primitive == "boolean":
+                    if required:
+                        code_lines.append(f"        request.set<bool>(\"{param_name}\", {param_name});")
+                    else:
+                        code_lines.append(f"        if ({param_name}.has_value()) {{")
+                        code_lines.append(f"            request.set<bool>(\"{param_name}\", {param_name}.value());")
+                        code_lines.append(f"        }}")
+                elif primitive == "unsigned":
+                    if required:
+                        code_lines.append(f"        request.set<uint64_t>(\"{param_name}\", {param_name});")
+                    else:
+                        code_lines.append(f"        if ({param_name}.has_value()) {{")
+                        code_lines.append(f"            request.set<uint64_t>(\"{param_name}\", {param_name}.value());")
+                        code_lines.append(f"        }}")
+                elif primitive == "integer":
+                    if required:
+                        code_lines.append(f"        request.set<int64_t>(\"{param_name}\", {param_name});")
+                    else:
+                        code_lines.append(f"        if ({param_name}.has_value()) {{")
+                        code_lines.append(f"            request.set<int64_t>(\"{param_name}\", {param_name}.value());")
+                        code_lines.append(f"        }}")
+                elif primitive == "double" or primitive == "number":
+                    if required:
+                        code_lines.append(f"        request.set<double>(\"{param_name}\", {param_name});")
+                    else:
+                        code_lines.append(f"        if ({param_name}.has_value()) {{")
+                        code_lines.append(f"            request.set<double>(\"{param_name}\", {param_name}.value());")
+                        code_lines.append(f"        }}")
+                else:
+                    if required:
+                        code_lines.append(f"        request.set<std::string>(\"{param_name}\", {param_name});")
+                    else:
+                        code_lines.append(f"        if ({param_name}.has_value()) {{")
+                        code_lines.append(f"            request.set<std::string>(\"{param_name}\", {param_name}.value());")
+                        code_lines.append(f"        }}")
+                code_lines.append(f"        return m_client.Send<{result_type}>(\"{jsonrpc_method}\", request);")
         else:
             # No parameters - use empty object
             code_lines.append(f"        return m_client.Send<{result_type}>(\"{jsonrpc_method}\", FireboltObject{{}});")
-        code_lines.append("    }}")
+        code_lines.append("    }")
         code_lines.append("")
     
     # Generate methods for events
@@ -1513,7 +1818,7 @@ def generate_implementation(module: Dict[str, Any], module_lower: str, module_ty
         event_method_name = event_name[2:]
         event_method_name = event_method_name[0].upper() + event_method_name[1:]
         code_lines.append(f"    FireboltSubscription On{event_method_name}(std::function<void(const {payload_type}&, bool cancelled)> listener) override")
-        code_lines.append("    {{")
+        code_lines.append("    {")
         
         # Check if payload is an enum type - if so, use string subscription with adapter
         if is_enum_type(payload_def, module_types):
@@ -1541,12 +1846,30 @@ def generate_implementation(module: Dict[str, Any], module_lower: str, module_ty
                 code_lines.append(f"        return m_client.Subscribe<{payload_type}>(\"{jsonrpc_method}\", [listener](const {payload_type}& value, bool cancelled) {{")
                 code_lines.append(f"            listener(value, cancelled);")
                 code_lines.append("        });")
+        elif is_enum_array_type(payload_def, module_types):
+            # Extract the type name for the string array to enum array conversion helper
+            items_def = payload_def.get("items", {})
+            # Handle both string and object formats for items
+            if isinstance(items_def, str):
+                items_def = {"type": items_def}
+            ref = items_def.get("$ref", "")
+            if ref and ref.startswith("#/types/"):
+                type_name = ref.replace("#/types/", "")
+                cpp_type = sanitize_identifier(type_name)
+                code_lines.append(f"        return m_client.Subscribe<std::vector<std::string>>(\"{jsonrpc_method}\", [listener](const std::vector<std::string>& value, bool cancelled) {{")
+                code_lines.append(f"            listener({cpp_type}VectorFromStringArray(value), cancelled);")
+                code_lines.append("        });")
+            else:
+                # Fallback to direct subscription if we can't determine the type
+                code_lines.append(f"        return m_client.Subscribe<{payload_type}>(\"{jsonrpc_method}\", [listener](const {payload_type}& value, bool cancelled) {{")
+                code_lines.append(f"            listener(value, cancelled);")
+                code_lines.append("        });")
         else:
             code_lines.append(f"        return m_client.Subscribe<{payload_type}>(\"{jsonrpc_method}\", [listener](const {payload_type}& value, bool cancelled) {{")
             code_lines.append(f"            listener(value, cancelled);")
             code_lines.append("        });")
         
-        code_lines.append("    }}")
+        code_lines.append("    }")
         code_lines.append("")
     
     code_lines.append("private:")
@@ -1597,6 +1920,11 @@ def generate_test(module: Dict[str, Any], test_dir: Path, is_extension: bool = F
             # Check if payload is an enum type
             is_enum = is_enum_type(payload_def, module_types)
             
+            # Handle primitive payloads with "value" key pattern
+            if isinstance(example_data, dict) and "value" in example_data and len(example_data) == 1:
+                # Extract the actual value for primitive payloads
+                example_data = example_data["value"]
+            
             # Build the params field JSON
             if is_enum:
                 # Enum payload - use the example string value
@@ -1613,6 +1941,16 @@ def generate_test(module: Dict[str, Any], test_dir: Path, is_extension: bool = F
             elif payload_type == "FireboltObject":
                 # Object payload - use empty object for now
                 params_field = "{}"
+            elif isinstance(example_data, list):
+                # Array payload - serialize the example array
+                import json
+                params_field = json.dumps(example_data)
+            elif isinstance(example_data, (int, float, bool)):
+                # Primitive numeric/boolean values - use directly
+                if isinstance(example_data, bool):
+                    params_field = "true" if example_data else "false"
+                else:
+                    params_field = str(example_data)
             elif isinstance(example_data, dict):
                 # Structured payload - serialize the example data
                 import json
@@ -1654,9 +1992,40 @@ TEST({module_name}Integration, EventInjection_{event_method_name})
     ASSERT_TRUE(event_received);"""
 
             # Add payload field assertions for structured payloads
-            if isinstance(example_data, dict) and example_data:
+            # For primitive payloads, just assert the value directly
+            if payload_type in ["std::string", "uint64_t", "bool", "int", "float", "double"]:
+                # Primitive payload - assert the value directly
+                if isinstance(example_data, str):
+                    event_tests += f'\n    ASSERT_EQ(received_payload, "{example_data}");'
+                elif isinstance(example_data, bool):
+                    event_tests += f'\n    ASSERT_EQ(received_payload, {str(example_data).lower()});'
+                elif isinstance(example_data, (int, float)):
+                    event_tests += f'\n    ASSERT_EQ(received_payload, {example_data});'
+                else:
+                    event_tests += f'\n    // TODO: Add assertion for {payload_type}'
+            elif isinstance(example_data, dict) and example_data:
                 # Check if payload is a struct with properties
-                if payload_def.get("type") == "object" and "properties" in payload_def:
+                # Handle both type: object and kind: object
+                has_properties = payload_def.get("type") == "object" and "properties" in payload_def
+                if not has_properties:
+                    # Check if it's a type reference to an object
+                    # Handle both direct $ref and nested under type
+                    ref = None
+                    if "$ref" in payload_def:
+                        ref = payload_def["$ref"]
+                    elif "type" in payload_def and isinstance(payload_def["type"], dict) and "$ref" in payload_def["type"]:
+                        ref = payload_def["type"]["$ref"]
+                    
+                    if ref and ref.startswith("#/types/"):
+                        type_name = ref.replace("#/types/", "")
+                        for type_info in module_types:
+                            if type_info.get("name") == type_name:
+                                if type_info.get("kind") == "object" and "properties" in type_info:
+                                    has_properties = True
+                                    payload_def = type_info  # Use the type definition
+                                    break
+                
+                if has_properties:
                     # Get property definitions
                     props = payload_def["properties"]
                     prop_map = {p["name"]: p for p in props}
@@ -1664,29 +2033,46 @@ TEST({module_name}Integration, EventInjection_{event_method_name})
                     for key, value in example_data.items():
                         prop_def = prop_map.get(key, {})
                         # Check if this property is an enum type
-                        is_enum_field = is_enum_type(prop_def, module_types)
+                        # Handle both direct $ref and nested in type dict
+                        is_enum_field = False
+                        enum_name = None
                         
-                        if is_enum_field:
+                        # Check for direct $ref
+                        if "$ref" in prop_def:
+                            ref = prop_def["$ref"]
+                            if ref.startswith("#/types/"):
+                                type_name = ref.replace("#/types/", "")
+                                for type_info in module_types:
+                                    if type_info.get("name") == type_name and type_info.get("kind") == "enum":
+                                        is_enum_field = True
+                                        enum_name = type_name
+                                        break
+                        # Check for nested $ref in type dict
+                        elif "type" in prop_def and isinstance(prop_def["type"], dict) and "$ref" in prop_def["type"]:
+                            ref = prop_def["type"]["$ref"]
+                            if ref.startswith("#/types/"):
+                                type_name = ref.replace("#/types/", "")
+                                for type_info in module_types:
+                                    if type_info.get("name") == type_name and type_info.get("kind") == "enum":
+                                        is_enum_field = True
+                                        enum_name = type_name
+                                        break
+                        
+                        if is_enum_field and enum_name:
                             # For enum fields, use the enum value
-                            enum_name = None
-                            if "$ref" in prop_def:
-                                ref = prop_def["$ref"]
-                                if ref.startswith("#/types/"):
-                                    enum_name = ref.replace("#/types/", "")
-                            if enum_name:
-                                safe_enum_name = sanitize_identifier(value)
-                                event_tests += f'\n    ASSERT_EQ(received_payload.{key}, {module_lower}::{enum_name}::{safe_enum_name});'
-                            else:
-                                # Fallback to string comparison if we can't determine the enum type
-                                event_tests += f'\n    // TODO: Add enum assertion for {key}'
+                            safe_enum_name = sanitize_identifier(value)
+                            event_tests += f'\n    ASSERT_EQ(received_payload.{key}, {module_lower}::{enum_name}::{safe_enum_name});'
                         elif isinstance(value, str):
                             event_tests += f'\n    ASSERT_EQ(received_payload.{key}, "{value}");'
                         elif isinstance(value, bool):
                             event_tests += f'\n    ASSERT_EQ(received_payload.{key}, {str(value).lower()});'
                         elif isinstance(value, (int, float)):
                             event_tests += f'\n    ASSERT_EQ(received_payload.{key}, {value});'
+                        else:
+                            # Array or other types - skip assertion for complex types
+                            event_tests += f'\n    // TODO: Add assertion for {key}'
                 else:
-                    # Fallback for non-struct payloads
+                    # Fallback for non-struct payloads - skip assertions for complex types
                     for key, value in example_data.items():
                         if isinstance(value, str):
                             event_tests += f'\n    ASSERT_EQ(received_payload.{key}, "{value}");'
@@ -1694,6 +2080,9 @@ TEST({module_name}Integration, EventInjection_{event_method_name})
                             event_tests += f'\n    ASSERT_EQ(received_payload.{key}, {str(value).lower()});'
                         elif isinstance(value, (int, float)):
                             event_tests += f'\n    ASSERT_EQ(received_payload.{key}, {value});'
+                        else:
+                            # Array or other types - skip assertion
+                            event_tests += f'\n    // TODO: Add assertion for {key}'
             elif is_enum and isinstance(example_data, str):
                 # Payload is directly an enum type
                 enum_name = None

@@ -86,7 +86,7 @@ if(GTest_FOUND)
     add_test(NAME test_websocket_lifecycle COMMAND test_websocket_lifecycle)
 
     # Generated core module integration tests (does not require Eyil)
-    foreach(module accessibility actions advertising device discovery display lifecycle2 localization metrics network shared videooutput)
+    foreach(module accessibility actions advertising appsession audio audiooutput device discovery display lifecycle2 localization metrics network presentation shared speechsynthesis stats texttospeech videooutput window)
         add_executable(test_core_${module}
             test_core_${module}.cpp
         )

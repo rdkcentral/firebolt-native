@@ -91,7 +91,7 @@ class IDiscovery {
 public:
     virtual ~IDiscovery() = default;
 
-    virtual FireboltOperation<void> Watched(std::string entityId, std::optional<double> progress = std::nullopt, std::optional<bool> completed = std::nullopt, std::optional<std::string> watchedOn = std::nullopt, std::optional<shared::AgePolicy> agePolicy = std::nullopt) = 0;
+    virtual FireboltOperation<void> Watched(const WatchedParams& params) = 0;
 
 };
 
@@ -99,21 +99,15 @@ class Discovery : public IDiscovery {
 public:
     explicit Discovery(core::FireboltClient& client)
         : m_client(client)
-    {{
-    }}
+    {
+    }
 
-    FireboltOperation<void> Watched(std::string entityId, std::optional<double> progress = std::nullopt, std::optional<bool> completed = std::nullopt, std::optional<std::string> watchedOn = std::nullopt, std::optional<shared::AgePolicy> agePolicy = std::nullopt) override
-    {{
-        WatchedParams params;
-        params.entityId = entityId;
-        params.progress = progress;
-        params.completed = completed;
-        params.watchedOn = watchedOn;
-        params.agePolicy = agePolicy;
+    FireboltOperation<void> Watched(const WatchedParams& params) override
+    {
         FireboltObject request;
         params.write(request);
         return m_client.Send<void>("discovery.watched", request);
-    }}
+    }
 
 private:
     core::FireboltClient& m_client;
