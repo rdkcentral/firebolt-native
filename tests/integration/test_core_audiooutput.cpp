@@ -51,8 +51,7 @@ TEST(AudioOutputIntegration, EventInjection_ConnectedPortsChanged)
     // Wait for event to be processed
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
-    // TODO: Array-of-enum deserialization limitation in FireboltClient
-    // ASSERT_TRUE(event_received);
+    ASSERT_TRUE(event_received);
 }
 
 

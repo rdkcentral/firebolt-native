@@ -86,6 +86,32 @@ def is_enum_type(type_def: Dict[str, Any], module_types: List[Dict[str, Any]] = 
     return False
 
 
+def is_enum_array_type(type_def: Dict[str, Any], module_types: List[Dict[str, Any]] = None) -> bool:
+    """Check if a type definition references an array of enum types."""
+    if module_types is None:
+        module_types = []
+    
+    if not isinstance(type_def, dict):
+        return False
+    
+    if type_def.get("type") != "array":
+        return False
+    
+    items_def = type_def.get("items", {})
+    # Handle both string and object formats for items
+    if isinstance(items_def, str):
+        items_def = {"type": items_def}
+    
+    ref = items_def.get("$ref", "")
+    if ref and ref.startswith("#/types/"):
+        type_name = ref.replace("#/types/", "")
+        for type_info in module_types:
+            if type_info.get("name") == type_name and type_info.get("kind") == "enum":
+                return True
+    
+    return False
+
+
 def map_type(type_def: Dict[str, Any], required: bool = True, module_types: List[Dict[str, Any]] = None, parent_name: str = None, field_name: str = None) -> str:
     """Map spec type definition to C++ type."""
     if type_def is None:
@@ -590,10 +616,24 @@ def generate_model_types(module: Dict[str, Any]) -> str:
         code_lines.append("")
     
     # Generate enum helpers right after enums (before structs)
+    # First, collect which enums are used in array event payloads
+    enums_needing_vector_helpers = set()
+    for event in module.get("events", []):
+        payload_def = event.get("payload", {})
+        if is_enum_array_type(payload_def, module_types):
+            items_def = payload_def.get("items", {})
+            if isinstance(items_def, str):
+                items_def = {"type": items_def}
+            ref = items_def.get("$ref", "")
+            if ref and ref.startswith("#/types/"):
+                enum_name = ref.replace("#/types/", "")
+                enums_needing_vector_helpers.add(enum_name)
+    
     for type_def in enum_types:
         name = type_def["name"]
         values = type_def.get("values", [])
-        code_lines.append(generate_enum_helper(name, values))
+        generate_vector_helpers = name in enums_needing_vector_helpers
+        code_lines.append(generate_enum_helper(name, values, generate_vector_helpers))
     
     # First pass: collect inline object definitions from type properties
     nested_objects = []
@@ -674,7 +714,7 @@ def generate_model_types(module: Dict[str, Any]) -> str:
     return "\n".join(code_lines)
 
 
-def generate_enum_helper(enum_name: str, values: List[Dict[str, Any]]) -> str:
+def generate_enum_helper(enum_name: str, values: List[Dict[str, Any]], generate_vector_helpers: bool = False) -> str:
     """Generate enum toString/fromString helper functions."""
     code_lines = []
     
@@ -725,6 +765,30 @@ def generate_enum_helper(enum_name: str, values: List[Dict[str, Any]]) -> str:
         code_lines.append(f"    return {enum_name}::{safe_default};  // default")
         code_lines.append("}")
         code_lines.append("")
+        
+        # Only generate vector helpers if this enum is used in array event payloads
+        if generate_vector_helpers:
+            # Generate string array to enum array conversion helper
+            code_lines.append(f"inline static std::vector<{enum_name}> {enum_name}VectorFromStringArray(const std::vector<std::string>& str_array) {{")
+            code_lines.append(f"    std::vector<{enum_name}> result;")
+            code_lines.append(f"    result.reserve(str_array.size());")
+            code_lines.append(f"    for (const auto& str : str_array) {{")
+            code_lines.append(f"        result.push_back({enum_name}FromString(str));")
+            code_lines.append(f"    }}")
+            code_lines.append(f"    return result;")
+            code_lines.append("}")
+            code_lines.append("")
+            
+            # Generate enum array to string array conversion helper
+            code_lines.append(f"inline static std::vector<std::string> {enum_name}ToStringArray(const std::vector<{enum_name}>& enum_array) {{")
+            code_lines.append(f"    std::vector<std::string> result;")
+            code_lines.append(f"    result.reserve(enum_array.size());")
+            code_lines.append(f"    for (const auto& val : enum_array) {{")
+            code_lines.append(f"        result.push_back({enum_name}ToString(val));")
+            code_lines.append(f"    }}")
+            code_lines.append(f"    return result;")
+            code_lines.append("}")
+            code_lines.append("")
     
     return "\n".join(code_lines)
 
@@ -842,9 +906,29 @@ def generate_write_method(type_def: Dict[str, Any], indent: str = "        ", mo
                 code_lines.append(f"{indent}object.set<double>(\"{prop_name}\", {value_ref});")
             elif primitive == "array":
                 # Array type - items are always required (the array itself is optional, not the items)
-                item_type = map_type(prop_type_def.get('items', {'type': 'string'}), True, module_types)
+                items_def = prop_type_def.get('items', {'type': 'string'})
+                # Handle both string and object formats for items
+                if isinstance(items_def, str):
+                    items_def = {"type": items_def}
+                item_type = map_type(items_def, True, module_types)
                 value_ref = f"{cpp_member_name}.value()" if not required else cpp_member_name
-                code_lines.append(f"{indent}object.set<std::vector<{item_type}>>(\"{prop_name}\", {value_ref});")
+                
+                # Check if the array items are an enum type
+                items_ref = items_def.get('$ref', '')
+                is_enum_array = False
+                enum_name = None
+                if items_ref and items_ref.startswith('#/types/'):
+                    enum_name = items_ref.replace('#/types/', '')
+                    for type_info in module_types:
+                        if type_info.get('name') == enum_name and type_info.get('kind') == 'enum':
+                            is_enum_array = True
+                            break
+                
+                if is_enum_array:
+                    # Use enum array to string array conversion
+                    code_lines.append(f"{indent}object.set<std::vector<std::string>>(\"{prop_name}\", {enum_name}ToStringArray({value_ref}));")
+                else:
+                    code_lines.append(f"{indent}object.set<std::vector<{item_type}>>(\"{prop_name}\", {value_ref});")
             else:
                 value_ref = f"{prop_name}.value()" if not required else prop_name
                 code_lines.append(f"{indent}object.set<std::string>(\"{prop_name}\", {value_ref});")
@@ -944,8 +1028,28 @@ def generate_read_method(type_def: Dict[str, Any], indent: str = "        ", mod
                 code_lines.append(f"{indent}    {cpp_member_name} = object.get<double>(\"{prop_name}\");")
             elif primitive == "array":
                 # Array type
-                item_type = map_type(prop_type_def.get("items", {"type": "string"}), True)
-                code_lines.append(f"{indent}    {cpp_member_name} = object.get<std::vector<{item_type}>>(\"{prop_name}\");")
+                items_def = prop_type_def.get("items", {"type": "string"})
+                # Handle both string and object formats for items
+                if isinstance(items_def, str):
+                    items_def = {"type": items_def}
+                item_type = map_type(items_def, True)
+                
+                # Check if the array items are an enum type
+                items_ref = items_def.get('$ref', '')
+                is_enum_array = False
+                enum_name = None
+                if items_ref and items_ref.startswith('#/types/'):
+                    enum_name = items_ref.replace('#/types/', '')
+                    for type_info in module_types:
+                        if type_info.get('name') == enum_name and type_info.get('kind') == 'enum':
+                            is_enum_array = True
+                            break
+                
+                if is_enum_array:
+                    # Use string array to enum array conversion
+                    code_lines.append(f"{indent}    {cpp_member_name} = {enum_name}VectorFromStringArray(object.get<std::vector<std::string>>(\"{prop_name}\"));")
+                else:
+                    code_lines.append(f"{indent}    {cpp_member_name} = object.get<std::vector<{item_type}>>(\"{prop_name}\");")
             else:
                 code_lines.append(f"{indent}    {cpp_member_name} = object.get<std::string>(\"{prop_name}\");")
         
@@ -1334,8 +1438,28 @@ def generate_request_model(action_name: str, params: List[Dict[str, Any]], modul
                     elif primitive == "number":
                         code_lines.append(f"{indent}object.set<double>(\"{param_name}\", {value_ref});")
                     elif primitive == "array":
-                        item_type = map_type(param_type_def.get("items", {"type": "string"}), True, module_types)
-                        code_lines.append(f"{indent}object.set<std::vector<{item_type}>>(\"{param_name}\", {value_ref});")
+                        items_def = param_type_def.get("items", {"type": "string"})
+                        # Handle both string and object formats for items
+                        if isinstance(items_def, str):
+                            items_def = {"type": items_def}
+                        item_type = map_type(items_def, True, module_types)
+                        
+                        # Check if the array items are an enum type
+                        items_ref = items_def.get('$ref', '')
+                        is_enum_array = False
+                        enum_name = None
+                        if items_ref and items_ref.startswith('#/types/'):
+                            enum_name = items_ref.replace('#/types/', '')
+                            for type_info in module_types:
+                                if type_info.get('name') == enum_name and type_info.get('kind') == 'enum':
+                                    is_enum_array = True
+                                    break
+                        
+                        if is_enum_array:
+                            # Use enum array to string array conversion
+                            code_lines.append(f"{indent}object.set<std::vector<std::string>>(\"{param_name}\", {enum_name}ToStringArray({value_ref}));")
+                        else:
+                            code_lines.append(f"{indent}object.set<std::vector<{item_type}>>(\"{param_name}\", {value_ref});")
                     else:
                         code_lines.append(f"{indent}object.set<std::string>(\"{param_name}\", {value_ref});")
         
@@ -1424,8 +1548,28 @@ def generate_request_model(action_name: str, params: List[Dict[str, Any]], modul
                     elif primitive == "number":
                         code_lines.append(f"            {param_name} = object.get<double>(\"{param_name}\");")
                     elif primitive == "array":
-                        item_type = map_type(param_type_def.get("items", {"type": "string"}), True, module_types)
-                        code_lines.append(f"            {param_name} = object.get<std::vector<{item_type}>>(\"{param_name}\");")
+                        item_type_def = param_type_def.get("items", {"type": "string"})
+                        # Handle both string and object formats for items
+                        if isinstance(item_type_def, str):
+                            item_type_def = {"type": item_type_def}
+                        item_type = map_type(item_type_def, True)
+                        
+                        # Check if the array items are an enum type
+                        items_ref = item_type_def.get('$ref', '')
+                        is_enum_array = False
+                        enum_name = None
+                        if items_ref and items_ref.startswith('#/types/'):
+                            enum_name = items_ref.replace('#/types/', '')
+                            for type_info in module_types:
+                                if type_info.get('name') == enum_name and type_info.get('kind') == 'enum':
+                                    is_enum_array = True
+                                    break
+                        
+                        if is_enum_array:
+                            # Use string array to enum array conversion
+                            code_lines.append(f"            {param_name} = {enum_name}VectorFromStringArray(object.get<std::vector<std::string>>(\"{param_name}\"));")
+                        else:
+                            code_lines.append(f"            {param_name} = object.get<std::vector<{item_type}>>(\"{param_name}\");")
                     else:
                         code_lines.append(f"            {param_name} = object.get<std::string>(\"{param_name}\");")
         
@@ -1696,6 +1840,24 @@ def generate_implementation(module: Dict[str, Any], module_lower: str, module_ty
                 cpp_type = sanitize_identifier(type_name)
                 code_lines.append(f"        return m_client.Subscribe<std::string>(\"{jsonrpc_method}\", [listener](const std::string& value, bool cancelled) {{")
                 code_lines.append(f"            listener(shared::{cpp_type}FromString(value), cancelled);")
+                code_lines.append("        });")
+            else:
+                # Fallback to direct subscription if we can't determine the type
+                code_lines.append(f"        return m_client.Subscribe<{payload_type}>(\"{jsonrpc_method}\", [listener](const {payload_type}& value, bool cancelled) {{")
+                code_lines.append(f"            listener(value, cancelled);")
+                code_lines.append("        });")
+        elif is_enum_array_type(payload_def, module_types):
+            # Extract the type name for the string array to enum array conversion helper
+            items_def = payload_def.get("items", {})
+            # Handle both string and object formats for items
+            if isinstance(items_def, str):
+                items_def = {"type": items_def}
+            ref = items_def.get("$ref", "")
+            if ref and ref.startswith("#/types/"):
+                type_name = ref.replace("#/types/", "")
+                cpp_type = sanitize_identifier(type_name)
+                code_lines.append(f"        return m_client.Subscribe<std::vector<std::string>>(\"{jsonrpc_method}\", [listener](const std::vector<std::string>& value, bool cancelled) {{")
+                code_lines.append(f"            listener({cpp_type}VectorFromStringArray(value), cancelled);")
                 code_lines.append("        });")
             else:
                 # Fallback to direct subscription if we can't determine the type

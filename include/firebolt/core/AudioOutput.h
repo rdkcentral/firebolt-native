@@ -70,6 +70,24 @@ inline static AudioPort AudioPortFromString(const std::string& str) {
     return AudioPort::Speakers;  // default
 }
 
+inline static std::vector<AudioPort> AudioPortVectorFromStringArray(const std::vector<std::string>& str_array) {
+    std::vector<AudioPort> result;
+    result.reserve(str_array.size());
+    for (const auto& str : str_array) {
+        result.push_back(AudioPortFromString(str));
+    }
+    return result;
+}
+
+inline static std::vector<std::string> AudioPortToStringArray(const std::vector<AudioPort>& enum_array) {
+    std::vector<std::string> result;
+    result.reserve(enum_array.size());
+    for (const auto& val : enum_array) {
+        result.push_back(AudioPortToString(val));
+    }
+    return result;
+}
+
 
 class IAudioOutput {
 public:
@@ -104,8 +122,8 @@ public:
 
     FireboltSubscription OnConnectedPortsChanged(std::function<void(const std::vector<AudioPort>&, bool cancelled)> listener) override
     {
-        return m_client.Subscribe<std::vector<AudioPort>>("audiooutput.onConnectedPortsChanged", [listener](const std::vector<AudioPort>& value, bool cancelled) {
-            listener(value, cancelled);
+        return m_client.Subscribe<std::vector<std::string>>("audiooutput.onConnectedPortsChanged", [listener](const std::vector<std::string>& value, bool cancelled) {
+            listener(AudioPortVectorFromStringArray(value), cancelled);
         });
     }
 
