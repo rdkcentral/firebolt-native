@@ -173,21 +173,21 @@ inline static RefreshRate RefreshRateFromString(const std::string& str) {
     return RefreshRate::_0;  // default
 }
 
-inline static int ColorDepthToInt(ColorDepth value) {
+inline static std::string ColorDepthToString(ColorDepth value) {
     switch (value) {
-        case ColorDepth::_0: return 0;
-        case ColorDepth::_8: return 8;
-        case ColorDepth::_10: return 10;
-        case ColorDepth::_12: return 12;
+        case ColorDepth::_0: return "0";
+        case ColorDepth::_8: return "8";
+        case ColorDepth::_10: return "10";
+        case ColorDepth::_12: return "12";
     }
-    return 0;  // default
+    return "0";  // default
 }
 
-inline static ColorDepth ColorDepthFromInt(int num) {
-    if (num == 0) return ColorDepth::_0;
-    if (num == 8) return ColorDepth::_8;
-    if (num == 10) return ColorDepth::_10;
-    if (num == 12) return ColorDepth::_12;
+inline static ColorDepth ColorDepthFromString(const std::string& str) {
+    if (str == "0") return ColorDepth::_0;
+    if (str == "8") return ColorDepth::_8;
+    if (str == "10") return ColorDepth::_10;
+    if (str == "12") return ColorDepth::_12;
     return ColorDepth::_0;  // default
 }
 

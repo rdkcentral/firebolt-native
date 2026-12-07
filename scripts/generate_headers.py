@@ -678,8 +678,8 @@ def generate_enum_helper(enum_name: str, values: List[Dict[str, Any]]) -> str:
     """Generate enum toString/fromString helper functions."""
     code_lines = []
     
-    # Check if all enum IDs are numeric
-    all_numeric = all(isinstance(value["id"], (int, float)) or (isinstance(value["id"], str) and value["id"].lstrip('-').isdigit()) for value in values)
+    # Check if all enum IDs are numeric (actual int/float types, not string types with numeric content)
+    all_numeric = all(isinstance(value["id"], (int, float)) for value in values)
     
     if all_numeric:
         # Generate numeric toInt/fromInt helpers
@@ -730,11 +730,13 @@ def generate_enum_helper(enum_name: str, values: List[Dict[str, Any]]) -> str:
 
 
 def is_enum_numeric(enum_name: str, module_types: List[Dict[str, Any]]) -> bool:
-    """Check if an enum has numeric IDs."""
+    """Check if an enum has numeric IDs (int/float types, not string types with numeric content)."""
     for type_info in module_types:
         if type_info.get("name") == enum_name and type_info.get("kind") == "enum":
             values = type_info.get("values", [])
-            return all(isinstance(value["id"], (int, float)) or (isinstance(value["id"], str) and str(value["id"]).lstrip('-').isdigit()) for value in values)
+            # Only return true if ALL values are actual numeric types (int or float)
+            # String types that happen to contain numbers (like "0", "1") should be treated as strings
+            return all(isinstance(value["id"], (int, float)) for value in values)
     return False
 
 

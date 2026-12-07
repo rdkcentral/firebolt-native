@@ -69,17 +69,17 @@ inline static IfaType IfaTypeFromString(const std::string& str) {
     return IfaType::Dpid;  // default
 }
 
-inline static int LmtToInt(Lmt value) {
+inline static std::string LmtToString(Lmt value) {
     switch (value) {
-        case Lmt::_0: return 0;
-        case Lmt::_1: return 1;
+        case Lmt::_0: return "0";
+        case Lmt::_1: return "1";
     }
-    return 0;  // default
+    return "0";  // default
 }
 
-inline static Lmt LmtFromInt(int num) {
-    if (num == 0) return Lmt::_0;
-    if (num == 1) return Lmt::_1;
+inline static Lmt LmtFromString(const std::string& str) {
+    if (str == "0") return Lmt::_0;
+    if (str == "1") return Lmt::_1;
     return Lmt::_0;  // default
 }
 
@@ -91,7 +91,7 @@ struct AdvertisingId : public FireboltModel<AdvertisingId> {
     void write(FireboltObject& object) const {
         object.set<std::string>("ifa", ifa);
         object.set<std::string>("ifa_type", IfaTypeToString(ifa_type));
-        object.set<int>("lmt", LmtToInt(lmt));
+        object.set<std::string>("lmt", LmtToString(lmt));
     }
 
     void read(const FireboltObject& object) {
@@ -102,7 +102,7 @@ struct AdvertisingId : public FireboltModel<AdvertisingId> {
             ifa_type = IfaTypeFromString(object.get<std::string>("ifa_type"));
         }
         if (object.has("lmt")) {
-            lmt = LmtFromInt(object.get<int>("lmt"));
+            lmt = LmtFromString(object.get<std::string>("lmt"));
         }
     }
 };
