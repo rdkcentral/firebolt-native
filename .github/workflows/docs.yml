@@ -32,5 +32,15 @@ jobs:
       - name: Build documentation
         run: npm run docs:build
 
+      - name: Prepare Pages artifact
+        run: |
+          mkdir -p _site/api-docs
+          cp -a docs/.vitepress/dist/. _site/api-docs/
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
       - name: Deploy to GitHub Pages
         uses: actions/deploy-pages@v4

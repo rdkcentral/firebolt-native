@@ -597,7 +597,7 @@ npm run docs:convert
 npm run docs:build
 ```
 
-The documentation will be available at http://localhost:5173/firebolt-native/api-docs/
+The documentation will be available at http://localhost:5173/
 
 ### Documentation Structure
 
