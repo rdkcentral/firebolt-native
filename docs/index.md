@@ -17,26 +17,6 @@ cmake -S /path/to/firebolt-native -B build-firebolt-native
 cmake --build build-firebolt-native
 
 # In your project's CMakeLists.txt
-# Add the Firebolt Native source directory
-add_subdirectory(/path/to/firebolt-native build-firebolt-native)
-
-# Link against the client libraries
-target_link_libraries(your_target PRIVATE
-    firebolt-core-client
-    firebolt-common
-    firebolt-websocket-transport  # or your chosen transport
-)
-
-# Add include directories
-target_include_directories(your_target PRIVATE
-    /path/to/firebolt-native/include
-    /path/to/firebolt-native/transports/websocket/include
-)
-```
-
-Alternatively, you can use the pre-built libraries:
-
-```cmake
 # Add include directories
 target_include_directories(your_target PRIVATE
     /path/to/firebolt-native/include
@@ -45,9 +25,9 @@ target_include_directories(your_target PRIVATE
 
 # Link against pre-built libraries
 target_link_libraries(your_target PRIVATE
-    /path/to/firebolt-native/build/src/common/libfirebolt-common
-    /path/to/firebolt-native/build/src/core/client/libfirebolt-core-client
-    /path/to/firebolt-native/build/transports/websocket/libfirebolt-websocket-transport
+    /path/to/firebolt-native/build/src/common/${CMAKE_SHARED_LIBRARY_PREFIX}firebolt-common${CMAKE_SHARED_LIBRARY_SUFFIX}
+    /path/to/firebolt-native/build/src/core/client/${CMAKE_SHARED_LIBRARY_PREFIX}firebolt-core-client${CMAKE_SHARED_LIBRARY_SUFFIX}
+    /path/to/firebolt-native/build/transports/websocket/${CMAKE_SHARED_LIBRARY_PREFIX}firebolt-core-transport${CMAKE_SHARED_LIBRARY_SUFFIX}
 )
 ```
 

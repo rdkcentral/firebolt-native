@@ -104,23 +104,63 @@ specFiles.forEach(specFile => {
   const moduleNameLower = moduleName.toLowerCase();
 
   // Helper to convert action name to PascalCase for C++ methods
+  // Matches Python's capitalize() which uppercases first char and lowercases the rest
   function toPascalCase(name) {
-    return name.charAt(0).toUpperCase() + name.slice(1);
+    return name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
   }
 
   // Helper to convert property name to Get{PascalCase} for C++ methods
+  // Matches Python's capitalize() which uppercases first char and lowercases the rest
   function toPropertyMethod(name) {
-    return 'Get' + name.charAt(0).toUpperCase() + name.slice(1);
+    return 'Get' + name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
   }
 
   // Helper to convert event name to On{PascalCase} for C++ methods (strips "on" prefix)
+  // Matches Python's capitalize() which uppercases first char and lowercases the rest
   function toEventMethod(name) {
     // Strip "on" prefix if present
     let eventName = name;
     if (eventName.startsWith('on') && eventName.length > 2) {
       eventName = eventName.slice(2);
     }
-    return 'On' + eventName.charAt(0).toUpperCase() + eventName.slice(1);
+    return 'On' + eventName.charAt(0).toUpperCase() + eventName.slice(1).toLowerCase();
+  }
+
+  // Helper to map result type (converts enums to std::string for results)
+  // Mirrors Python's map_result_type() behavior
+  function mapResultType(typeDef, moduleTypes = []) {
+    if (!typeDef) return 'void';
+    
+    // Handle null/void type
+    if (typeDef.type === 'null' || typeDef.type === 'void') return 'void';
+    
+    // Handle references
+    let ref = typeDef.$ref;
+    if (!ref && typeDef.type && typeof typeDef.type === 'object' && typeDef.type.$ref) {
+      ref = typeDef.type.$ref;
+    }
+    
+    if (ref) {
+      // Handle local references like "#/types/SomeType"
+      if (ref.startsWith('#/types/')) {
+        const typeName = ref.replace('#/types/', '');
+        // Check if this is an enum type - if so, return std::string
+        const isEnum = moduleTypes.some(t => t.name === typeName && t.kind === 'enum');
+        if (isEnum) return 'std::string';
+        return sanitizeIdentifier(typeName);
+      }
+      // Handle shared references
+      if (ref.startsWith('shared:')) {
+        const typeName = ref.replace('shared:', '');
+        // Check if this is an enum type - if so, return std::string
+        const isEnum = moduleTypes.some(t => t.name === typeName && t.kind === 'enum');
+        if (isEnum) return 'std::string';
+        return sanitizeIdentifier(typeName);
+      }
+    }
+    
+    // For other types, fall back to regular type resolution
+    return getCppType(typeDef);
   }
 
   // Helper to get return type variable name
@@ -149,6 +189,9 @@ description: "${sanitizedDescription}"
 ---
 
 `;
+
+  // Collect inline types from action results, event payloads, and action params
+  const inlineTypes = new Map();
 
   // Generate module content
   let markdown = vitepressFrontmatter;
@@ -761,7 +804,7 @@ description: "${sanitizedDescription}"
     // Process properties
     if (hasProperties) {
       frontmatter.properties.forEach(prop => {
-        const displayName = prop.name.charAt(0).toUpperCase() + prop.name.slice(1);
+        const displayName = prop.name.charAt(0).toUpperCase() + prop.name.slice(1).toLowerCase();
         markdown += `### ${displayName}\n\n`;
         // Replace newlines in description with spaces and sanitize special chars
         const cleanDescription = sanitizeText((prop.description || '').replace(/\n/g, ' '));
@@ -779,23 +822,20 @@ description: "${sanitizedDescription}"
           }
         }
         // Generate C++ usage example
-        const propReturnType = formatReturnType(prop.result); // For display
-        const propCppType = getCppType(prop.result); // For code - but if it's a named type, use the type name
-        // If the return type is a named type (has a link), use the type name not "object"
-        const propCodeType = propReturnType.includes('](') ? propReturnType.match(/\[(.*?)\]/)?.[1] || propCppType : propCppType;
-        const propReturnValue = getReturnVarName(propReturnType);
+        const propCppType = mapResultType(prop.result, frontmatter.types || []); // For code generation (converts enums to std::string)
+        const propReturnValue = getReturnVarName(propCppType);
         const propMethodName = toPropertyMethod(prop.name);
         
         const propCall = `${moduleNameLower}.${propMethodName}()`;
-        const propAsyncSuccess = propCodeType === 'void'
+        const propAsyncSuccess = propCppType === 'void'
           ? '    // Property value retrieved successfully\n'
           : `    const auto ${propReturnValue} = result.Value();\n    // Use ${propReturnValue}\n`;
-        const propSyncSuccess = propCodeType === 'void'
+        const propSyncSuccess = propCppType === 'void'
           ? '  // Property value retrieved successfully\n'
           : `  const auto ${propReturnValue} = result.Value();\n  // Use ${propReturnValue}\n`;
         
         markdown += `**Async usage:**\n\n`;
-        markdown += `\`\`\`cpp\n${propCall}.Then([](const firebolt::common::FireboltResult<${propCodeType}>& result) {\n  if (result.IsSuccess()) {\n${propAsyncSuccess}  }\n});\n\`\`\`\n\n`;
+        markdown += `\`\`\`cpp\n${propCall}.Then([](const firebolt::common::FireboltResult<${propCppType}>& result) {\n  if (result.IsSuccess()) {\n${propAsyncSuccess}  }\n});\n\`\`\`\n\n`;
         markdown += `**Sync usage:**\n\n`;
         markdown += `\`\`\`cpp\nauto result = ${propCall}.Get(std::chrono::milliseconds(5000));\nif (result.IsSuccess()) {\n${propSyncSuccess}}\n\`\`\`\n\n`;
         if (prop.examples && prop.examples.length > 0) {
@@ -813,7 +853,7 @@ description: "${sanitizedDescription}"
     // Process actions
     if (hasActions) {
       frontmatter.actions.forEach(action => {
-        const displayName = action.name.charAt(0).toUpperCase() + action.name.slice(1);
+        const displayName = action.name.charAt(0).toUpperCase() + action.name.slice(1).toLowerCase();
         markdown += `### ${displayName}\n\n`;
         // Replace newlines in description with spaces and sanitize special chars
         const cleanDescription = sanitizeText((action.description || '').replace(/\n/g, ' '));
@@ -825,18 +865,43 @@ description: "${sanitizedDescription}"
           const hasOptionalParams = action.params.some(p => p.required === false);
           const hasMultipleParams = action.params.length > 1;
           
-          if (action.params.length === 1 && !hasOptionalParams) {
-            // Single required primitive parameter - show as direct parameter
+          if (action.params.length === 1) {
+            // Single parameter (required or optional)
             const param = action.params[0];
             const paramType = formatReturnType(param, param.name);
-            const displayType = paramType === 'object' ? 'FireboltObject' : paramType;
+            
+            // Check if this is an inline object with properties
+            const isInlineObject = paramType === 'object' || paramType === '[object Object]' || 
+                                   (param.type === 'object' && param.properties && param.properties.length > 0);
+            
+            let displayType;
+            let paramsTypeName;
+            
+            if (isInlineObject && param.properties && param.properties.length > 0) {
+              // Generate request model type name matching header generator: {ActionName}{ParamName}Build
+              const actionNameCapitalized = action.name.charAt(0).toUpperCase() + action.name.slice(1).toLowerCase();
+              const paramNameCapitalized = param.name.charAt(0).toUpperCase() + param.name.slice(1);
+              paramsTypeName = `${actionNameCapitalized}${paramNameCapitalized}Build`;
+              displayType = `[${paramsTypeName}](#type-${paramsTypeName.toLowerCase()})`;
+              
+              // Collect this inline type for documentation
+              const inlineTypeKey = `${action.name}_${param.name}`;
+              inlineTypes.set(inlineTypeKey, {
+                name: paramsTypeName,
+                kind: 'object',
+                properties: param.properties
+              });
+            } else {
+              displayType = paramType === 'object' ? 'FireboltObject' : paramType;
+            }
+            
             const cleanParamDescription = sanitizeText((param.description || '').replace(/\n/g, ' '));
             markdown += `| Parameter | Type | Description |\n`;
             markdown += `|-----------|------|-------------|\n`;
             markdown += `| ${param.name} | ${displayType} | ${cleanParamDescription} |\n`;
           } else {
-            // Multiple parameters or optional parameters - show as object
-            const paramsTypeName = `${action.name.charAt(0).toUpperCase() + action.name.slice(1)}Params`;
+            // Multiple parameters - show as object
+            const paramsTypeName = `${action.name.charAt(0).toUpperCase() + action.name.slice(1).toLowerCase()}Params`;
             markdown += `| Parameter | Type | Description |\n`;
             markdown += `|-----------|------|-------------|\n`;
             markdown += `| params | [${paramsTypeName}](#type-${paramsTypeName.toLowerCase()}) | Request parameters object |\n`;
@@ -855,11 +920,8 @@ description: "${sanitizedDescription}"
         }
         // Generate C++ usage example
         const actionMethodName = toPascalCase(action.name);
-        const actionReturnType = formatReturnType(action.result, null, action.name); // For display
-        const actionCppType = getCppType(action.result, null, action.name); // For code - but if it's a named type, use the type name
-        // If the return type is a named type (has a link), use the type name not "object"
-        const actionCodeType = actionReturnType.includes('](') ? actionReturnType.match(/\[(.*?)\]/)?.[1] || actionCppType : actionCppType;
-        const actionReturnVar = getReturnVarName(actionReturnType);
+        const actionCppType = mapResultType(action.result, frontmatter.types || []); // For code generation (converts enums to std::string)
+        const actionReturnVar = getReturnVarName(actionCppType);
         
         // Generate parameter code
         let paramCode = '';
@@ -867,11 +929,27 @@ description: "${sanitizedDescription}"
           const hasOptionalParams = action.params.some(p => p.required === false);
           const hasMultipleParams = action.params.length > 1;
           
-          if (action.params.length === 1 && !hasOptionalParams) {
-            // Single required primitive parameter
+          if (action.params.length === 1) {
+            // Single parameter (required or optional) - use as direct argument
             const param = action.params[0];
             const paramName = param.name;
-            const paramType = getCppType(param, param.name);
+            
+            // Check if this is an inline object with properties
+            const isInlineObject = (param.type === 'object' && param.properties && param.properties.length > 0);
+            
+            let paramType;
+            let paramsTypeName;
+            
+            if (isInlineObject) {
+              // Generate request model type name matching header generator: {ActionName}{ParamName}Build
+              const actionNameCapitalized = action.name.charAt(0).toUpperCase() + action.name.slice(1).toLowerCase();
+              const paramNameCapitalized = param.name.charAt(0).toUpperCase() + param.name.slice(1);
+              paramsTypeName = `${actionNameCapitalized}${paramNameCapitalized}Build`;
+              paramType = paramsTypeName;
+            } else {
+              paramType = getCppType(param, param.name);
+            }
+            
             // Use example value if available
             let paramValue = '/* value */';
             if (action.examples && action.examples.length > 0 && action.examples[0].params) {
@@ -891,7 +969,16 @@ description: "${sanitizedDescription}"
                     paramValue = `{${items.join(', ')}}`;
                   }
                 } else if (typeof exampleValue === 'string') {
-                  paramValue = `"${exampleValue}"`;
+                  // Check if this is an enum parameter
+                  const enumType = (frontmatter.types || []).find(type => 
+                    type.kind === 'enum' && sanitizeIdentifier(type.name) === paramType
+                  );
+                  if (enumType) {
+                    // Emit enum value: EnumType::Value
+                    paramValue = `${paramType}::${sanitizeIdentifier(exampleValue)}`;
+                  } else {
+                    paramValue = `"${exampleValue}"`;
+                  }
                 } else if (paramType === 'FireboltObject' && typeof exampleValue === 'object') {
                   paramValue = `/* JSON object */`;
                 } else {
@@ -899,24 +986,28 @@ description: "${sanitizedDescription}"
                 }
               }
             }
+            // For optional parameters, show default value
+            if (!param.required) {
+              paramValue = 'std::nullopt';
+            }
             paramCode = `${paramValue}`;
           } else {
-            // Multiple parameters or optional parameters - use object
-            const paramsTypeName = `${action.name.charAt(0).toUpperCase() + action.name.slice(1)}Params`;
+            // Multiple parameters - use object
+            const paramsTypeName = `${action.name.charAt(0).toUpperCase() + action.name.slice(1).toLowerCase()}Params`;
             paramCode = `/* ${paramsTypeName} object */`;
           }
         }
         
         const actionCall = `${moduleNameLower}.${actionMethodName}(${paramCode})`;
-        const asyncSuccess = actionCodeType === 'void'
+        const asyncSuccess = actionCppType === 'void'
           ? '    // Action completed successfully\n'
           : `    auto value = result.Value();\n    // Use value\n`;
-        const syncSuccess = actionCodeType === 'void'
+        const syncSuccess = actionCppType === 'void'
           ? '  // Action completed successfully\n'
           : `  auto value = result.Value();\n  // Use value\n`;
         
         markdown += `**Async usage:**\n\n`;
-        markdown += `\`\`\`cpp\n${actionCall}.Then([](const firebolt::common::FireboltResult<${actionCodeType}>& result) {\n  if (result.IsSuccess()) {\n${asyncSuccess}  }\n});\n\`\`\`\n\n`;
+        markdown += `\`\`\`cpp\n${actionCall}.Then([](const firebolt::common::FireboltResult<${actionCppType}>& result) {\n  if (result.IsSuccess()) {\n${asyncSuccess}  }\n});\n\`\`\`\n\n`;
         
         markdown += `**Sync usage:**\n\n`;
         markdown += `\`\`\`cpp\nauto result = ${actionCall}.Get(std::chrono::milliseconds(5000));\nif (result.IsSuccess()) {\n${syncSuccess}}\n\`\`\`\n\n`;
@@ -926,7 +1017,7 @@ description: "${sanitizedDescription}"
     // Process events (only explicit events from the spec)
     if (hasEvents) {
       frontmatter.events.forEach(event => {
-        const displayName = event.name.charAt(0).toUpperCase() + event.name.slice(1);
+        const displayName = event.name.charAt(0).toUpperCase() + event.name.slice(1).toLowerCase();
         markdown += `### ${displayName}\n\n`;
         // Replace newlines in description with spaces and sanitize special chars
         const cleanDescription = sanitizeText((event.description || '').replace(/\n/g, ' '));
@@ -954,11 +1045,8 @@ description: "${sanitizedDescription}"
         // Add cancelled parameter
         markdown += `| cancelled | bool | True if the listener was cancelled by the platform |\n`;
         markdown += `\n`;
-        // Strip markdown links for code example
-        const codeDataType = dataType.replace(/\[.*?\]\(.*?\)/g, (match, type) => {
-          const match2 = match.match(/\[(.*?)\]/);
-          return match2 ? match2[1] : match;
-        });
+        // Use getCppType for code generation
+        const codeDataType = getCppType(event.payload || event.result);
         // Generate C++ usage example
         markdown += `**Async usage:**\n\n`;
         markdown += `\`\`\`cpp\nauto subscription = ${moduleNameLower}.${toEventMethod(event.name)}([](const ${codeDataType}& data, bool cancelled) {\n  if (!cancelled) {\n    // Handle event\n  }\n});\n\`\`\`\n\n`;
@@ -973,9 +1061,6 @@ description: "${sanitizedDescription}"
     
   }
 
-  // Collect inline types from action results, event payloads, and action params
-  const inlineTypes = new Map();
-  
   // Helper to collect Params types from actions
   function collectParamsTypes() {
     if (!frontmatter.actions) return;
