@@ -56,7 +56,13 @@ public:
 
     virtual FireboltOperation<std::string> GetTimezone() = 0;
 
-virtual FireboltSubscription OnTimeZoneChanged(std::function<void(const std::string&, bool cancelled)> listener) = 0;
+    virtual FireboltSubscription OnCountryChanged(std::function<void(const std::string&, bool cancelled)> listener) = 0;
+
+    virtual FireboltSubscription OnPreferredAudioLanguagesChanged(std::function<void(const std::vector<std::string>&, bool cancelled)> listener) = 0;
+
+    virtual FireboltSubscription OnPresentationLanguageChanged(std::function<void(const std::string&, bool cancelled)> listener) = 0;
+
+    virtual FireboltSubscription OnTimeZoneChanged(std::function<void(const std::string&, bool cancelled)> listener) = 0;
 
 };
 
@@ -64,35 +70,56 @@ class Localization : public ILocalization {
 public:
     explicit Localization(core::FireboltClient& client)
         : m_client(client)
-    {{
-    }}
+    {
+    }
 
     FireboltOperation<std::string> GetCountry() override
-    {{
+    {
         return m_client.Send<std::string>("localization.country", FireboltObject{});
-    }}
+    }
 
     FireboltOperation<std::vector<std::string>> GetPreferredaudiolanguages() override
-    {{
+    {
         return m_client.Send<std::vector<std::string>>("localization.preferredAudioLanguages", FireboltObject{});
-    }}
+    }
 
     FireboltOperation<std::string> GetPresentationlanguage() override
-    {{
+    {
         return m_client.Send<std::string>("localization.presentationLanguage", FireboltObject{});
-    }}
+    }
 
     FireboltOperation<std::string> GetTimezone() override
-    {{
+    {
         return m_client.Send<std::string>("localization.timeZone", FireboltObject{});
-    }}
+    }
+
+    FireboltSubscription OnCountryChanged(std::function<void(const std::string&, bool cancelled)> listener) override
+    {
+        return m_client.Subscribe<std::string>("localization.onCountryChanged", [listener](const std::string& value, bool cancelled) {
+            listener(value, cancelled);
+        });
+    }
+
+    FireboltSubscription OnPreferredAudioLanguagesChanged(std::function<void(const std::vector<std::string>&, bool cancelled)> listener) override
+    {
+        return m_client.Subscribe<std::vector<std::string>>("localization.onPreferredAudioLanguagesChanged", [listener](const std::vector<std::string>& value, bool cancelled) {
+            listener(value, cancelled);
+        });
+    }
+
+    FireboltSubscription OnPresentationLanguageChanged(std::function<void(const std::string&, bool cancelled)> listener) override
+    {
+        return m_client.Subscribe<std::string>("localization.onPresentationLanguageChanged", [listener](const std::string& value, bool cancelled) {
+            listener(value, cancelled);
+        });
+    }
 
     FireboltSubscription OnTimeZoneChanged(std::function<void(const std::string&, bool cancelled)> listener) override
-    {{
+    {
         return m_client.Subscribe<std::string>("localization.onTimeZoneChanged", [listener](const std::string& value, bool cancelled) {
             listener(value, cancelled);
         });
-    }}
+    }
 
 private:
     core::FireboltClient& m_client;

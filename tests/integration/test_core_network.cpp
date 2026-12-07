@@ -23,6 +23,37 @@ TEST(NetworkIntegration, Instantiation)
 
     ASSERT_TRUE(true);
 }
+
+TEST(NetworkIntegration, EventInjection_ConnectedChanged)
+{
+    auto transport = std::make_shared<transport::ExampleTransport>();
+    FireboltClient client(transport);
+
+    Network network(client);
+
+    // Subscribe to event
+    bool event_received = false;
+    bool received_payload;
+    auto subscription = network.OnConnectedChanged([&event_received, &received_payload](const bool& payload, bool cancelled) {
+        event_received = true;
+        received_payload = payload;
+    });
+
+    ASSERT_TRUE(subscription.IsActive());
+
+    // Reset flag before injecting event
+    event_received = false;
+
+    // Inject event notification as JSON-RPC (no id, just method + params)
+    std::string event_json = R"({"method": "network.onConnectedChanged", "params": false})";
+    transport->InjectMessage(event_json);
+
+    // Wait for event to be processed
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
+    ASSERT_TRUE(event_received);
+}
+
 } // namespace test
 } // namespace network
 } // namespace core

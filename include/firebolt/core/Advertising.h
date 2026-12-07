@@ -120,13 +120,13 @@ class Advertising : public IAdvertising {
 public:
     explicit Advertising(core::FireboltClient& client)
         : m_client(client)
-    {{
-    }}
+    {
+    }
 
     FireboltOperation<AdvertisingId> Advertisingid() override
-    {{
+    {
         return m_client.Send<AdvertisingId>("advertising.advertisingId", FireboltObject{});
-    }}
+    }
 
 private:
     core::FireboltClient& m_client;

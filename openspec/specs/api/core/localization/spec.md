@@ -63,6 +63,42 @@ properties:
         result: "America/New_York"
 
 events:
+  - name: onCountryChanged
+    description: Event for when Localization.country changed.
+    since: "8.0.0"
+    params: []
+    payload:
+      type: string
+      description: ISO 3166-1 alpha-2 country code
+    examples:
+      - description: Country changed to United States
+        params: "US"
+
+  - name: onPreferredAudioLanguagesChanged
+    description: Event for when Localization.preferredAudioLanguages changed.
+    since: "8.0.0"
+    params: []
+    payload:
+      type: array
+      items: string
+      description: ISO 639-2/B language codes
+    examples:
+      - description: Preferred languages changed
+        params:
+          - "eng"
+          - "spa"
+
+  - name: onPresentationLanguageChanged
+    description: Event for when Localization.presentationLanguage changed.
+    since: "8.0.0"
+    params: []
+    payload:
+      type: string
+      description: BCP 47 locale tag
+    examples:
+      - description: Presentation language changed
+        params: "en-US"
+
   - name: onTimeZoneChanged
     description: Event for when Localization.timeZone changed.
     since: "9.0.0"

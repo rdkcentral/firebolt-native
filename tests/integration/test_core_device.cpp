@@ -54,6 +54,72 @@ TEST(DeviceIntegration, EventInjection_NameChanged)
     ASSERT_TRUE(event_received);
 }
 
+
+TEST(DeviceIntegration, EventInjection_HdrChanged)
+{
+    auto transport = std::make_shared<transport::ExampleTransport>();
+    FireboltClient client(transport);
+
+    Device device(client);
+
+    // Subscribe to event
+    bool event_received = false;
+    HdrCapabilities received_payload;
+    auto subscription = device.OnHdrChanged([&event_received, &received_payload](const HdrCapabilities& payload, bool cancelled) {
+        event_received = true;
+        received_payload = payload;
+    });
+
+    ASSERT_TRUE(subscription.IsActive());
+
+    // Reset flag before injecting event
+    event_received = false;
+
+    // Inject event notification as JSON-RPC (no id, just method + params)
+    std::string event_json = R"({"method": "device.onHdrChanged", "params": {"hdr10": true, "hdr10Plus": false, "dolbyVision": true, "hlg": false}})";
+    transport->InjectMessage(event_json);
+
+    // Wait for event to be processed
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
+    ASSERT_TRUE(event_received);
+    ASSERT_EQ(received_payload.hdr10, true);
+    ASSERT_EQ(received_payload.hdr10Plus, false);
+    ASSERT_EQ(received_payload.dolbyVision, true);
+    ASSERT_EQ(received_payload.hlg, false);
+}
+
+
+TEST(DeviceIntegration, EventInjection_DolbyAtmosExperienceAvailableChanged)
+{
+    auto transport = std::make_shared<transport::ExampleTransport>();
+    FireboltClient client(transport);
+
+    Device device(client);
+
+    // Subscribe to event
+    bool event_received = false;
+    bool received_payload;
+    auto subscription = device.OnDolbyAtmosExperienceAvailableChanged([&event_received, &received_payload](const bool& payload, bool cancelled) {
+        event_received = true;
+        received_payload = payload;
+    });
+
+    ASSERT_TRUE(subscription.IsActive());
+
+    // Reset flag before injecting event
+    event_received = false;
+
+    // Inject event notification as JSON-RPC (no id, just method + params)
+    std::string event_json = R"({"method": "device.onDolbyAtmosExperienceAvailableChanged", "params": true})";
+    transport->InjectMessage(event_json);
+
+    // Wait for event to be processed
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
+    ASSERT_TRUE(event_received);
+}
+
 } // namespace test
 } // namespace device
 } // namespace core

@@ -43,6 +43,22 @@ properties:
           intent:
             action: "play"
 
+events:
+  - name: onIntent
+    description: |
+      Notifies when an intent is received from the platform.
+      The payload includes the intent ID and intent object.
+    since: "9.0.0"
+    params: []
+    payload:
+      $ref: "#/types/IntentPayload"
+    examples:
+      - description: Intent received
+        params:
+          intentId: 2
+          intent:
+            action: "play"
+
 types:
   - name: IntentPayload
     description: Platform intent with unique ID and payload.

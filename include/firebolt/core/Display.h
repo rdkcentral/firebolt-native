@@ -92,10 +92,56 @@ inline static VideoResolution VideoResolutionFromString(const std::string& str) 
     return VideoResolution::_720p50;  // default
 }
 
+struct PhysicalSize : public FireboltModel<PhysicalSize> {
+    uint64_t width;
+    uint64_t height;
+
+    void write(FireboltObject& object) const {
+        object.set<uint64_t>("width", width);
+        object.set<uint64_t>("height", height);
+    }
+
+    void read(const FireboltObject& object) {
+        if (object.has("width")) {
+            width = object.get<uint64_t>("width");
+        }
+        if (object.has("height")) {
+            height = object.get<uint64_t>("height");
+        }
+    }
+};
+
+struct Resolution : public FireboltModel<Resolution> {
+    uint64_t width;
+    uint64_t height;
+
+    void write(FireboltObject& object) const {
+        object.set<uint64_t>("width", width);
+        object.set<uint64_t>("height", height);
+    }
+
+    void read(const FireboltObject& object) {
+        if (object.has("width")) {
+            width = object.get<uint64_t>("width");
+        }
+        if (object.has("height")) {
+            height = object.get<uint64_t>("height");
+        }
+    }
+};
+
 
 class IDisplay {
 public:
     virtual ~IDisplay() = default;
+
+    virtual FireboltOperation<PhysicalSize> Size() = 0;
+
+    virtual FireboltOperation<Resolution> Maxresolution() = 0;
+
+    virtual FireboltOperation<std::string> Edid() = 0;
+
+    virtual FireboltOperation<bool> Connected() = 0;
 
 };
 
@@ -103,8 +149,28 @@ class Display : public IDisplay {
 public:
     explicit Display(core::FireboltClient& client)
         : m_client(client)
-    {{
-    }}
+    {
+    }
+
+    FireboltOperation<PhysicalSize> Size() override
+    {
+        return m_client.Send<PhysicalSize>("display.size", FireboltObject{});
+    }
+
+    FireboltOperation<Resolution> Maxresolution() override
+    {
+        return m_client.Send<Resolution>("display.maxResolution", FireboltObject{});
+    }
+
+    FireboltOperation<std::string> Edid() override
+    {
+        return m_client.Send<std::string>("display.edid", FireboltObject{});
+    }
+
+    FireboltOperation<bool> Connected() override
+    {
+        return m_client.Send<bool>("display.connected", FireboltObject{});
+    }
 
 private:
     core::FireboltClient& m_client;

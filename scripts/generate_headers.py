@@ -1419,7 +1419,7 @@ def generate_interface(module: Dict[str, Any], module_lower: str, module_types: 
         # Capitalize first letter only (remove "on" prefix)
         event_method_name = event_name[2:]
         event_method_name = event_method_name[0].upper() + event_method_name[1:]
-        code_lines.append(f"virtual FireboltSubscription On{event_method_name}(std::function<void(const {payload_type}&, bool cancelled)> listener) = 0;")
+        code_lines.append(f"    virtual FireboltSubscription On{event_method_name}(std::function<void(const {payload_type}&, bool cancelled)> listener) = 0;")
         code_lines.append("")
     
     code_lines.append("};")
@@ -1433,8 +1433,8 @@ def generate_implementation(module: Dict[str, Any], module_lower: str, module_ty
     code_lines.append("public:")
     code_lines.append(f"    explicit {module_name}(core::FireboltClient& client)")
     code_lines.append(f"        : m_client(client)")
-    code_lines.append("    {{")
-    code_lines.append("    }}")
+    code_lines.append("    {")
+    code_lines.append("    }")
     code_lines.append("")
     
     # Generate methods for properties
@@ -1453,9 +1453,9 @@ def generate_implementation(module: Dict[str, Any], module_lower: str, module_ty
             result_type = map_result_type(result_def, module_types)
         jsonrpc_method = f"{module_lower}.{prop_name}"
         code_lines.append(f"    FireboltOperation<{result_type}> Get{prop_name.capitalize()}() override")
-        code_lines.append("    {{")
+        code_lines.append("    {")
         code_lines.append(f"        return m_client.Send<{result_type}>(\"{jsonrpc_method}\", FireboltObject{{}});")
-        code_lines.append("    }}")
+        code_lines.append("    }")
         code_lines.append("")
     
     # Generate methods for actions
@@ -1477,7 +1477,7 @@ def generate_implementation(module: Dict[str, Any], module_lower: str, module_ty
         param_str = generate_params(params, module_types, request_model_name)
         jsonrpc_method = f"{module_lower}.{action_name}"
         code_lines.append(f"    FireboltOperation<{result_type}> {action_name.capitalize()}({param_str}) override")
-        code_lines.append("    {{")
+        code_lines.append("    {")
         if params:
             # Use request model
             code_lines.append(f"        {request_model_name} params;")
@@ -1491,7 +1491,7 @@ def generate_implementation(module: Dict[str, Any], module_lower: str, module_ty
         else:
             # No parameters - use empty object
             code_lines.append(f"        return m_client.Send<{result_type}>(\"{jsonrpc_method}\", FireboltObject{{}});")
-        code_lines.append("    }}")
+        code_lines.append("    }")
         code_lines.append("")
     
     # Generate methods for events
@@ -1513,7 +1513,7 @@ def generate_implementation(module: Dict[str, Any], module_lower: str, module_ty
         event_method_name = event_name[2:]
         event_method_name = event_method_name[0].upper() + event_method_name[1:]
         code_lines.append(f"    FireboltSubscription On{event_method_name}(std::function<void(const {payload_type}&, bool cancelled)> listener) override")
-        code_lines.append("    {{")
+        code_lines.append("    {")
         
         # Check if payload is an enum type - if so, use string subscription with adapter
         if is_enum_type(payload_def, module_types):
@@ -1546,7 +1546,7 @@ def generate_implementation(module: Dict[str, Any], module_lower: str, module_ty
             code_lines.append(f"            listener(value, cancelled);")
             code_lines.append("        });")
         
-        code_lines.append("    }}")
+        code_lines.append("    }")
         code_lines.append("")
     
     code_lines.append("private:")
@@ -1613,6 +1613,16 @@ def generate_test(module: Dict[str, Any], test_dir: Path, is_extension: bool = F
             elif payload_type == "FireboltObject":
                 # Object payload - use empty object for now
                 params_field = "{}"
+            elif isinstance(example_data, list):
+                # Array payload - serialize the example array
+                import json
+                params_field = json.dumps(example_data)
+            elif isinstance(example_data, (int, float, bool)):
+                # Primitive numeric/boolean values - use directly
+                if isinstance(example_data, bool):
+                    params_field = "true" if example_data else "false"
+                else:
+                    params_field = str(example_data)
             elif isinstance(example_data, dict):
                 # Structured payload - serialize the example data
                 import json
@@ -1656,7 +1666,27 @@ TEST({module_name}Integration, EventInjection_{event_method_name})
             # Add payload field assertions for structured payloads
             if isinstance(example_data, dict) and example_data:
                 # Check if payload is a struct with properties
-                if payload_def.get("type") == "object" and "properties" in payload_def:
+                # Handle both type: object and kind: object
+                has_properties = payload_def.get("type") == "object" and "properties" in payload_def
+                if not has_properties:
+                    # Check if it's a type reference to an object
+                    # Handle both direct $ref and nested under type
+                    ref = None
+                    if "$ref" in payload_def:
+                        ref = payload_def["$ref"]
+                    elif "type" in payload_def and isinstance(payload_def["type"], dict) and "$ref" in payload_def["type"]:
+                        ref = payload_def["type"]["$ref"]
+                    
+                    if ref and ref.startswith("#/types/"):
+                        type_name = ref.replace("#/types/", "")
+                        for type_info in module_types:
+                            if type_info.get("name") == type_name:
+                                if type_info.get("kind") == "object" and "properties" in type_info:
+                                    has_properties = True
+                                    payload_def = type_info  # Use the type definition
+                                    break
+                
+                if has_properties:
                     # Get property definitions
                     props = payload_def["properties"]
                     prop_map = {p["name"]: p for p in props}
@@ -1664,29 +1694,46 @@ TEST({module_name}Integration, EventInjection_{event_method_name})
                     for key, value in example_data.items():
                         prop_def = prop_map.get(key, {})
                         # Check if this property is an enum type
-                        is_enum_field = is_enum_type(prop_def, module_types)
+                        # Handle both direct $ref and nested in type dict
+                        is_enum_field = False
+                        enum_name = None
                         
-                        if is_enum_field:
+                        # Check for direct $ref
+                        if "$ref" in prop_def:
+                            ref = prop_def["$ref"]
+                            if ref.startswith("#/types/"):
+                                type_name = ref.replace("#/types/", "")
+                                for type_info in module_types:
+                                    if type_info.get("name") == type_name and type_info.get("kind") == "enum":
+                                        is_enum_field = True
+                                        enum_name = type_name
+                                        break
+                        # Check for nested $ref in type dict
+                        elif "type" in prop_def and isinstance(prop_def["type"], dict) and "$ref" in prop_def["type"]:
+                            ref = prop_def["type"]["$ref"]
+                            if ref.startswith("#/types/"):
+                                type_name = ref.replace("#/types/", "")
+                                for type_info in module_types:
+                                    if type_info.get("name") == type_name and type_info.get("kind") == "enum":
+                                        is_enum_field = True
+                                        enum_name = type_name
+                                        break
+                        
+                        if is_enum_field and enum_name:
                             # For enum fields, use the enum value
-                            enum_name = None
-                            if "$ref" in prop_def:
-                                ref = prop_def["$ref"]
-                                if ref.startswith("#/types/"):
-                                    enum_name = ref.replace("#/types/", "")
-                            if enum_name:
-                                safe_enum_name = sanitize_identifier(value)
-                                event_tests += f'\n    ASSERT_EQ(received_payload.{key}, {module_lower}::{enum_name}::{safe_enum_name});'
-                            else:
-                                # Fallback to string comparison if we can't determine the enum type
-                                event_tests += f'\n    // TODO: Add enum assertion for {key}'
+                            safe_enum_name = sanitize_identifier(value)
+                            event_tests += f'\n    ASSERT_EQ(received_payload.{key}, {module_lower}::{enum_name}::{safe_enum_name});'
                         elif isinstance(value, str):
                             event_tests += f'\n    ASSERT_EQ(received_payload.{key}, "{value}");'
                         elif isinstance(value, bool):
                             event_tests += f'\n    ASSERT_EQ(received_payload.{key}, {str(value).lower()});'
                         elif isinstance(value, (int, float)):
                             event_tests += f'\n    ASSERT_EQ(received_payload.{key}, {value});'
+                        else:
+                            # Array or other types - skip assertion for complex types
+                            event_tests += f'\n    // TODO: Add assertion for {key}'
                 else:
-                    # Fallback for non-struct payloads
+                    # Fallback for non-struct payloads - skip assertions for complex types
                     for key, value in example_data.items():
                         if isinstance(value, str):
                             event_tests += f'\n    ASSERT_EQ(received_payload.{key}, "{value}");'
@@ -1694,6 +1741,9 @@ TEST({module_name}Integration, EventInjection_{event_method_name})
                             event_tests += f'\n    ASSERT_EQ(received_payload.{key}, {str(value).lower()});'
                         elif isinstance(value, (int, float)):
                             event_tests += f'\n    ASSERT_EQ(received_payload.{key}, {value});'
+                        else:
+                            # Array or other types - skip assertion
+                            event_tests += f'\n    // TODO: Add assertion for {key}'
             elif is_enum and isinstance(example_data, str):
                 # Payload is directly an enum type
                 enum_name = None
