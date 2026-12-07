@@ -179,7 +179,7 @@ types:
         type: string
         required: true
         description: Language in BCP 47 format
-      - name: isDefault
+      - name: default
         type: bool
         required: true
         description: True if this is the default voice for the language

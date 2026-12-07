@@ -56,21 +56,21 @@ enum class SpeechState {
     SPEECH_NOT_FOUND,  // Speech ID not found
 };
 
-inline static std::string TtsStatusToString(TtsStatus value) {
+inline static int TtsStatusToInt(TtsStatus value) {
     switch (value) {
-        case TtsStatus::_0: return "0";
-        case TtsStatus::_1: return "1";
-        case TtsStatus::_2: return "2";
-        case TtsStatus::_3: return "3";
+        case TtsStatus::_0: return 0;
+        case TtsStatus::_1: return 1;
+        case TtsStatus::_2: return 2;
+        case TtsStatus::_3: return 3;
     }
-    return "0";  // default
+    return 0;  // default
 }
 
-inline static TtsStatus TtsStatusFromString(const std::string& str) {
-    if (str == "0") return TtsStatus::_0;
-    if (str == "1") return TtsStatus::_1;
-    if (str == "2") return TtsStatus::_2;
-    if (str == "3") return TtsStatus::_3;
+inline static TtsStatus TtsStatusFromInt(int num) {
+    if (num == 0) return TtsStatus::_0;
+    if (num == 1) return TtsStatus::_1;
+    if (num == 2) return TtsStatus::_2;
+    if (num == 3) return TtsStatus::_3;
     return TtsStatus::_0;  // default
 }
 
@@ -99,7 +99,7 @@ struct SpeakResult : public FireboltModel<SpeakResult> {
 
     void write(FireboltObject& object) const {
         object.set<uint64_t>("speechid", speechid);
-        object.set<std::string>("status", TtsStatusToString(status));
+        object.set<int>("status", TtsStatusToInt(status));
         object.set<bool>("success", success);
     }
 
@@ -108,7 +108,7 @@ struct SpeakResult : public FireboltModel<SpeakResult> {
             speechid = object.get<uint64_t>("speechid");
         }
         if (object.has("status")) {
-            status = TtsStatusFromString(object.get<std::string>("status"));
+            status = TtsStatusFromInt(object.get<int>("status"));
         }
         if (object.has("success")) {
             success = object.get<bool>("success");
@@ -121,13 +121,13 @@ struct StatusResult : public FireboltModel<StatusResult> {
     bool success;
 
     void write(FireboltObject& object) const {
-        object.set<std::string>("status", TtsStatusToString(status));
+        object.set<int>("status", TtsStatusToInt(status));
         object.set<bool>("success", success);
     }
 
     void read(const FireboltObject& object) {
         if (object.has("status")) {
-            status = TtsStatusFromString(object.get<std::string>("status"));
+            status = TtsStatusFromInt(object.get<int>("status"));
         }
         if (object.has("success")) {
             success = object.get<bool>("success");
@@ -142,7 +142,7 @@ struct SpeechStateResult : public FireboltModel<SpeechStateResult> {
 
     void write(FireboltObject& object) const {
         object.set<std::string>("speechstate", SpeechStateToString(speechstate));
-        object.set<std::string>("status", TtsStatusToString(status));
+        object.set<int>("status", TtsStatusToInt(status));
         object.set<bool>("success", success);
     }
 
@@ -151,7 +151,7 @@ struct SpeechStateResult : public FireboltModel<SpeechStateResult> {
             speechstate = SpeechStateFromString(object.get<std::string>("speechstate"));
         }
         if (object.has("status")) {
-            status = TtsStatusFromString(object.get<std::string>("status"));
+            status = TtsStatusFromInt(object.get<int>("status"));
         }
         if (object.has("success")) {
             success = object.get<bool>("success");
@@ -166,7 +166,7 @@ struct VoicesResult : public FireboltModel<VoicesResult> {
 
     void write(FireboltObject& object) const {
         object.set<std::vector<std::string>>("voices", voices);
-        object.set<std::string>("status", TtsStatusToString(status));
+        object.set<int>("status", TtsStatusToInt(status));
         object.set<bool>("success", success);
     }
 
@@ -175,7 +175,7 @@ struct VoicesResult : public FireboltModel<VoicesResult> {
             voices = object.get<std::vector<std::string>>("voices");
         }
         if (object.has("status")) {
-            status = TtsStatusFromString(object.get<std::string>("status"));
+            status = TtsStatusFromInt(object.get<int>("status"));
         }
         if (object.has("success")) {
             success = object.get<bool>("success");

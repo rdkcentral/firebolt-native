@@ -75,11 +75,11 @@ class IAudioOutput {
 public:
     virtual ~IAudioOutput() = default;
 
-    virtual FireboltOperation<std::vector<std::string>> GetConnectedports() = 0;
+    virtual FireboltOperation<std::vector<AudioPort>> GetConnectedports() = 0;
 
     virtual FireboltOperation<bool> GetPassthrough() = 0;
 
-    virtual FireboltSubscription OnConnectedPortsChanged(std::function<void(const std::vector<std::string>&, bool cancelled)> listener) = 0;
+    virtual FireboltSubscription OnConnectedPortsChanged(std::function<void(const std::vector<AudioPort>&, bool cancelled)> listener) = 0;
 
     virtual FireboltSubscription OnPassthroughChanged(std::function<void(const bool&, bool cancelled)> listener) = 0;
 
@@ -92,9 +92,9 @@ public:
     {
     }
 
-    FireboltOperation<std::vector<std::string>> GetConnectedports() override
+    FireboltOperation<std::vector<AudioPort>> GetConnectedports() override
     {
-        return m_client.Send<std::vector<std::string>>("audiooutput.connectedPorts", FireboltObject{});
+        return m_client.Send<std::vector<AudioPort>>("audiooutput.connectedPorts", FireboltObject{});
     }
 
     FireboltOperation<bool> GetPassthrough() override
@@ -102,9 +102,9 @@ public:
         return m_client.Send<bool>("audiooutput.passthrough", FireboltObject{});
     }
 
-    FireboltSubscription OnConnectedPortsChanged(std::function<void(const std::vector<std::string>&, bool cancelled)> listener) override
+    FireboltSubscription OnConnectedPortsChanged(std::function<void(const std::vector<AudioPort>&, bool cancelled)> listener) override
     {
-        return m_client.Subscribe<std::vector<std::string>>("audiooutput.onConnectedPortsChanged", [listener](const std::vector<std::string>& value, bool cancelled) {
+        return m_client.Subscribe<std::vector<AudioPort>>("audiooutput.onConnectedPortsChanged", [listener](const std::vector<AudioPort>& value, bool cancelled) {
             listener(value, cancelled);
         });
     }

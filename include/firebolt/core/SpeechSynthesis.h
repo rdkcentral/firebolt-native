@@ -85,12 +85,12 @@ inline static UtteranceEvent UtteranceEventFromString(const std::string& str) {
 struct Voice : public FireboltModel<Voice> {
     std::string name;
     std::string lang;
-    bool isDefault;
+    bool defaultValue;
 
     void write(FireboltObject& object) const {
         object.set<std::string>("name", name);
         object.set<std::string>("lang", lang);
-        object.set<bool>("isDefault", isDefault);
+        object.set<bool>("default", defaultValue);
     }
 
     void read(const FireboltObject& object) {
@@ -100,8 +100,8 @@ struct Voice : public FireboltModel<Voice> {
         if (object.has("lang")) {
             lang = object.get<std::string>("lang");
         }
-        if (object.has("isDefault")) {
-            isDefault = object.get<bool>("isDefault");
+        if (object.has("default")) {
+            defaultValue = object.get<bool>("default");
         }
     }
 };

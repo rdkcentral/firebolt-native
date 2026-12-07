@@ -642,6 +642,8 @@ def generate_model_types(module: Dict[str, Any]) -> str:
         code_lines.append(f"struct {parent_name} : public FireboltModel<{parent_name}> {{")
         for prop in type_def.get("properties", []):
             prop_name = prop["name"]
+            # Map 'default' wire key to 'defaultValue' C++ member name
+            cpp_member_name = "defaultValue" if prop_name == "default" else prop_name
             # Check if this is an inline object with properties
             if prop.get("type") == "object" and "properties" in prop and prop["properties"]:
                 nested_name = get_nested_object_name(parent_name, prop_name)
@@ -655,7 +657,7 @@ def generate_model_types(module: Dict[str, Any]) -> str:
                 prop_type = map_type(prop, required, module_types)
             constraint = format_constraint(prop)
             constraint_comment = f"  // Constraints: {constraint}" if constraint else ""
-            code_lines.append(f"    {prop_type} {prop_name};{constraint_comment}")
+            code_lines.append(f"    {prop_type} {cpp_member_name};{constraint_comment}")
         code_lines.append("")
         write_body = generate_write_method(type_def, "        ", module_types, parent_name)
         code_lines.append(f"    void write(FireboltObject& object) const {{")
@@ -676,30 +678,64 @@ def generate_enum_helper(enum_name: str, values: List[Dict[str, Any]]) -> str:
     """Generate enum toString/fromString helper functions."""
     code_lines = []
     
-    # Generate toString helper
-    code_lines.append(f"inline static std::string {enum_name}ToString({enum_name} value) {{")
-    code_lines.append("    switch (value) {")
-    for value in values:
-        wire_id = value["id"]
-        safe_id = sanitize_identifier(wire_id)
-        code_lines.append(f"        case {enum_name}::{safe_id}: return \"{wire_id}\";")
-    code_lines.append("    }")
-    code_lines.append(f"    return \"{values[0]['id']}\";  // default")
-    code_lines.append("}")
-    code_lines.append("")
+    # Check if all enum IDs are numeric
+    all_numeric = all(isinstance(value["id"], (int, float)) or (isinstance(value["id"], str) and value["id"].lstrip('-').isdigit()) for value in values)
     
-    # Generate fromString helper
-    code_lines.append(f"inline static {enum_name} {enum_name}FromString(const std::string& str) {{")
-    for value in values:
-        wire_id = value["id"]
-        safe_id = sanitize_identifier(wire_id)
-        code_lines.append(f"    if (str == \"{wire_id}\") return {enum_name}::{safe_id};")
-    safe_default = sanitize_identifier(values[0]["id"])
-    code_lines.append(f"    return {enum_name}::{safe_default};  // default")
-    code_lines.append("}")
-    code_lines.append("")
+    if all_numeric:
+        # Generate numeric toInt/fromInt helpers
+        code_lines.append(f"inline static int {enum_name}ToInt({enum_name} value) {{")
+        code_lines.append("    switch (value) {")
+        for value in values:
+            wire_id = value["id"]
+            safe_id = sanitize_identifier(wire_id)
+            code_lines.append(f"        case {enum_name}::{safe_id}: return {wire_id};")
+        code_lines.append("    }")
+        code_lines.append(f"    return {values[0]['id']};  // default")
+        code_lines.append("}")
+        code_lines.append("")
+        
+        code_lines.append(f"inline static {enum_name} {enum_name}FromInt(int num) {{")
+        for value in values:
+            wire_id = value["id"]
+            safe_id = sanitize_identifier(wire_id)
+            code_lines.append(f"    if (num == {wire_id}) return {enum_name}::{safe_id};")
+        safe_default = sanitize_identifier(values[0]["id"])
+        code_lines.append(f"    return {enum_name}::{safe_default};  // default")
+        code_lines.append("}")
+        code_lines.append("")
+    else:
+        # Generate toString/fromString helpers
+        code_lines.append(f"inline static std::string {enum_name}ToString({enum_name} value) {{")
+        code_lines.append("    switch (value) {")
+        for value in values:
+            wire_id = value["id"]
+            safe_id = sanitize_identifier(wire_id)
+            code_lines.append(f"        case {enum_name}::{safe_id}: return \"{wire_id}\";")
+        code_lines.append("    }")
+        code_lines.append(f"    return \"{values[0]['id']}\";  // default")
+        code_lines.append("}")
+        code_lines.append("")
+        
+        code_lines.append(f"inline static {enum_name} {enum_name}FromString(const std::string& str) {{")
+        for value in values:
+            wire_id = value["id"]
+            safe_id = sanitize_identifier(wire_id)
+            code_lines.append(f"    if (str == \"{wire_id}\") return {enum_name}::{safe_id};")
+        safe_default = sanitize_identifier(values[0]["id"])
+        code_lines.append(f"    return {enum_name}::{safe_default};  // default")
+        code_lines.append("}")
+        code_lines.append("")
     
     return "\n".join(code_lines)
+
+
+def is_enum_numeric(enum_name: str, module_types: List[Dict[str, Any]]) -> bool:
+    """Check if an enum has numeric IDs."""
+    for type_info in module_types:
+        if type_info.get("name") == enum_name and type_info.get("kind") == "enum":
+            values = type_info.get("values", [])
+            return all(isinstance(value["id"], (int, float)) or (isinstance(value["id"], str) and str(value["id"]).lstrip('-').isdigit()) for value in values)
+    return False
 
 
 def generate_write_method(type_def: Dict[str, Any], indent: str = "        ", module_types: List[Dict[str, Any]] = None, parent_name: str = None) -> str:
@@ -708,13 +744,15 @@ def generate_write_method(type_def: Dict[str, Any], indent: str = "        ", mo
     
     for prop in type_def.get("properties", []):
         prop_name = prop["name"]
+        # Map 'default' wire key to 'defaultValue' C++ member name
+        cpp_member_name = "defaultValue" if prop_name == "default" else prop_name
         prop_type_def = prop
         required = prop.get("required", True)
         
         # Handle optional fields
         original_indent = indent
         if not required:
-            code_lines.append(f"{indent}if ({prop_name}.has_value()) {{")
+            code_lines.append(f"{indent}if ({cpp_member_name}.has_value()) {{")
             indent = indent + "    "
         
         # Generate the set call based on type
@@ -742,9 +780,13 @@ def generate_write_method(type_def: Dict[str, Any], indent: str = "        ", mo
                         is_enum = True
                         break
                 
-                value_ref = f"{prop_name}.value()" if not required else prop_name
+                value_ref = f"{cpp_member_name}.value()" if not required else cpp_member_name
                 if is_enum:
-                    code_lines.append(f"{indent}object.set<std::string>(\"{prop_name}\", {cpp_type}ToString({value_ref}));")
+                    # Check if this is a numeric enum
+                    if is_enum_numeric(type_name, module_types):
+                        code_lines.append(f"{indent}object.set<int>(\"{prop_name}\", {cpp_type}ToInt({value_ref}));")
+                    else:
+                        code_lines.append(f"{indent}object.set<std::string>(\"{prop_name}\", {cpp_type}ToString({value_ref}));")
                 else:
                     # Object type - create nested object, write to it, then setObject
                     nested_var = f"nested_{prop_name}"
@@ -759,47 +801,47 @@ def generate_write_method(type_def: Dict[str, Any], indent: str = "        ", mo
         elif prop_type_def.get("type") == "object" and "properties" in prop_type_def and prop_type_def["properties"] and parent_name:
             # Inline object with properties - create nested object, write to it, then setObject
             nested_name = get_nested_object_name(parent_name, prop_name)
-            value_ref = f"{prop_name}.value()" if not required else prop_name
+            value_ref = f"{cpp_member_name}.value()" if not required else cpp_member_name
             nested_var = f"nested_{prop_name}"
             code_lines.append(f"{indent}FireboltObject {nested_var};")
             code_lines.append(f"{indent}{value_ref}.write({nested_var});")
             code_lines.append(f"{indent}object.setObject(\"{prop_name}\", {nested_var});")
         elif prop_type_def.get("type") == "object":
             # Plain object type (FireboltObject) - use setObject
-            value_ref = f"{prop_name}.value()" if not required else prop_name
+            value_ref = f"{cpp_member_name}.value()" if not required else cpp_member_name
             code_lines.append(f"{indent}object.setObject(\"{prop_name}\", {value_ref});")
         elif is_shared:
             # Shared type detected from mapped type (fallback for nested refs)
             # Handle optional wrapper
             base_type = prop_type.replace("std::optional<", "").replace(">", "")
             type_name = base_type.replace("shared::", "")
-            value_ref = f"{prop_name}.value()" if not required else prop_name
+            value_ref = f"{cpp_member_name}.value()" if not required else cpp_member_name
             code_lines.append(f"{indent}object.set<std::string>(\"{prop_name}\", shared::{type_name}ToString({value_ref}));")
         else:
             # Primitive type
             primitive = prop_type_def.get("type", "string")
             if primitive == "bool" or primitive == "boolean":
-                value_ref = f"{prop_name}.value()" if not required else prop_name
+                value_ref = f"{cpp_member_name}.value()" if not required else cpp_member_name
                 code_lines.append(f"{indent}object.set<bool>(\"{prop_name}\", {value_ref});")
             elif primitive == "string":
-                value_ref = f"{prop_name}.value()" if not required else prop_name
+                value_ref = f"{cpp_member_name}.value()" if not required else cpp_member_name
                 code_lines.append(f"{indent}object.set<std::string>(\"{prop_name}\", {value_ref});")
             elif primitive == "unsigned":
-                value_ref = f"{prop_name}.value()" if not required else prop_name
+                value_ref = f"{cpp_member_name}.value()" if not required else cpp_member_name
                 code_lines.append(f"{indent}object.set<uint64_t>(\"{prop_name}\", {value_ref});")
             elif primitive == "integer":
-                value_ref = f"{prop_name}.value()" if not required else prop_name
-                code_lines.append(f"{indent}object.set<uint64_t>(\"{prop_name}\", {value_ref});")
+                value_ref = f"{cpp_member_name}.value()" if not required else cpp_member_name
+                code_lines.append(f"{indent}object.set<int64_t>(\"{prop_name}\", {value_ref});")
             elif primitive == "double":
-                value_ref = f"{prop_name}.value()" if not required else prop_name
+                value_ref = f"{cpp_member_name}.value()" if not required else cpp_member_name
                 code_lines.append(f"{indent}object.set<double>(\"{prop_name}\", {value_ref});")
             elif primitive == "number":
-                value_ref = f"{prop_name}.value()" if not required else prop_name
+                value_ref = f"{cpp_member_name}.value()" if not required else cpp_member_name
                 code_lines.append(f"{indent}object.set<double>(\"{prop_name}\", {value_ref});")
             elif primitive == "array":
                 # Array type - items are always required (the array itself is optional, not the items)
                 item_type = map_type(prop_type_def.get('items', {'type': 'string'}), True, module_types)
-                value_ref = f"{prop_name}.value()" if not required else prop_name
+                value_ref = f"{cpp_member_name}.value()" if not required else cpp_member_name
                 code_lines.append(f"{indent}object.set<std::vector<{item_type}>>(\"{prop_name}\", {value_ref});")
             else:
                 value_ref = f"{prop_name}.value()" if not required else prop_name
@@ -819,6 +861,8 @@ def generate_read_method(type_def: Dict[str, Any], indent: str = "        ", mod
     
     for prop in type_def.get("properties", []):
         prop_name = prop["name"]
+        # Map 'default' wire key to 'defaultValue' C++ member name
+        cpp_member_name = "defaultValue" if prop_name == "default" else prop_name
         prop_type_def = prop
         required = prop.get("required", True)
         
@@ -851,53 +895,57 @@ def generate_read_method(type_def: Dict[str, Any], indent: str = "        ", mod
                         break
                 
                 if is_enum:
-                    code_lines.append(f"{indent}    {prop_name} = {cpp_type}FromString(object.get<std::string>(\"{prop_name}\"));")
+                    # Check if this is a numeric enum
+                    if is_enum_numeric(type_name, module_types):
+                        code_lines.append(f"{indent}    {prop_name} = {cpp_type}FromInt(object.get<int>(\"{prop_name}\"));")
+                    else:
+                        code_lines.append(f"{indent}    {prop_name} = {cpp_type}FromString(object.get<std::string>(\"{prop_name}\"));")
                 else:
                     # Object type - use read method on nested object
                     if not required:
-                        code_lines.append(f"{indent}    {prop_name}.emplace().read(object.getObject(\"{prop_name}\"));")
+                        code_lines.append(f"{indent}    {cpp_member_name}.emplace().read(object.getObject(\"{prop_name}\"));")
                     else:
-                        code_lines.append(f"{indent}    {prop_name}.read(object.getObject(\"{prop_name}\"));")
+                        code_lines.append(f"{indent}    {cpp_member_name}.read(object.getObject(\"{prop_name}\"));")
             elif ref.startswith("shared:"):
                 type_name = ref.replace("shared:", "")
                 cpp_type = sanitize_identifier(type_name)
-                code_lines.append(f"{indent}    {prop_name} = shared::{cpp_type}FromString(object.get<std::string>(\"{prop_name}\"));")
+                code_lines.append(f"{indent}    {cpp_member_name} = shared::{cpp_type}FromString(object.get<std::string>(\"{prop_name}\"));")
         elif prop_type_def.get("type") == "object" and "properties" in prop_type_def and prop_type_def["properties"] and parent_name:
             # Inline object with properties - call its read method on nested object
             if not required:
-                code_lines.append(f"{indent}    {prop_name}.emplace().read(object.getObject(\"{prop_name}\"));")
+                code_lines.append(f"{indent}    {cpp_member_name}.emplace().read(object.getObject(\"{prop_name}\"));")
             else:
-                code_lines.append(f"{indent}    {prop_name}.read(object.getObject(\"{prop_name}\"));")
+                code_lines.append(f"{indent}    {cpp_member_name}.read(object.getObject(\"{prop_name}\"));")
         elif prop_type_def.get("type") == "object":
             # Plain object type (FireboltObject) - use getObject
-            code_lines.append(f"{indent}    {prop_name} = object.getObject(\"{prop_name}\");")
+            code_lines.append(f"{indent}    {cpp_member_name} = object.getObject(\"{prop_name}\");")
         elif is_shared:
             # Shared type detected from mapped type (fallback for nested refs)
             # Handle optional wrapper
             base_type = prop_type.replace("std::optional<", "").replace(">", "")
             type_name = base_type.replace("shared::", "")
-            code_lines.append(f"{indent}    {prop_name} = shared::{type_name}FromString(object.get<std::string>(\"{prop_name}\"));")
+            code_lines.append(f"{indent}    {cpp_member_name} = shared::{type_name}FromString(object.get<std::string>(\"{prop_name}\"));")
         else:
             # Primitive type
             primitive = prop_type_def.get("type", "string")
             if primitive == "bool" or primitive == "boolean":
-                code_lines.append(f"{indent}    {prop_name} = object.get<bool>(\"{prop_name}\");")
+                code_lines.append(f"{indent}    {cpp_member_name} = object.get<bool>(\"{prop_name}\");")
             elif primitive == "string":
-                code_lines.append(f"{indent}    {prop_name} = object.get<std::string>(\"{prop_name}\");")
+                code_lines.append(f"{indent}    {cpp_member_name} = object.get<std::string>(\"{prop_name}\");")
             elif primitive == "unsigned":
-                code_lines.append(f"{indent}    {prop_name} = object.get<uint64_t>(\"{prop_name}\");")
+                code_lines.append(f"{indent}    {cpp_member_name} = object.get<uint64_t>(\"{prop_name}\");")
             elif primitive == "integer":
-                code_lines.append(f"{indent}    {prop_name} = object.get<uint64_t>(\"{prop_name}\");")
+                code_lines.append(f"{indent}    {cpp_member_name} = object.get<int64_t>(\"{prop_name}\");")
             elif primitive == "double":
-                code_lines.append(f"{indent}    {prop_name} = object.get<double>(\"{prop_name}\");")
+                code_lines.append(f"{indent}    {cpp_member_name} = object.get<double>(\"{prop_name}\");")
             elif primitive == "number":
-                code_lines.append(f"{indent}    {prop_name} = object.get<double>(\"{prop_name}\");")
+                code_lines.append(f"{indent}    {cpp_member_name} = object.get<double>(\"{prop_name}\");")
             elif primitive == "array":
                 # Array type
                 item_type = map_type(prop_type_def.get("items", {"type": "string"}), True)
-                code_lines.append(f"{indent}    {prop_name} = object.get<std::vector<{item_type}>>(\"{prop_name}\");")
+                code_lines.append(f"{indent}    {cpp_member_name} = object.get<std::vector<{item_type}>>(\"{prop_name}\");")
             else:
-                code_lines.append(f"{indent}    {prop_name} = object.get<std::string>(\"{prop_name}\");")
+                code_lines.append(f"{indent}    {cpp_member_name} = object.get<std::string>(\"{prop_name}\");")
         
         code_lines.append(f"{indent}}}")
     
@@ -1217,7 +1265,11 @@ def generate_request_model(action_name: str, params: List[Dict[str, Any]], modul
                 
                 value_ref = f"{param_name}.value()" if not required else param_name
                 if is_enum:
-                    code_lines.append(f"{indent}object.set<std::string>(\"{param_name}\", {cpp_type}ToString({value_ref}));")
+                    # Check if this is a numeric enum
+                    if is_enum_numeric(type_name, module_types):
+                        code_lines.append(f"{indent}object.set<int>(\"{param_name}\", {cpp_type}ToInt({value_ref}));")
+                    else:
+                        code_lines.append(f"{indent}object.set<std::string>(\"{param_name}\", {cpp_type}ToString({value_ref}));")
                 else:
                     # Object type - create nested object, write to it, then setObject
                     nested_var = f"nested_{param_name}"
@@ -1320,7 +1372,11 @@ def generate_request_model(action_name: str, params: List[Dict[str, Any]], modul
                         break
                 
                 if is_enum:
-                    code_lines.append(f"            {param_name} = {cpp_type}FromString(object.get<std::string>(\"{param_name}\"));")
+                    # Check if this is a numeric enum
+                    if is_enum_numeric(type_name, module_types):
+                        code_lines.append(f"            {param_name} = {cpp_type}FromInt(object.get<int>(\"{param_name}\"));")
+                    else:
+                        code_lines.append(f"            {param_name} = {cpp_type}FromString(object.get<std::string>(\"{param_name}\"));")
                 else:
                     # Object type - use read method on nested object
                     code_lines.append(f"            {param_name}.read(object.getObject(\"{param_name}\"));")

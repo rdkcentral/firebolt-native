@@ -69,16 +69,16 @@ struct WiFiSignalQuality : public FireboltModel<WiFiSignalQuality> {
     uint64_t snr;
 
     void write(FireboltObject& object) const {
-        object.set<uint64_t>("strength", strength);
-        object.set<uint64_t>("snr", snr);
+        object.set<int64_t>("strength", strength);
+        object.set<int64_t>("snr", snr);
     }
 
     void read(const FireboltObject& object) {
         if (object.has("strength")) {
-            strength = object.get<uint64_t>("strength");
+            strength = object.get<int64_t>("strength");
         }
         if (object.has("snr")) {
-            snr = object.get<uint64_t>("snr");
+            snr = object.get<int64_t>("snr");
         }
     }
 };
