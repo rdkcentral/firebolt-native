@@ -42,6 +42,46 @@ using common::FireboltModel;
 // Primitive type definition
 using FireboltString = std::string;
 
+enum class InterfaceType {
+    None,  // No active interface
+    Ethernet,  // Ethernet connection
+    Wifi,  // WiFi connection
+};
+
+inline static std::string InterfaceTypeToString(InterfaceType value) {
+    switch (value) {
+        case InterfaceType::None: return "none";
+        case InterfaceType::Ethernet: return "ethernet";
+        case InterfaceType::Wifi: return "wifi";
+    }
+    return "none";  // default
+}
+
+inline static InterfaceType InterfaceTypeFromString(const std::string& str) {
+    if (str == "none") return InterfaceType::None;
+    if (str == "ethernet") return InterfaceType::Ethernet;
+    if (str == "wifi") return InterfaceType::Wifi;
+    return InterfaceType::None;  // default
+}
+
+struct WiFiSignalQuality : public FireboltModel<WiFiSignalQuality> {
+    uint64_t strength;
+    uint64_t snr;
+
+    void write(FireboltObject& object) const {
+        object.set<int64_t>("strength", strength);
+        object.set<int64_t>("snr", snr);
+    }
+
+    void read(const FireboltObject& object) {
+        if (object.has("strength")) {
+            strength = object.get<int64_t>("strength");
+        }
+        if (object.has("snr")) {
+            snr = object.get<int64_t>("snr");
+        }
+    }
+};
 
 
 class INetwork {
@@ -50,19 +90,42 @@ public:
 
     virtual FireboltOperation<bool> GetConnected() = 0;
 
+    virtual FireboltOperation<std::string> GetConnectedinterfacetype() = 0;
+
+    virtual FireboltOperation<WiFiSignalQuality> GetWifisignalquality() = 0;
+
+    virtual FireboltSubscription OnConnectedChanged(std::function<void(const bool&, bool cancelled)> listener) = 0;
+
 };
 
 class Network : public INetwork {
 public:
     explicit Network(core::FireboltClient& client)
         : m_client(client)
-    {{
-    }}
+    {
+    }
 
     FireboltOperation<bool> GetConnected() override
-    {{
+    {
         return m_client.Send<bool>("network.connected", FireboltObject{});
-    }}
+    }
+
+    FireboltOperation<std::string> GetConnectedinterfacetype() override
+    {
+        return m_client.Send<std::string>("network.connectedInterfaceType", FireboltObject{});
+    }
+
+    FireboltOperation<WiFiSignalQuality> GetWifisignalquality() override
+    {
+        return m_client.Send<WiFiSignalQuality>("network.wiFiSignalQuality", FireboltObject{});
+    }
+
+    FireboltSubscription OnConnectedChanged(std::function<void(const bool&, bool cancelled)> listener) override
+    {
+        return m_client.Subscribe<bool>("network.onConnectedChanged", [listener](const bool& value, bool cancelled) {
+            listener(value, cancelled);
+        });
+    }
 
 private:
     core::FireboltClient& m_client;

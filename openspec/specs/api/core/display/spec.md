@@ -40,6 +40,62 @@ actions:
           - "1080p60"
           - "2160p60"
 
+  - name: size
+    description: |
+      Returns the physical dimensions of the connected or integral display, in centimeters.
+      Returns 0, 0 on a OTT/STB device when a display is not connected over HDMI.
+      Typical values: 43" - 97, 56; 55" - 123, 71; 65" - 145, 83.
+    since: "9.0.0"
+    platform: native
+    result:
+      $ref: "#/types/PhysicalSize"
+    examples:
+      - description: 55 inch display
+        result:
+          width: 123
+          height: 71
+
+  - name: maxResolution
+    description: |
+      Returns the physical/native resolution of the connected or integral display, in pixels.
+      Returns 0, 0 on a OTT/STB device when a display is not connected over HDMI.
+      Typical values: HD Ready - 1280, 720; Full HD - 1920, 1080; UHD - 3840, 2160.
+    since: "9.0.0"
+    platform: native
+    result:
+      $ref: "#/types/Resolution"
+    examples:
+      - description: 4K display
+        result:
+          width: 3840
+          height: 2160
+
+  - name: edid
+    description: |
+      Returns the EDID (and extensions) of the connected or integral display, as a Base64 encoded string.
+      Returns an empty string, "", on a OTT/STB device when a display is not connected over HDMI.
+    since: "9.0.0"
+    platform: native
+    result:
+      type: string
+    examples:
+      - description: EDID data
+        result: "AP///////wAQ..."
+
+  - name: connected
+    description: |
+      Returns whether the device is currently connected to an external or integrated display.
+      Most apps should instead use VideoOutput.hdcp for display connectivity.
+      OTT/STB device: returns true if a TV is connected over HDMI (by hot plug detect pin 19), otherwise returns false.
+      TV device: returns true.
+    since: "9.0.0"
+    platform: native
+    result:
+      type: bool
+    examples:
+      - description: Display connected
+        result: true
+
 types:
   - name: ColorimetryValue
     kind: enum
@@ -66,4 +122,30 @@ types:
         description: 2160p at 50Hz
       - id: "2160p60"
         description: 2160p at 60Hz
+
+  - name: PhysicalSize
+    kind: object
+    description: Physical display dimensions in centimeters.
+    properties:
+      - name: width
+        type: unsigned
+        required: true
+        description: Width in centimeters
+      - name: height
+        type: unsigned
+        required: true
+        description: Height in centimeters
+
+  - name: Resolution
+    kind: object
+    description: Display resolution in pixels.
+    properties:
+      - name: width
+        type: unsigned
+        required: true
+        description: Width in pixels
+      - name: height
+        type: unsigned
+        required: true
+        description: Height in pixels
 ---

@@ -75,8 +75,8 @@ class Shared : public IShared {
 public:
     explicit Shared(core::FireboltClient& client)
         : m_client(client)
-    {{
-    }}
+    {
+    }
 
 private:
     core::FireboltClient& m_client;

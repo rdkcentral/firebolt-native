@@ -120,7 +120,17 @@ public:
 
     virtual FireboltOperation<std::string> Firmware() = 0;
 
-virtual FireboltSubscription OnNameChanged(std::function<void(const std::string&, bool cancelled)> listener) = 0;
+    virtual FireboltOperation<uint64_t> Timeinactivestate() = 0;
+
+    virtual FireboltOperation<std::string> Chipsetid() = 0;
+
+    virtual FireboltOperation<std::string> Manufacturer() = 0;
+
+    virtual FireboltSubscription OnNameChanged(std::function<void(const std::string&, bool cancelled)> listener) = 0;
+
+    virtual FireboltSubscription OnHdrChanged(std::function<void(const HdrCapabilities&, bool cancelled)> listener) = 0;
+
+    virtual FireboltSubscription OnDolbyAtmosExperienceAvailableChanged(std::function<void(const bool&, bool cancelled)> listener) = 0;
 
 };
 
@@ -128,70 +138,99 @@ class Device : public IDevice {
 public:
     explicit Device(core::FireboltClient& client)
         : m_client(client)
-    {{
-    }}
+    {
+    }
 
     FireboltOperation<HdrCapabilities> GetHdr() override
-    {{
+    {
         return m_client.Send<HdrCapabilities>("device.hdr", FireboltObject{});
-    }}
+    }
 
     FireboltOperation<bool> GetDolbyatmosexperienceavailable() override
-    {{
+    {
         return m_client.Send<bool>("device.dolbyAtmosExperienceAvailable", FireboltObject{});
-    }}
+    }
 
     FireboltOperation<std::string> GetName() override
-    {{
+    {
         return m_client.Send<std::string>("device.name", FireboltObject{});
-    }}
+    }
 
     FireboltOperation<std::string> Uid() override
-    {{
+    {
         return m_client.Send<std::string>("device.uid", FireboltObject{});
-    }}
+    }
 
     FireboltOperation<std::string> Deviceclass() override
-    {{
+    {
         return m_client.Send<std::string>("device.deviceClass", FireboltObject{});
-    }}
+    }
 
     FireboltOperation<double> Uptime() override
-    {{
+    {
         return m_client.Send<double>("device.uptime", FireboltObject{});
-    }}
+    }
 
     FireboltOperation<std::string> Brandname() override
-    {{
+    {
         return m_client.Send<std::string>("device.brandName", FireboltObject{});
-    }}
+    }
 
     FireboltOperation<std::string> Modelid() override
-    {{
+    {
         return m_client.Send<std::string>("device.modelId", FireboltObject{});
-    }}
+    }
 
     FireboltOperation<std::string> Osname() override
-    {{
+    {
         return m_client.Send<std::string>("device.osName", FireboltObject{});
-    }}
+    }
 
     FireboltOperation<std::string> Osversion() override
-    {{
+    {
         return m_client.Send<std::string>("device.osVersion", FireboltObject{});
-    }}
+    }
 
     FireboltOperation<std::string> Firmware() override
-    {{
+    {
         return m_client.Send<std::string>("device.firmware", FireboltObject{});
-    }}
+    }
+
+    FireboltOperation<uint64_t> Timeinactivestate() override
+    {
+        return m_client.Send<uint64_t>("device.timeInActiveState", FireboltObject{});
+    }
+
+    FireboltOperation<std::string> Chipsetid() override
+    {
+        return m_client.Send<std::string>("device.chipsetId", FireboltObject{});
+    }
+
+    FireboltOperation<std::string> Manufacturer() override
+    {
+        return m_client.Send<std::string>("device.manufacturer", FireboltObject{});
+    }
 
     FireboltSubscription OnNameChanged(std::function<void(const std::string&, bool cancelled)> listener) override
-    {{
+    {
         return m_client.Subscribe<std::string>("device.onNameChanged", [listener](const std::string& value, bool cancelled) {
             listener(value, cancelled);
         });
-    }}
+    }
+
+    FireboltSubscription OnHdrChanged(std::function<void(const HdrCapabilities&, bool cancelled)> listener) override
+    {
+        return m_client.Subscribe<HdrCapabilities>("device.onHdrChanged", [listener](const HdrCapabilities& value, bool cancelled) {
+            listener(value, cancelled);
+        });
+    }
+
+    FireboltSubscription OnDolbyAtmosExperienceAvailableChanged(std::function<void(const bool&, bool cancelled)> listener) override
+    {
+        return m_client.Subscribe<bool>("device.onDolbyAtmosExperienceAvailableChanged", [listener](const bool& value, bool cancelled) {
+            listener(value, cancelled);
+        });
+    }
 
 private:
     core::FireboltClient& m_client;
