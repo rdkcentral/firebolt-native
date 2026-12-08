@@ -568,3 +568,65 @@ pip-audit -r scripts/requirements.txt
 ```
 
 If vulnerabilities are found, update the pinned versions in requirements.txt and reinstall dependencies.
+
+## API Documentation
+
+The project includes auto-generated API documentation built from OpenSpec specifications using VitePress.
+
+### Building Documentation Locally
+
+**Prerequisites:**
+- Node.js 20 or higher
+- npm
+
+**Setup:**
+```bash
+# Install dependencies
+npm install
+```
+
+**Build and view documentation:**
+```bash
+# Convert specs to markdown and start dev server
+npm run docs:dev
+
+# Or just convert specs without starting dev server
+npm run docs:convert
+
+# Build for production
+npm run docs:build
+```
+
+The documentation will be available at http://localhost:5173/
+
+### Documentation Structure
+
+The documentation is organized as:
+- **Landing page** - CMake setup, transport initialization, and client instantiation
+- **Core APIs** - Device, Display, Metrics, Network, and more
+- **Extension APIs** - NRDP, Larboard, and custom extensions
+- **Secure APIs** - Secure client (coming soon)
+
+### Auto-Generation
+
+Documentation is automatically generated from OpenSpec YAML specifications in `openspec/specs/api/`:
+
+```bash
+# Regenerate documentation from specs
+npm run docs:convert
+```
+
+The conversion script:
+- Filters for native-only and both-platform APIs
+- Generates C++ code examples with async (`.Then()`) and sync (`.Get(timeout)`) patterns
+- Includes setup sections with header includes and interface instantiation
+- Normalizes all module versions to 9.0
+
+### GitHub Pages Deployment
+
+Documentation is automatically deployed to GitHub Pages via GitHub Actions when pushing to the `develop` branch. The deployment URL is:
+
+```
+https://rdkcentral.github.io/firebolt-native/api-docs/
+```
+
