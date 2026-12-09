@@ -40,4 +40,5 @@ docs/.vitepress/dist/
 
 # Generated documentation
 docs/api-docs/
+docs/api/
 

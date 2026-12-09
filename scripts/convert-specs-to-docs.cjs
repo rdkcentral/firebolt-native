@@ -26,7 +26,7 @@ const yaml = require('js-yaml');
 
 const root = path.resolve(__dirname, '..');
 const specsDir = path.join(root, 'openspec/specs/api');
-const outputDir = path.join(root, 'docs/api-docs/api');
+const outputDir = path.join(root, 'docs/api');
 
 // Function to recursively find all spec.md files
 function findSpecFiles(dir, results = []) {
@@ -215,7 +215,8 @@ description: "${sanitizedDescription}"
   markdown += `## Setup\n\n`;
   // Skip setup section for Shared module
   if (moduleName !== 'Shared') {
-    markdown += `See the [Core APIs](/api-docs/api/core/) page for CMake setup, transport initialization, and client instantiation.\n\n`;
+    // Don't link to core/index - the sidebar provides navigation
+    markdown += `See the Core APIs documentation for CMake setup, transport initialization, and client instantiation.\n\n`;
     const headerPath = moduleType === 'extension' ? `extension/${moduleName}/${moduleNameLower}.h` : `core/${moduleName}.h`;
     markdown += `\`\`\`cpp\n#include "firebolt/${headerPath}"\n\n`;
     markdown += `using namespace firebolt::${moduleType === 'extension' ? 'extension' : 'core'}::${moduleNameLower};\nusing firebolt::common::FireboltResult;\n\n`;
@@ -554,11 +555,11 @@ description: "${sanitizedDescription}"
       // Handle "shared:SomeType" format - link to shared types page
       if (result.includes('shared:')) {
         const typeName = result.replace('shared:', '');
-        return `[${typeName}](/api-docs/api-docs/api/shared#type-${typeName.toLowerCase()})`;
+        return `[${typeName}](/api-docs/api/shared#type-${typeName.toLowerCase()})`;
       }
       // Special case: agePolicy property should link to shared type even if defined as string
       if (propertyName === 'agePolicy' && result === 'string') {
-        return `[AgePolicy](/api-docs/api/shared#type-agepolicy)`;
+        return `[AgePolicy](/api/shared#type-agepolicy)`;
       }
       // Map "object" to "FireboltObject" for C++ display
       if (result === 'object') {
@@ -589,7 +590,7 @@ description: "${sanitizedDescription}"
         if (typeof ref === 'string') {
           if (ref.includes('shared:')) {
             const typeName = ref.replace('shared:', '');
-            return `[${typeName}](/api-docs/api/shared#type-${typeName.toLowerCase()})`;
+            return `[${typeName}](/api/shared#type-${typeName.toLowerCase()})`;
           }
           const match = ref.match(/\/types\/(.+)$/);
           const typeName = match ? match[1] : ref;
@@ -601,7 +602,7 @@ description: "${sanitizedDescription}"
           const refStr = String(ref);
           if (refStr.includes('shared:')) {
             const typeName = refStr.replace('shared:', '');
-            return `[${typeName}](/api-docs/api/shared#type-${typeName.toLowerCase()})`;
+            return `[${typeName}](/api/shared#type-${typeName.toLowerCase()})`;
           }
           const match = refStr.match(/\/types\/(.+)$/);
           const typeName = match ? match[1] : refStr;
@@ -616,7 +617,7 @@ description: "${sanitizedDescription}"
           const baseType = typeValue;
           // Special case: agePolicy property should link to shared type even if defined as string
           if (propName === 'agePolicy' && baseType === 'string') {
-            return `[AgePolicy](/api-docs/api/shared#type-agepolicy)`;
+            return `[AgePolicy](/api/shared#type-agepolicy)`;
           }
           // Map "object" to "FireboltObject" for C++ display
           if (baseType === 'object') {
@@ -636,7 +637,7 @@ description: "${sanitizedDescription}"
             if (typeof ref === 'string') {
               if (ref.includes('shared:')) {
                 const typeName = ref.replace('shared:', '');
-                return `[${typeName}](/api-docs/api/shared#type-${typeName.toLowerCase()})`;
+                return `[${typeName}](/api/shared#type-${typeName.toLowerCase()})`;
               }
               const match = ref.match(/\/types\/(.+)$/);
               const typeName = match ? match[1] : ref;
@@ -648,7 +649,7 @@ description: "${sanitizedDescription}"
               const refStr = ref.$ref;
               if (refStr.includes('shared:')) {
                 const typeName = refStr.replace('shared:', '');
-                return `[${typeName}](/api-docs/api/shared#type-${typeName.toLowerCase()})`;
+                return `[${typeName}](/api/shared#type-${typeName.toLowerCase()})`;
               }
               const match = refStr.match(/\/types\/(.+)$/);
               const typeName = match ? match[1] : refStr;
@@ -690,11 +691,11 @@ description: "${sanitizedDescription}"
       // Handle "shared:SomeType" format - link to shared types page
       if (result.includes('shared:')) {
         const typeName = result.replace('shared:', '');
-        return `[${typeName}](/api-docs/api-docs/api/shared#type-${typeName.toLowerCase()})`;
+        return `[${typeName}](/api/shared#type-${typeName.toLowerCase()})`;
       }
       // Special case: agePolicy property should link to shared type even if defined as string
       if (propertyName === 'agePolicy' && result === 'string') {
-        return `[AgePolicy](/api-docs/api/shared#type-agepolicy)`;
+        return `[AgePolicy](/api/shared#type-agepolicy)`;
       }
       return result;
     }
@@ -721,7 +722,7 @@ description: "${sanitizedDescription}"
         if (typeof ref === 'string') {
           if (ref.includes('shared:')) {
             const typeName = ref.replace('shared:', '');
-            return `[${typeName}](/api-docs/api/shared#type-${typeName.toLowerCase()})`;
+            return `[${typeName}](/api/shared#type-${typeName.toLowerCase()})`;
           }
           const match = ref.match(/\/types\/(.+)$/);
           const typeName = match ? match[1] : ref;
@@ -733,7 +734,7 @@ description: "${sanitizedDescription}"
           const refStr = String(ref);
           if (refStr.includes('shared:')) {
             const typeName = refStr.replace('shared:', '');
-            return `[${typeName}](/api-docs/api/shared#type-${typeName.toLowerCase()})`;
+            return `[${typeName}](/api/shared#type-${typeName.toLowerCase()})`;
           }
           const match = refStr.match(/\/types\/(.+)$/);
           const typeName = match ? match[1] : refStr;
@@ -748,7 +749,7 @@ description: "${sanitizedDescription}"
           const baseType = typeValue;
           // Special case: agePolicy property should link to shared type even if defined as string
           if (propName === 'agePolicy' && baseType === 'string') {
-            return `[AgePolicy](/api-docs/api/shared#type-agepolicy)`;
+            return `[AgePolicy](/api/shared#type-agepolicy)`;
           }
           // Handle array with items at the top level
           if (itemsValue) {
@@ -764,7 +765,7 @@ description: "${sanitizedDescription}"
             if (typeof ref === 'string') {
               if (ref.includes('shared:')) {
                 const typeName = ref.replace('shared:', '');
-                return `[${typeName}](/api-docs/api/shared#type-${typeName.toLowerCase()})`;
+                return `[${typeName}](/api/shared#type-${typeName.toLowerCase()})`;
               }
               const match = ref.match(/\/types\/(.+)$/);
               const typeName = match ? match[1] : ref;
@@ -776,7 +777,7 @@ description: "${sanitizedDescription}"
               const refStr = ref.$ref;
               if (refStr.includes('shared:')) {
                 const typeName = refStr.replace('shared:', '');
-                return `[${typeName}](/api-docs/api/shared#type-${typeName.toLowerCase()})`;
+                return `[${typeName}](/api/shared#type-${typeName.toLowerCase()})`;
               }
               const match = refStr.match(/\/types\/(.+)$/);
               const typeName = match ? match[1] : refStr;
@@ -1231,23 +1232,22 @@ description: "${sanitizedDescription}"
   
   let outputFile;
   if (moduleName === 'Shared') {
-    // Shared module goes to api-docs/api-docs/api/shared.md
-    const sharedOutputDir = path.join(root, 'docs/api-docs/api');
+    // Shared module goes to docs/api/shared.md
+    const sharedOutputDir = path.join(root, 'docs/api');
     if (!fs.existsSync(sharedOutputDir)) {
       fs.mkdirSync(sharedOutputDir, { recursive: true });
     }
     outputFile = path.join(sharedOutputDir, 'shared.md');
   } else if (moduleType === 'extension') {
-    // Extension modules go to api-docs/api/extension/<name>/index.md
-    const extensionName = specPathParts[apiIndex + 2]; // e.g., 'nrdp'
-    const extensionOutputDir = path.join(root, 'docs/api-docs/api/extension', extensionName);
+    // Extension modules go to docs/api/<name>.md (flat structure like firebolt-js-client)
+    const extensionOutputDir = path.join(root, 'docs/api');
     if (!fs.existsSync(extensionOutputDir)) {
       fs.mkdirSync(extensionOutputDir, { recursive: true });
     }
-    outputFile = path.join(extensionOutputDir, 'index.md');
+    outputFile = path.join(extensionOutputDir, `${fileName}.md`);
   } else {
-    // Core modules go to api-docs/api/core/<module>.md
-    const coreOutputDir = path.join(root, 'docs/api-docs/api/core');
+    // Core modules go to docs/api/<module>.md (flat structure like firebolt-js-client)
+    const coreOutputDir = path.join(root, 'docs/api');
     if (!fs.existsSync(coreOutputDir)) {
       fs.mkdirSync(coreOutputDir, { recursive: true });
     }

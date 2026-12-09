@@ -36,6 +36,8 @@ jobs:
         run: |
           mkdir -p _site/api-docs
           cp -a docs/.vitepress/dist/. _site/api-docs/
+          # Create .nojekyll file to disable Jekyll processing
+          touch _site/.nojekyll
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
