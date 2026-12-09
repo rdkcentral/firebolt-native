@@ -135,6 +135,24 @@ auto subscription = device.OnNameChanged([](const std::string& name, bool cancel
 
 ## Modules
 
-- [Core APIs](./api-docs/api/core/) - Device, display, metrics, and more
-- [Extension APIs](./api-docs/api/extension/nrdp/) - NRDP extension
-- [Extension APIs](./api-docs/api/extension/larboard/) - Larboard extension
+- [Accessibility](api/accessibility) - Screen reader and accessibility features
+- [Actions](api/actions) - Intent handling and action invocation
+- [Advertising](api/advertising) - Advertising capabilities and controls
+- [App Session](api/app-session) - Application lifecycle and session management
+- [Audio](api/audio) - Audio playback and control
+- [Audio Output](api/audio-output) - Audio output device management
+- [Device](api/device) - Device information and capabilities
+- [Discovery](api/discovery) - Device discovery and advertising
+- [Display](api/display) - Display settings and capabilities
+- [Lifecycle2](api/lifecycle2) - Application lifecycle events
+- [Localization](api/localization) - Locale and language settings
+- [Metrics](api/metrics) - Metrics and analytics
+- [Network](api/network) - Network status and connectivity
+- [Presentation](api/presentation) - Presentation management
+- [Speech Synthesis](api/speech-synthesis) - Text-to-speech synthesis
+- [Stats](api/stats) - Statistics and performance data
+- [Text to Speech](api/text-to-speech) - Text-to-speech functionality
+- [Video Output](api/video-output) - Video output device management
+- [Window](api/window) - Window management
+- [Larboard](api/larboard) - Larboard extension
+- [NRDP](api/nrdp) - NRDP extension
