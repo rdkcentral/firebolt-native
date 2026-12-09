@@ -691,7 +691,7 @@ description: "${sanitizedDescription}"
       // Handle "shared:SomeType" format - link to shared types page
       if (result.includes('shared:')) {
         const typeName = result.replace('shared:', '');
-        return `[${typeName}](/api-docs/api/shared#type-${typeName.toLowerCase()})`;
+        return `[${typeName}](/api/shared#type-${typeName.toLowerCase()})`;
       }
       // Special case: agePolicy property should link to shared type even if defined as string
       if (propertyName === 'agePolicy' && result === 'string') {

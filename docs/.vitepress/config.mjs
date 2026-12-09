@@ -10,8 +10,7 @@ export default defineConfig({
   themeConfig: {
     nav: [
       { text: 'Home', link: '/' },
-      { text: 'API Docs', link: '/api/accessibility' },
-      { text: 'References', link: '/references' }
+      { text: 'API Docs', link: '/api/accessibility' }
     ],
     sidebar: {
       '/api/': [
