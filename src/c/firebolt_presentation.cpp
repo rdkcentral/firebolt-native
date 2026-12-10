@@ -29,7 +29,7 @@
 namespace {
     // Global handle maps for presentation
     static std::unordered_map<uint64_t, void*> g_handleMap;
-    static std::unordered_map<presentationHandle, void*> g_interfaceMap;
+    static std::unordered_map<firebolt_presentation_handle_t, void*> g_interfaceMap;
     static uint64_t g_nextHandle = 1;
 }
 
@@ -58,10 +58,10 @@ void firebolt_presentation_destroy(firebolt_presentation_handle_t handle)
 
 
 // Property: focused
-bool firebolt_presentation_get_focused(firebolt_presentation_handle_t handle)
+bool firebolt_presentation_get_focused(firebolt_presentation_handle_t handle, bool* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 } // extern "C"

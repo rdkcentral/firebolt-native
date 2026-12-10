@@ -33,6 +33,9 @@ extern "C" {
 // Forward declaration for client handle
 typedef void* firebolt_client_handle_t;
 
+// Include common version info
+#include "firebolt/c/firebolt_version.h"
+
 // ============================================================================
 // Model Structs
 // ============================================================================
@@ -67,10 +70,15 @@ typedef struct {
 } firebolt_shared_firebolt_error_t;
 
 
+// Interface version: 9.0
+#define FIREBOLT_SHARED_VERSION 9.0
+
 typedef void* firebolt_shared_handle_t;
 
 firebolt_shared_handle_t firebolt_shared_create(firebolt_client_handle_t client);
 void firebolt_shared_destroy(firebolt_shared_handle_t handle);
+
+firebolt_version_info_t* firebolt_shared_get_version_info();
 
 #ifdef __cplusplus
 }

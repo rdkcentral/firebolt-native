@@ -29,7 +29,7 @@
 namespace {
     // Global handle maps for advertising
     static std::unordered_map<uint64_t, void*> g_handleMap;
-    static std::unordered_map<advertisingHandle, void*> g_interfaceMap;
+    static std::unordered_map<firebolt_advertising_handle_t, void*> g_interfaceMap;
     static uint64_t g_nextHandle = 1;
 }
 
@@ -58,10 +58,10 @@ void firebolt_advertising_destroy(firebolt_advertising_handle_t handle)
 
 
 // Method: advertisingId
-uint64_t firebolt_advertising_advertising_id(firebolt_advertising_handle_t handle)
+bool firebolt_advertising_advertising_id(firebolt_advertising_handle_t handle, firebolt_advertising_advertising_id_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 } // extern "C"

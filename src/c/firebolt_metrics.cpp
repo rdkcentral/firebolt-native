@@ -29,7 +29,7 @@
 namespace {
     // Global handle maps for metrics
     static std::unordered_map<uint64_t, void*> g_handleMap;
-    static std::unordered_map<metricsHandle, void*> g_interfaceMap;
+    static std::unordered_map<firebolt_metrics_handle_t, void*> g_interfaceMap;
     static uint64_t g_nextHandle = 1;
 }
 
@@ -58,136 +58,117 @@ void firebolt_metrics_destroy(firebolt_metrics_handle_t handle)
 
 
 // Method: ready
-const char* firebolt_metrics_ready(firebolt_metrics_handle_t handle)
+void firebolt_metrics_ready(firebolt_metrics_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 // Method: signIn
-const char* firebolt_metrics_sign_in(firebolt_metrics_handle_t handle)
+void firebolt_metrics_sign_in(firebolt_metrics_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 // Method: signOut
-const char* firebolt_metrics_sign_out(firebolt_metrics_handle_t handle)
+void firebolt_metrics_sign_out(firebolt_metrics_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 // Method: startContent
-const char* firebolt_metrics_start_content(firebolt_metrics_handle_t handle)
+void firebolt_metrics_start_content(firebolt_metrics_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 // Method: stopContent
-const char* firebolt_metrics_stop_content(firebolt_metrics_handle_t handle)
+void firebolt_metrics_stop_content(firebolt_metrics_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 // Method: page
-const char* firebolt_metrics_page(firebolt_metrics_handle_t handle)
+void firebolt_metrics_page(firebolt_metrics_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 // Method: error
-const char* firebolt_metrics_error(firebolt_metrics_handle_t handle)
+void firebolt_metrics_error(firebolt_metrics_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 // Method: mediaLoadStart
-const char* firebolt_metrics_media_load_start(firebolt_metrics_handle_t handle)
+void firebolt_metrics_media_load_start(firebolt_metrics_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 // Method: mediaPlay
-const char* firebolt_metrics_media_play(firebolt_metrics_handle_t handle)
+void firebolt_metrics_media_play(firebolt_metrics_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 // Method: mediaPlaying
-const char* firebolt_metrics_media_playing(firebolt_metrics_handle_t handle)
+void firebolt_metrics_media_playing(firebolt_metrics_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 // Method: mediaPause
-const char* firebolt_metrics_media_pause(firebolt_metrics_handle_t handle)
+void firebolt_metrics_media_pause(firebolt_metrics_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 // Method: mediaWaiting
-const char* firebolt_metrics_media_waiting(firebolt_metrics_handle_t handle)
+void firebolt_metrics_media_waiting(firebolt_metrics_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 // Method: mediaSeeking
-const char* firebolt_metrics_media_seeking(firebolt_metrics_handle_t handle)
+void firebolt_metrics_media_seeking(firebolt_metrics_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 // Method: mediaSeeked
-const char* firebolt_metrics_media_seeked(firebolt_metrics_handle_t handle)
+void firebolt_metrics_media_seeked(firebolt_metrics_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 // Method: mediaRateChanged
-const char* firebolt_metrics_media_rate_changed(firebolt_metrics_handle_t handle)
+void firebolt_metrics_media_rate_changed(firebolt_metrics_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 // Method: mediaRenditionChanged
-const char* firebolt_metrics_media_rendition_changed(firebolt_metrics_handle_t handle)
+void firebolt_metrics_media_rendition_changed(firebolt_metrics_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 // Method: mediaEnded
-const char* firebolt_metrics_media_ended(firebolt_metrics_handle_t handle)
+void firebolt_metrics_media_ended(firebolt_metrics_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 // Method: event
-const char* firebolt_metrics_event(firebolt_metrics_handle_t handle)
+void firebolt_metrics_event(firebolt_metrics_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 // Method: appInfo
-const char* firebolt_metrics_app_info(firebolt_metrics_handle_t handle)
+void firebolt_metrics_app_info(firebolt_metrics_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 } // extern "C"

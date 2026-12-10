@@ -29,7 +29,7 @@
 namespace {
     // Global handle maps for accessibility
     static std::unordered_map<uint64_t, void*> g_handleMap;
-    static std::unordered_map<accessibilityHandle, void*> g_interfaceMap;
+    static std::unordered_map<firebolt_accessibility_handle_t, void*> g_interfaceMap;
     static uint64_t g_nextHandle = 1;
 }
 
@@ -58,31 +58,31 @@ void firebolt_accessibility_destroy(firebolt_accessibility_handle_t handle)
 
 
 // Property: audioDescription
-bool firebolt_accessibility_get_audio_description(firebolt_accessibility_handle_t handle)
+bool firebolt_accessibility_get_audio_description(firebolt_accessibility_handle_t handle, bool* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 // Property: closedCaptionsSettings
-uint64_t firebolt_accessibility_get_closed_captions_settings(firebolt_accessibility_handle_t handle)
+bool firebolt_accessibility_get_closed_captions_settings(firebolt_accessibility_handle_t handle, firebolt_accessibility_closed_captions_settings_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 // Property: highContrastUI
-bool firebolt_accessibility_get_high_contrast_u_i(firebolt_accessibility_handle_t handle)
+bool firebolt_accessibility_get_high_contrast_u_i(firebolt_accessibility_handle_t handle, bool* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 // Property: voiceGuidanceSettings
-uint64_t firebolt_accessibility_get_voice_guidance_settings(firebolt_accessibility_handle_t handle)
+bool firebolt_accessibility_get_voice_guidance_settings(firebolt_accessibility_handle_t handle, firebolt_accessibility_voice_guidance_settings_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 } // extern "C"

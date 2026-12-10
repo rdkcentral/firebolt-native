@@ -29,7 +29,7 @@
 namespace {
     // Global handle maps for discovery
     static std::unordered_map<uint64_t, void*> g_handleMap;
-    static std::unordered_map<discoveryHandle, void*> g_interfaceMap;
+    static std::unordered_map<firebolt_discovery_handle_t, void*> g_interfaceMap;
     static uint64_t g_nextHandle = 1;
 }
 
@@ -58,10 +58,9 @@ void firebolt_discovery_destroy(firebolt_discovery_handle_t handle)
 
 
 // Method: watched
-const char* firebolt_discovery_watched(firebolt_discovery_handle_t handle)
+void firebolt_discovery_watched(firebolt_discovery_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 } // extern "C"

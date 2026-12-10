@@ -29,7 +29,7 @@
 namespace {
     // Global handle maps for texttospeech
     static std::unordered_map<uint64_t, void*> g_handleMap;
-    static std::unordered_map<texttospeechHandle, void*> g_interfaceMap;
+    static std::unordered_map<firebolt_texttospeech_handle_t, void*> g_interfaceMap;
     static uint64_t g_nextHandle = 1;
 }
 
@@ -58,45 +58,45 @@ void firebolt_texttospeech_destroy(firebolt_texttospeech_handle_t handle)
 
 
 // Method: speak
-uint64_t firebolt_texttospeech_speak(firebolt_texttospeech_handle_t handle)
+bool firebolt_texttospeech_speak(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_speak_result_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 // Method: pause
-uint64_t firebolt_texttospeech_pause(firebolt_texttospeech_handle_t handle)
+bool firebolt_texttospeech_pause(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_status_result_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 // Method: resume
-uint64_t firebolt_texttospeech_resume(firebolt_texttospeech_handle_t handle)
+bool firebolt_texttospeech_resume(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_status_result_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 // Method: cancel
-uint64_t firebolt_texttospeech_cancel(firebolt_texttospeech_handle_t handle)
+bool firebolt_texttospeech_cancel(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_status_result_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 // Method: getSpeechState
-uint64_t firebolt_texttospeech_get_speech_state(firebolt_texttospeech_handle_t handle)
+bool firebolt_texttospeech_get_speech_state(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_speech_state_result_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 // Method: listVoices
-uint64_t firebolt_texttospeech_list_voices(firebolt_texttospeech_handle_t handle)
+bool firebolt_texttospeech_list_voices(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_voices_result_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 } // extern "C"

@@ -29,7 +29,7 @@
 namespace {
     // Global handle maps for audio
     static std::unordered_map<uint64_t, void*> g_handleMap;
-    static std::unordered_map<audioHandle, void*> g_interfaceMap;
+    static std::unordered_map<firebolt_audio_handle_t, void*> g_interfaceMap;
     static uint64_t g_nextHandle = 1;
 }
 
@@ -58,17 +58,17 @@ void firebolt_audio_destroy(firebolt_audio_handle_t handle)
 
 
 // Property: volume
-uint64_t firebolt_audio_get_volume(firebolt_audio_handle_t handle)
+bool firebolt_audio_get_volume(firebolt_audio_handle_t handle, uint64_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 // Property: mute
-bool firebolt_audio_get_mute(firebolt_audio_handle_t handle)
+bool firebolt_audio_get_mute(firebolt_audio_handle_t handle, bool* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 } // extern "C"

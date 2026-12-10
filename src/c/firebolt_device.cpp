@@ -29,7 +29,7 @@
 namespace {
     // Global handle maps for device
     static std::unordered_map<uint64_t, void*> g_handleMap;
-    static std::unordered_map<deviceHandle, void*> g_interfaceMap;
+    static std::unordered_map<firebolt_device_handle_t, void*> g_interfaceMap;
     static uint64_t g_nextHandle = 1;
 }
 
@@ -58,101 +58,101 @@ void firebolt_device_destroy(firebolt_device_handle_t handle)
 
 
 // Method: uid
-const char* firebolt_device_uid(firebolt_device_handle_t handle)
+bool firebolt_device_uid(firebolt_device_handle_t handle, const char** out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 // Method: deviceClass
-uint64_t firebolt_device_device_class(firebolt_device_handle_t handle)
+bool firebolt_device_device_class(firebolt_device_handle_t handle, firebolt_device_device_class_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 // Method: uptime
-double firebolt_device_uptime(firebolt_device_handle_t handle)
+bool firebolt_device_uptime(firebolt_device_handle_t handle, double* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 // Method: brandName
-const char* firebolt_device_brand_name(firebolt_device_handle_t handle)
+bool firebolt_device_brand_name(firebolt_device_handle_t handle, const char** out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 // Method: modelId
-const char* firebolt_device_model_id(firebolt_device_handle_t handle)
+bool firebolt_device_model_id(firebolt_device_handle_t handle, const char** out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 // Method: osName
-const char* firebolt_device_os_name(firebolt_device_handle_t handle)
+bool firebolt_device_os_name(firebolt_device_handle_t handle, const char** out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 // Method: osVersion
-const char* firebolt_device_os_version(firebolt_device_handle_t handle)
+bool firebolt_device_os_version(firebolt_device_handle_t handle, const char** out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 // Method: firmware
-const char* firebolt_device_firmware(firebolt_device_handle_t handle)
+bool firebolt_device_firmware(firebolt_device_handle_t handle, const char** out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 // Method: timeInActiveState
-uint64_t firebolt_device_time_in_active_state(firebolt_device_handle_t handle)
+bool firebolt_device_time_in_active_state(firebolt_device_handle_t handle, uint64_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 // Method: chipsetId
-const char* firebolt_device_chipset_id(firebolt_device_handle_t handle)
+bool firebolt_device_chipset_id(firebolt_device_handle_t handle, const char** out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 // Method: manufacturer
-const char* firebolt_device_manufacturer(firebolt_device_handle_t handle)
+bool firebolt_device_manufacturer(firebolt_device_handle_t handle, const char** out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 // Property: hdr
-uint64_t firebolt_device_get_hdr(firebolt_device_handle_t handle)
+bool firebolt_device_get_hdr(firebolt_device_handle_t handle, firebolt_device_hdr_capabilities_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 // Property: dolbyAtmosExperienceAvailable
-bool firebolt_device_get_dolby_atmos_experience_available(firebolt_device_handle_t handle)
+bool firebolt_device_get_dolby_atmos_experience_available(firebolt_device_handle_t handle, bool* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 // Property: name
-const char* firebolt_device_get_name(firebolt_device_handle_t handle)
+bool firebolt_device_get_name(firebolt_device_handle_t handle, const char** out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 } // extern "C"

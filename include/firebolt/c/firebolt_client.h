@@ -34,6 +34,7 @@ extern "C" {
 typedef void* firebolt_client_handle_t;
 typedef void* firebolt_operation_handle_t;
 typedef void* firebolt_subscription_handle_t;
+typedef void* firebolt_text_transport_handle_t;
 
 // Callback types
 typedef void (*firebolt_operation_callback_t)(uint64_t result_handle, void* user_data);

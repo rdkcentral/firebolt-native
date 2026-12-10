@@ -29,7 +29,7 @@
 namespace {
     // Global handle maps for window
     static std::unordered_map<uint64_t, void*> g_handleMap;
-    static std::unordered_map<windowHandle, void*> g_interfaceMap;
+    static std::unordered_map<firebolt_window_handle_t, void*> g_interfaceMap;
     static uint64_t g_nextHandle = 1;
 }
 
@@ -58,17 +58,15 @@ void firebolt_window_destroy(firebolt_window_handle_t handle)
 
 
 // Method: addKeyIntercepts
-const char* firebolt_window_add_key_intercepts(firebolt_window_handle_t handle)
+void firebolt_window_add_key_intercepts(firebolt_window_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 // Method: removeKeyIntercepts
-const char* firebolt_window_remove_key_intercepts(firebolt_window_handle_t handle)
+void firebolt_window_remove_key_intercepts(firebolt_window_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 } // extern "C"

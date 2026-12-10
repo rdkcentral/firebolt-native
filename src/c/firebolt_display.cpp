@@ -29,7 +29,7 @@
 namespace {
     // Global handle maps for display
     static std::unordered_map<uint64_t, void*> g_handleMap;
-    static std::unordered_map<displayHandle, void*> g_interfaceMap;
+    static std::unordered_map<firebolt_display_handle_t, void*> g_interfaceMap;
     static uint64_t g_nextHandle = 1;
 }
 
@@ -58,31 +58,31 @@ void firebolt_display_destroy(firebolt_display_handle_t handle)
 
 
 // Method: size
-uint64_t firebolt_display_size(firebolt_display_handle_t handle)
+bool firebolt_display_size(firebolt_display_handle_t handle, firebolt_display_physical_size_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 // Method: maxResolution
-uint64_t firebolt_display_max_resolution(firebolt_display_handle_t handle)
+bool firebolt_display_max_resolution(firebolt_display_handle_t handle, firebolt_display_resolution_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 // Method: edid
-const char* firebolt_display_edid(firebolt_display_handle_t handle)
+bool firebolt_display_edid(firebolt_display_handle_t handle, const char** out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 // Method: connected
-bool firebolt_display_connected(firebolt_display_handle_t handle)
+bool firebolt_display_connected(firebolt_display_handle_t handle, bool* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 } // extern "C"

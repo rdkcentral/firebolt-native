@@ -29,7 +29,7 @@
 namespace {
     // Global handle maps for network
     static std::unordered_map<uint64_t, void*> g_handleMap;
-    static std::unordered_map<networkHandle, void*> g_interfaceMap;
+    static std::unordered_map<firebolt_network_handle_t, void*> g_interfaceMap;
     static uint64_t g_nextHandle = 1;
 }
 
@@ -58,24 +58,24 @@ void firebolt_network_destroy(firebolt_network_handle_t handle)
 
 
 // Property: connected
-bool firebolt_network_get_connected(firebolt_network_handle_t handle)
+bool firebolt_network_get_connected(firebolt_network_handle_t handle, bool* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 // Property: connectedInterfaceType
-uint64_t firebolt_network_get_connected_interface_type(firebolt_network_handle_t handle)
+bool firebolt_network_get_connected_interface_type(firebolt_network_handle_t handle, firebolt_network_interface_type_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 // Property: wiFiSignalQuality
-uint64_t firebolt_network_get_wi_fi_signal_quality(firebolt_network_handle_t handle)
+bool firebolt_network_get_wi_fi_signal_quality(firebolt_network_handle_t handle, firebolt_network_wi_fi_signal_quality_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 } // extern "C"

@@ -29,7 +29,7 @@
 namespace {
     // Global handle maps for shared
     static std::unordered_map<uint64_t, void*> g_handleMap;
-    static std::unordered_map<sharedHandle, void*> g_interfaceMap;
+    static std::unordered_map<firebolt_shared_handle_t, void*> g_interfaceMap;
     static uint64_t g_nextHandle = 1;
 }
 

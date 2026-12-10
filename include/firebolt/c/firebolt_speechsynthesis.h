@@ -33,6 +33,9 @@ extern "C" {
 // Forward declaration for client handle
 typedef void* firebolt_client_handle_t;
 
+// Include common version info
+#include "firebolt/c/firebolt_version.h"
+
 // ============================================================================
 // Model Structs
 // ============================================================================
@@ -64,10 +67,15 @@ typedef struct {
 // Event: onUtteranceEvent
 typedef void (*firebolt_speechsynthesis_on_utterance_event_callback_t)(const firebolt_speechsynthesis_utterance_event_t* event_data, bool cancelled, void* user_data);
 
+// Interface version: 9.0
+#define FIREBOLT_SPEECHSYNTHESIS_VERSION 9.0
+
 typedef void* firebolt_speechsynthesis_handle_t;
 
 firebolt_speechsynthesis_handle_t firebolt_speechsynthesis_create(firebolt_client_handle_t client);
 void firebolt_speechsynthesis_destroy(firebolt_speechsynthesis_handle_t handle);
+
+firebolt_version_info_t* firebolt_speechsynthesis_get_version_info();
 
 bool firebolt_speechsynthesis_voices(firebolt_speechsynthesis_handle_t handle, uint64_t* out);
 

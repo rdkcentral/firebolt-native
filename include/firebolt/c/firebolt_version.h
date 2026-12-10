@@ -1,0 +1,51 @@
+/*
+ * If not stated otherwise in this file or this component's LICENSE file the
+ * following copyright and licenses apply:
+ *
+ * Copyright 2026 RDK Management.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#ifndef FIREBOLT_C_VERSION_H
+#define FIREBOLT_C_VERSION_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// ============================================================================
+// Common Version Info
+// ============================================================================
+
+// Common version info struct (shared across all interfaces)
+typedef struct {
+    uint32_t api_version;      // C API version number
+    uint32_t spec_version;    // Spec version from OpenSpec
+    uint32_t abi_version;     // ABI version for compatibility
+    uint32_t feature_flags;    // Feature flags for optional capabilities
+} firebolt_version_info_t;
+
+// Feature flags
+#define FIREBOLT_FEATURE_ASYNC  (1 << 0)  // Async operations supported
+#define FIREBOLT_FEATURE_EVENTS (1 << 1) // Event subscriptions supported
+
+// C API version
+#define FIREBOLT_C_API_VERSION 1
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // FIREBOLT_C_VERSION_H

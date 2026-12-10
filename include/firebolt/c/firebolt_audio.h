@@ -33,6 +33,9 @@ extern "C" {
 // Forward declaration for client handle
 typedef void* firebolt_client_handle_t;
 
+// Include common version info
+#include "firebolt/c/firebolt_version.h"
+
 // ============================================================================
 // Model Structs
 // ============================================================================
@@ -61,10 +64,15 @@ typedef void (*firebolt_audio_on_volume_changed_callback_t)(uint64_t event_data,
 // Event: onMuteChanged
 typedef void (*firebolt_audio_on_mute_changed_callback_t)(bool event_data, bool cancelled, void* user_data);
 
+// Interface version: 9.0
+#define FIREBOLT_AUDIO_VERSION 9.0
+
 typedef void* firebolt_audio_handle_t;
 
 firebolt_audio_handle_t firebolt_audio_create(firebolt_client_handle_t client);
 void firebolt_audio_destroy(firebolt_audio_handle_t handle);
+
+firebolt_version_info_t* firebolt_audio_get_version_info();
 
 bool firebolt_audio_get_volume(firebolt_audio_handle_t handle, uint64_t* out);
 

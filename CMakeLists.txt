@@ -130,6 +130,11 @@ endif()
 # Integration tests (includes both Eyil-dependent and WebSocket-only tests)
 add_subdirectory(tests/integration)
 
+# C API tests (C++ tests for C API wrapper library)
+if(EXISTS ${CMAKE_SOURCE_DIR}/tests/c/CMakeLists.txt)
+    add_subdirectory(tests/c)
+endif()
+
 # Custom command to run the header generator
 # Usage: cmake --build . --target generate-headers
 add_custom_target(generate-headers

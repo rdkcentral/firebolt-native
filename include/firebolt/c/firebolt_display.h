@@ -33,6 +33,9 @@ extern "C" {
 // Forward declaration for client handle
 typedef void* firebolt_client_handle_t;
 
+// Include common version info
+#include "firebolt/c/firebolt_version.h"
+
 // ============================================================================
 // Model Structs
 // ============================================================================
@@ -67,10 +70,15 @@ typedef struct {
 } firebolt_display_resolution_t;
 
 
+// Interface version: 9.0
+#define FIREBOLT_DISPLAY_VERSION 9.0
+
 typedef void* firebolt_display_handle_t;
 
 firebolt_display_handle_t firebolt_display_create(firebolt_client_handle_t client);
 void firebolt_display_destroy(firebolt_display_handle_t handle);
+
+firebolt_version_info_t* firebolt_display_get_version_info();
 
 bool firebolt_display_size(firebolt_display_handle_t handle, firebolt_display_physical_size_t* out);
 

@@ -33,6 +33,9 @@ extern "C" {
 // Forward declaration for client handle
 typedef void* firebolt_client_handle_t;
 
+// Include common version info
+#include "firebolt/c/firebolt_version.h"
+
 // ============================================================================
 // Model Structs
 // ============================================================================
@@ -76,8 +79,7 @@ typedef struct {
 
 // Model: VoicesResult
 typedef struct {
-    uint32_t voices_count;
-    const char* voices[10];
+    const char* voices;  // Array as string (comma-separated or JSON)
     uint64_t status;
     bool success;
 } firebolt_texttospeech_voices_result_t;
@@ -106,10 +108,15 @@ typedef void (*firebolt_texttospeech_on_network_error_callback_t)(uint64_t event
 // Event: onPlaybackError
 typedef void (*firebolt_texttospeech_on_playback_error_callback_t)(uint64_t event_data, bool cancelled, void* user_data);
 
+// Interface version: 9.0
+#define FIREBOLT_TEXTTOSPEECH_VERSION 9.0
+
 typedef void* firebolt_texttospeech_handle_t;
 
 firebolt_texttospeech_handle_t firebolt_texttospeech_create(firebolt_client_handle_t client);
 void firebolt_texttospeech_destroy(firebolt_texttospeech_handle_t handle);
+
+firebolt_version_info_t* firebolt_texttospeech_get_version_info();
 
 bool firebolt_texttospeech_speak(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_speak_result_t* out);
 

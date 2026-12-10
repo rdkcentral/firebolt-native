@@ -17,7 +17,7 @@
  */
 
 #include "firebolt/c/firebolt_client.h"
-#include "firebolt/c/FireboltTransport.h"
+#include "firebolt/c/firebolt_transport.h"
 #include "firebolt/core/FireboltClient.h"
 #include "firebolt/IFireboltTextTransport.h"
 #include <unordered_map>
@@ -31,7 +31,6 @@ namespace {
     // Global handle maps (simple implementation, can upgrade to thread-local later)
     static std::unordered_map<firebolt_client_handle_t, firebolt::core::FireboltClient*> g_clientMap;
     static std::unordered_map<firebolt_text_transport_handle_t, firebolt::IFireboltTextTransport*> g_textTransportMap;
-    static std::unordered_map<firebolt_buffer_transport_handle_t, firebolt::IFireboltBufferTransport*> g_bufferTransportMap;
     
     static uint64_t g_nextHandle = 1;
 }

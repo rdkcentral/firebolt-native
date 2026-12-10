@@ -112,10 +112,9 @@ def generate_c_structs(module: Dict[str, Any], module_lower: str) -> str:
                 # Fixed-size array for C struct
                 items_def = prop.get("items", {"type": "string"})
                 item_c_type = map_c_type(items_def, True)
-                # Use a reasonable fixed size (e.g., 10)
-                array_size = 10
-                code_lines.append(f"    uint32_t {prop_name}_count;")
-                code_lines.append(f"    {item_c_type} {prop_name}[{array_size}];")
+                # Use string representation for arrays instead of fixed-size arrays
+                # This avoids the fixed-size limitation and allows dynamic sizing
+                code_lines.append(f"    const char* {prop_name};  // Array as string (comma-separated or JSON)")
             elif prop_type == "object" and "properties" in prop:
                 # Nested object - use opaque handle
                 code_lines.append(f"    uint64_t {prop_name};  // Opaque handle for nested object")
@@ -152,13 +151,21 @@ def generate_interface_declarations(module: Dict[str, Any], module_lower: str) -
     
     # Handle typedef for interface handle
     module_name = module["module"]
+    module_version = module.get("version", "1.0")
     interface_handle = f"firebolt_{module_lower}_handle_t"
+    code_lines.append(f"// Interface version: {module_version}")
+    code_lines.append(f"#define FIREBOLT_{module_lower.upper()}_VERSION {module_version}")
+    code_lines.append(f"")
     code_lines.append(f"typedef void* {interface_handle};")
     code_lines.append("")
     
     # Lifecycle functions
     code_lines.append(f"{interface_handle} firebolt_{module_lower}_create(firebolt_client_handle_t client);")
     code_lines.append(f"void firebolt_{module_lower}_destroy({interface_handle} handle);")
+    code_lines.append("")
+    
+    # Version info function - uses common struct from firebolt_version.h
+    code_lines.append(f"firebolt_version_info_t* firebolt_{module_lower}_get_version_info();")
     code_lines.append("")
     
     # Method declarations with struct out-parameters
@@ -331,6 +338,9 @@ extern "C" {{
 // Forward declaration for client handle
 typedef void* firebolt_client_handle_t;
 
+// Include common version info
+#include "firebolt/c/firebolt_version.h"
+
 // ============================================================================
 // Model Structs
 // ============================================================================
@@ -373,6 +383,7 @@ typedef void* firebolt_client_handle_t;
 
 def generate_handle_management(module_lower: str) -> str:
     """Generate handle management code."""
+    interface_handle = f"firebolt_{module_lower}_handle_t"
     return f"""// ============================================================================
 // Handle Management
 // ============================================================================
@@ -380,7 +391,7 @@ def generate_handle_management(module_lower: str) -> str:
 namespace {{
     // Global handle maps for {module_lower}
     static std::unordered_map<uint64_t, void*> g_handleMap;
-    static std::unordered_map<{module_lower}Handle, void*> g_interfaceMap;
+    static std::unordered_map<{interface_handle}, void*> g_interfaceMap;
     static uint64_t g_nextHandle = 1;
 }}
 
@@ -427,15 +438,41 @@ def generate_method_implementations(module: Dict[str, Any], module_lower: str, m
         if result_def is None:
             result_def = {"type": "void"}
         
-        result_type = map_c_type(result_def, True)
+        # Check for $ref first
+        ref = result_def.get("$ref") if isinstance(result_def, dict) else None
+        if ref:
+            struct_name = get_struct_name_from_ref(ref, module_lower)
+            code_lines.append(f"// Method: {action_name}")
+            code_lines.append(f"bool firebolt_{module_lower}_{method_name_c}(firebolt_{module_lower}_handle_t handle, {struct_name}* out)")
+            code_lines.append(f"{{")
+            code_lines.append(f"    // TODO: Call C++ implementation and fill out struct")
+            code_lines.append(f"    return false;  // Placeholder")
+            code_lines.append(f"}}")
+        else:
+            result_type = result_def.get("type", "void")
+            if result_type == "object" and "properties" in result_def:
+                struct_name = f"firebolt_{module_lower}_{to_c_identifier(action_name)}_t"
+                code_lines.append(f"// Method: {action_name}")
+                code_lines.append(f"bool firebolt_{module_lower}_{method_name_c}(firebolt_{module_lower}_handle_t handle, {struct_name}* out)")
+                code_lines.append(f"{{")
+                code_lines.append(f"    // TODO: Call C++ implementation and fill out struct")
+                code_lines.append(f"    return false;  // Placeholder")
+                code_lines.append(f"}}")
+            elif result_type == "void":
+                code_lines.append(f"// Method: {action_name}")
+                code_lines.append(f"void firebolt_{module_lower}_{method_name_c}(firebolt_{module_lower}_handle_t handle)")
+                code_lines.append(f"{{")
+                code_lines.append(f"    // TODO: Call C++ implementation")
+                code_lines.append(f"}}")
+            else:
+                c_type = map_c_type(result_def, True)
+                code_lines.append(f"// Method: {action_name}")
+                code_lines.append(f"bool firebolt_{module_lower}_{method_name_c}(firebolt_{module_lower}_handle_t handle, {c_type}* out)")
+                code_lines.append(f"{{")
+                code_lines.append(f"    // TODO: Call C++ implementation and set out value")
+                code_lines.append(f"    return false;  // Placeholder")
+                code_lines.append(f"}}")
         
-        # Generate implementation
-        code_lines.append(f"// Method: {action_name}")
-        code_lines.append(f"{result_type} firebolt_{module_lower}_{method_name_c}(firebolt_{module_lower}_handle_t handle)")
-        code_lines.append(f"{{")
-        code_lines.append(f"    // TODO: Call C++ implementation and return result")
-        code_lines.append(f"    return 0;  // Placeholder")
-        code_lines.append(f"}}")
         code_lines.append("")
     
     for prop in properties:
@@ -449,14 +486,35 @@ def generate_method_implementations(module: Dict[str, Any], module_lower: str, m
         if result_def is None:
             result_def = {"type": "string"}
         
-        result_type = map_c_type(result_def, True)
+        # Check for $ref first
+        ref = result_def.get("$ref") if isinstance(result_def, dict) else None
+        if ref:
+            struct_name = get_struct_name_from_ref(ref, module_lower)
+            code_lines.append(f"// Property: {prop_name}")
+            code_lines.append(f"bool firebolt_{module_lower}_{method_name_c}(firebolt_{module_lower}_handle_t handle, {struct_name}* out)")
+            code_lines.append(f"{{")
+            code_lines.append(f"    // TODO: Call C++ implementation and fill out struct")
+            code_lines.append(f"    return false;  // Placeholder")
+            code_lines.append(f"}}")
+        else:
+            result_type = result_def.get("type", "void")
+            if result_type == "object" and "properties" in result_def:
+                struct_name = f"firebolt_{module_lower}_{to_c_identifier(prop_name)}_t"
+                code_lines.append(f"// Property: {prop_name}")
+                code_lines.append(f"bool firebolt_{module_lower}_{method_name_c}(firebolt_{module_lower}_handle_t handle, {struct_name}* out)")
+                code_lines.append(f"{{")
+                code_lines.append(f"    // TODO: Call C++ implementation and fill out struct")
+                code_lines.append(f"    return false;  // Placeholder")
+                code_lines.append(f"}}")
+            else:
+                c_type = map_c_type(result_def, True)
+                code_lines.append(f"// Property: {prop_name}")
+                code_lines.append(f"bool firebolt_{module_lower}_{method_name_c}(firebolt_{module_lower}_handle_t handle, {c_type}* out)")
+                code_lines.append(f"{{")
+                code_lines.append(f"    // TODO: Call C++ implementation and set out value")
+                code_lines.append(f"    return false;  // Placeholder")
+                code_lines.append(f"}}")
         
-        code_lines.append(f"// Property: {prop_name}")
-        code_lines.append(f"{result_type} firebolt_{module_lower}_{method_name_c}(firebolt_{module_lower}_handle_t handle)")
-        code_lines.append(f"{{")
-        code_lines.append(f"    // TODO: Call C++ implementation and return result")
-        code_lines.append(f"    return 0;  // Placeholder")
-        code_lines.append(f"}}")
         code_lines.append("")
     
     return "\n".join(code_lines)

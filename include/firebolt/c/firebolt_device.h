@@ -33,6 +33,9 @@ extern "C" {
 // Forward declaration for client handle
 typedef void* firebolt_client_handle_t;
 
+// Include common version info
+#include "firebolt/c/firebolt_version.h"
+
 // ============================================================================
 // Model Structs
 // ============================================================================
@@ -71,10 +74,15 @@ typedef void (*firebolt_device_on_hdr_changed_callback_t)(const firebolt_device_
 // Event: onDolbyAtmosExperienceAvailableChanged
 typedef void (*firebolt_device_on_dolby_atmos_experience_available_changed_callback_t)(bool event_data, bool cancelled, void* user_data);
 
+// Interface version: 9.0
+#define FIREBOLT_DEVICE_VERSION 9.0
+
 typedef void* firebolt_device_handle_t;
 
 firebolt_device_handle_t firebolt_device_create(firebolt_client_handle_t client);
 void firebolt_device_destroy(firebolt_device_handle_t handle);
+
+firebolt_version_info_t* firebolt_device_get_version_info();
 
 bool firebolt_device_uid(firebolt_device_handle_t handle, const char** out);
 

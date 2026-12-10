@@ -29,7 +29,7 @@
 namespace {
     // Global handle maps for localization
     static std::unordered_map<uint64_t, void*> g_handleMap;
-    static std::unordered_map<localizationHandle, void*> g_interfaceMap;
+    static std::unordered_map<firebolt_localization_handle_t, void*> g_interfaceMap;
     static uint64_t g_nextHandle = 1;
 }
 
@@ -58,31 +58,31 @@ void firebolt_localization_destroy(firebolt_localization_handle_t handle)
 
 
 // Property: country
-const char* firebolt_localization_get_country(firebolt_localization_handle_t handle)
+bool firebolt_localization_get_country(firebolt_localization_handle_t handle, const char** out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 // Property: preferredAudioLanguages
-uint64_t firebolt_localization_get_preferred_audio_languages(firebolt_localization_handle_t handle)
+bool firebolt_localization_get_preferred_audio_languages(firebolt_localization_handle_t handle, uint64_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 // Property: presentationLanguage
-const char* firebolt_localization_get_presentation_language(firebolt_localization_handle_t handle)
+bool firebolt_localization_get_presentation_language(firebolt_localization_handle_t handle, const char** out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 // Property: timeZone
-const char* firebolt_localization_get_time_zone(firebolt_localization_handle_t handle)
+bool firebolt_localization_get_time_zone(firebolt_localization_handle_t handle, const char** out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 } // extern "C"

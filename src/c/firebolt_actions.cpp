@@ -29,7 +29,7 @@
 namespace {
     // Global handle maps for actions
     static std::unordered_map<uint64_t, void*> g_handleMap;
-    static std::unordered_map<actionsHandle, void*> g_interfaceMap;
+    static std::unordered_map<firebolt_actions_handle_t, void*> g_interfaceMap;
     static uint64_t g_nextHandle = 1;
 }
 
@@ -58,17 +58,16 @@ void firebolt_actions_destroy(firebolt_actions_handle_t handle)
 
 
 // Method: start
-const char* firebolt_actions_start(firebolt_actions_handle_t handle)
+void firebolt_actions_start(firebolt_actions_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 // Property: intent
-uint64_t firebolt_actions_get_intent(firebolt_actions_handle_t handle)
+bool firebolt_actions_get_intent(firebolt_actions_handle_t handle, firebolt_actions_intent_payload_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 } // extern "C"

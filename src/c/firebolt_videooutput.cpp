@@ -29,7 +29,7 @@
 namespace {
     // Global handle maps for videooutput
     static std::unordered_map<uint64_t, void*> g_handleMap;
-    static std::unordered_map<videooutputHandle, void*> g_interfaceMap;
+    static std::unordered_map<firebolt_videooutput_handle_t, void*> g_interfaceMap;
     static uint64_t g_nextHandle = 1;
 }
 
@@ -58,73 +58,73 @@ void firebolt_videooutput_destroy(firebolt_videooutput_handle_t handle)
 
 
 // Property: resolution
-uint64_t firebolt_videooutput_get_resolution(firebolt_videooutput_handle_t handle)
+bool firebolt_videooutput_get_resolution(firebolt_videooutput_handle_t handle, firebolt_videooutput_video_resolution_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 // Property: hdcp
-uint64_t firebolt_videooutput_get_hdcp(firebolt_videooutput_handle_t handle)
+bool firebolt_videooutput_get_hdcp(firebolt_videooutput_handle_t handle, firebolt_videooutput_hdcp_type_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 // Property: cecState
-uint64_t firebolt_videooutput_get_cec_state(firebolt_videooutput_handle_t handle)
+bool firebolt_videooutput_get_cec_state(firebolt_videooutput_handle_t handle, firebolt_videooutput_cec_state_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 // Property: refreshRate
-uint64_t firebolt_videooutput_get_refresh_rate(firebolt_videooutput_handle_t handle)
+bool firebolt_videooutput_get_refresh_rate(firebolt_videooutput_handle_t handle, firebolt_videooutput_refresh_rate_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 // Property: colorDepth
-uint64_t firebolt_videooutput_get_color_depth(firebolt_videooutput_handle_t handle)
+bool firebolt_videooutput_get_color_depth(firebolt_videooutput_handle_t handle, firebolt_videooutput_color_depth_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 // Property: colorFormat
-uint64_t firebolt_videooutput_get_color_format(firebolt_videooutput_handle_t handle)
+bool firebolt_videooutput_get_color_format(firebolt_videooutput_handle_t handle, firebolt_videooutput_color_format_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 // Property: colorimetry
-uint64_t firebolt_videooutput_get_colorimetry(firebolt_videooutput_handle_t handle)
+bool firebolt_videooutput_get_colorimetry(firebolt_videooutput_handle_t handle, firebolt_videooutput_colorimetry_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 // Property: dynamicRange
-uint64_t firebolt_videooutput_get_dynamic_range(firebolt_videooutput_handle_t handle)
+bool firebolt_videooutput_get_dynamic_range(firebolt_videooutput_handle_t handle, firebolt_videooutput_dynamic_range_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 // Property: quantizationRange
-uint64_t firebolt_videooutput_get_quantization_range(firebolt_videooutput_handle_t handle)
+bool firebolt_videooutput_get_quantization_range(firebolt_videooutput_handle_t handle, firebolt_videooutput_quantization_range_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 // Property: followSourceFrameRate
-uint64_t firebolt_videooutput_get_follow_source_frame_rate(firebolt_videooutput_handle_t handle)
+bool firebolt_videooutput_get_follow_source_frame_rate(firebolt_videooutput_handle_t handle, firebolt_videooutput_follow_source_frame_rate_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 } // extern "C"

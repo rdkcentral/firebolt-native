@@ -33,6 +33,9 @@ extern "C" {
 // Forward declaration for client handle
 typedef void* firebolt_client_handle_t;
 
+// Include common version info
+#include "firebolt/c/firebolt_version.h"
+
 // ============================================================================
 // Model Structs
 // ============================================================================
@@ -57,8 +60,7 @@ typedef void* firebolt_client_handle_t;
 // Model: ClosedCaptionsSettings
 typedef struct {
     bool enabled;
-    uint32_t preferredLanguages_count;
-    const char* preferredLanguages[10];
+    const char* preferredLanguages;  // Array as string (comma-separated or JSON)
 } firebolt_accessibility_closed_captions_settings_t;
 
 // Model: VoiceGuidanceSettings
@@ -80,10 +82,15 @@ typedef void (*firebolt_accessibility_on_high_contrast_u_i_changed_callback_t)(b
 // Event: onVoiceGuidanceSettingsChanged
 typedef void (*firebolt_accessibility_on_voice_guidance_settings_changed_callback_t)(const firebolt_accessibility_voice_guidance_settings_t* event_data, bool cancelled, void* user_data);
 
+// Interface version: 9.0
+#define FIREBOLT_ACCESSIBILITY_VERSION 9.0
+
 typedef void* firebolt_accessibility_handle_t;
 
 firebolt_accessibility_handle_t firebolt_accessibility_create(firebolt_client_handle_t client);
 void firebolt_accessibility_destroy(firebolt_accessibility_handle_t handle);
+
+firebolt_version_info_t* firebolt_accessibility_get_version_info();
 
 bool firebolt_accessibility_get_audio_description(firebolt_accessibility_handle_t handle, bool* out);
 

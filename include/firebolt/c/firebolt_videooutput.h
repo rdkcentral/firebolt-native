@@ -33,6 +33,9 @@ extern "C" {
 // Forward declaration for client handle
 typedef void* firebolt_client_handle_t;
 
+// Include common version info
+#include "firebolt/c/firebolt_version.h"
+
 // ============================================================================
 // Model Structs
 // ============================================================================
@@ -66,10 +69,15 @@ typedef void (*firebolt_videooutput_on_resolution_changed_callback_t)(const fire
 // Event: onHdcpChanged
 typedef void (*firebolt_videooutput_on_hdcp_changed_callback_t)(const firebolt_videooutput_hdcp_type_t* event_data, bool cancelled, void* user_data);
 
+// Interface version: 9.0
+#define FIREBOLT_VIDEOOUTPUT_VERSION 9.0
+
 typedef void* firebolt_videooutput_handle_t;
 
 firebolt_videooutput_handle_t firebolt_videooutput_create(firebolt_client_handle_t client);
 void firebolt_videooutput_destroy(firebolt_videooutput_handle_t handle);
+
+firebolt_version_info_t* firebolt_videooutput_get_version_info();
 
 bool firebolt_videooutput_get_resolution(firebolt_videooutput_handle_t handle, firebolt_videooutput_video_resolution_t* out);
 

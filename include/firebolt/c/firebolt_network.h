@@ -33,6 +33,9 @@ extern "C" {
 // Forward declaration for client handle
 typedef void* firebolt_client_handle_t;
 
+// Include common version info
+#include "firebolt/c/firebolt_version.h"
+
 // ============================================================================
 // Model Structs
 // ============================================================================
@@ -63,10 +66,15 @@ typedef struct {
 // Event: onConnectedChanged
 typedef void (*firebolt_network_on_connected_changed_callback_t)(bool event_data, bool cancelled, void* user_data);
 
+// Interface version: 9.0
+#define FIREBOLT_NETWORK_VERSION 9.0
+
 typedef void* firebolt_network_handle_t;
 
 firebolt_network_handle_t firebolt_network_create(firebolt_client_handle_t client);
 void firebolt_network_destroy(firebolt_network_handle_t handle);
+
+firebolt_version_info_t* firebolt_network_get_version_info();
 
 bool firebolt_network_get_connected(firebolt_network_handle_t handle, bool* out);
 

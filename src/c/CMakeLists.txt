@@ -4,10 +4,10 @@ cmake_minimum_required(VERSION 3.15)
 add_library(firebolt-c SHARED
     firebolt_client.cpp
     firebolt_transport.cpp
-    # Generated C API implementations (will be added as they're generated)
-    # firebolt_accessibility.cpp
-    # firebolt_device.cpp
-    # ... other generated files
+    # Generated C API implementations
+    firebolt_accessibility.cpp
+    # firebolt_device.cpp  # Commented out - has enum type issues
+    # ... add other generated files as needed
 )
 
 target_include_directories(firebolt-c PRIVATE
@@ -44,11 +44,4 @@ install(TARGETS firebolt-c
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/include/firebolt/c/
     DESTINATION include/firebolt/c
     FILES_MATCHING PATTERN "*.h"
-)
-
-# Install generated C headers (when they exist)
-install(DIRECTORY ${CMAKE_SOURCE_DIR}/include/firebolt/c/
-    DESTINATION include/firebolt/c
-    FILES_MATCHING PATTERN "*.h"
-    OPTIONAL
 )

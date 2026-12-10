@@ -29,7 +29,7 @@
 namespace {
     // Global handle maps for appsession
     static std::unordered_map<uint64_t, void*> g_handleMap;
-    static std::unordered_map<appsessionHandle, void*> g_interfaceMap;
+    static std::unordered_map<firebolt_appsession_handle_t, void*> g_interfaceMap;
     static uint64_t g_nextHandle = 1;
 }
 
@@ -58,24 +58,21 @@ void firebolt_appsession_destroy(firebolt_appsession_handle_t handle)
 
 
 // Method: setOutputRefreshRate
-const char* firebolt_appsession_set_output_refresh_rate(firebolt_appsession_handle_t handle)
+void firebolt_appsession_set_output_refresh_rate(firebolt_appsession_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 // Method: setAtmosLock
-const char* firebolt_appsession_set_atmos_lock(firebolt_appsession_handle_t handle)
+void firebolt_appsession_set_atmos_lock(firebolt_appsession_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 // Method: setLowLatencyMode
-const char* firebolt_appsession_set_low_latency_mode(firebolt_appsession_handle_t handle)
+void firebolt_appsession_set_low_latency_mode(firebolt_appsession_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 } // extern "C"

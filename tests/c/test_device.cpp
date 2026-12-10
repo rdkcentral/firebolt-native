@@ -1,11 +1,15 @@
 /*
  * Test file for Device C API
+ * Tests the C API from C++
  */
 
+extern "C" {
 #include <firebolt/c/firebolt_client.h>
 #include <firebolt/c/firebolt_transport.h>
-#include <stdio.h>
-#include <assert.h>
+}
+
+#include <cstdio>
+#include <cassert>
 
 int main(void) {
     printf("Testing Device C API...\n");

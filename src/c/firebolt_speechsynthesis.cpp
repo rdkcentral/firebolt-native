@@ -29,7 +29,7 @@
 namespace {
     // Global handle maps for speechsynthesis
     static std::unordered_map<uint64_t, void*> g_handleMap;
-    static std::unordered_map<speechsynthesisHandle, void*> g_interfaceMap;
+    static std::unordered_map<firebolt_speechsynthesis_handle_t, void*> g_interfaceMap;
     static uint64_t g_nextHandle = 1;
 }
 
@@ -58,38 +58,35 @@ void firebolt_speechsynthesis_destroy(firebolt_speechsynthesis_handle_t handle)
 
 
 // Method: voices
-uint64_t firebolt_speechsynthesis_voices(firebolt_speechsynthesis_handle_t handle)
+bool firebolt_speechsynthesis_voices(firebolt_speechsynthesis_handle_t handle, uint64_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 // Method: speak
-uint64_t firebolt_speechsynthesis_speak(firebolt_speechsynthesis_handle_t handle)
+bool firebolt_speechsynthesis_speak(firebolt_speechsynthesis_handle_t handle, uint64_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and set out value
+    return false;  // Placeholder
 }
 
 // Method: cancel
-const char* firebolt_speechsynthesis_cancel(firebolt_speechsynthesis_handle_t handle)
+void firebolt_speechsynthesis_cancel(firebolt_speechsynthesis_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 // Method: pause
-const char* firebolt_speechsynthesis_pause(firebolt_speechsynthesis_handle_t handle)
+void firebolt_speechsynthesis_pause(firebolt_speechsynthesis_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 // Method: resume
-const char* firebolt_speechsynthesis_resume(firebolt_speechsynthesis_handle_t handle)
+void firebolt_speechsynthesis_resume(firebolt_speechsynthesis_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 } // extern "C"

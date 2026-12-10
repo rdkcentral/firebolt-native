@@ -29,7 +29,7 @@
 namespace {
     // Global handle maps for lifecycle2
     static std::unordered_map<uint64_t, void*> g_handleMap;
-    static std::unordered_map<lifecycle2Handle, void*> g_interfaceMap;
+    static std::unordered_map<firebolt_lifecycle2_handle_t, void*> g_interfaceMap;
     static uint64_t g_nextHandle = 1;
 }
 
@@ -58,17 +58,16 @@ void firebolt_lifecycle2_destroy(firebolt_lifecycle2_handle_t handle)
 
 
 // Method: close
-const char* firebolt_lifecycle2_close(firebolt_lifecycle2_handle_t handle)
+void firebolt_lifecycle2_close(firebolt_lifecycle2_handle_t handle)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation
 }
 
 // Method: state
-uint64_t firebolt_lifecycle2_state(firebolt_lifecycle2_handle_t handle)
+bool firebolt_lifecycle2_state(firebolt_lifecycle2_handle_t handle, firebolt_lifecycle2_lifecycle_state_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 } // extern "C"

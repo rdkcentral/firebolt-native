@@ -29,7 +29,7 @@
 namespace {
     // Global handle maps for stats
     static std::unordered_map<uint64_t, void*> g_handleMap;
-    static std::unordered_map<statsHandle, void*> g_interfaceMap;
+    static std::unordered_map<firebolt_stats_handle_t, void*> g_interfaceMap;
     static uint64_t g_nextHandle = 1;
 }
 
@@ -58,10 +58,10 @@ void firebolt_stats_destroy(firebolt_stats_handle_t handle)
 
 
 // Property: memoryUsage
-uint64_t firebolt_stats_get_memory_usage(firebolt_stats_handle_t handle)
+bool firebolt_stats_get_memory_usage(firebolt_stats_handle_t handle, firebolt_stats_memory_usage_t* out)
 {
-    // TODO: Call C++ implementation and return result
-    return 0;  // Placeholder
+    // TODO: Call C++ implementation and fill out struct
+    return false;  // Placeholder
 }
 
 } // extern "C"
