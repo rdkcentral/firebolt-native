@@ -67,7 +67,7 @@ typedef void* firebolt_appsession_handle_t;
 firebolt_appsession_handle_t firebolt_appsession_create(firebolt_client_handle_t client);
 void firebolt_appsession_destroy(firebolt_appsession_handle_t handle);
 
-const char* firebolt_appsession_get_version();
+firebolt_version_info_t* firebolt_appsession_get_version_info();
 
 void firebolt_appsession_set_output_refresh_rate(firebolt_appsession_handle_t handle);
 

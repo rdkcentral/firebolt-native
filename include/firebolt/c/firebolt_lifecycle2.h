@@ -74,7 +74,7 @@ typedef void* firebolt_lifecycle2_handle_t;
 firebolt_lifecycle2_handle_t firebolt_lifecycle2_create(firebolt_client_handle_t client);
 void firebolt_lifecycle2_destroy(firebolt_lifecycle2_handle_t handle);
 
-const char* firebolt_lifecycle2_get_version();
+firebolt_version_info_t* firebolt_lifecycle2_get_version_info();
 
 void firebolt_lifecycle2_close(firebolt_lifecycle2_handle_t handle);
 

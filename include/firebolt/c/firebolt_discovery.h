@@ -67,7 +67,7 @@ typedef void* firebolt_discovery_handle_t;
 firebolt_discovery_handle_t firebolt_discovery_create(firebolt_client_handle_t client);
 void firebolt_discovery_destroy(firebolt_discovery_handle_t handle);
 
-const char* firebolt_discovery_get_version();
+firebolt_version_info_t* firebolt_discovery_get_version_info();
 
 void firebolt_discovery_watched(firebolt_discovery_handle_t handle);
 

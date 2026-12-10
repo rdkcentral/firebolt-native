@@ -164,8 +164,8 @@ def generate_interface_declarations(module: Dict[str, Any], module_lower: str) -
     code_lines.append(f"void firebolt_{module_lower}_destroy({interface_handle} handle);")
     code_lines.append("")
     
-    # Version info function - returns version string
-    code_lines.append(f"const char* firebolt_{module_lower}_get_version();")
+    # Version info function - uses common struct from firebolt_version.h
+    code_lines.append(f"firebolt_version_info_t* firebolt_{module_lower}_get_version_info();")
     code_lines.append("")
     
     # Method declarations with struct out-parameters

@@ -77,7 +77,7 @@ typedef void* firebolt_videooutput_handle_t;
 firebolt_videooutput_handle_t firebolt_videooutput_create(firebolt_client_handle_t client);
 void firebolt_videooutput_destroy(firebolt_videooutput_handle_t handle);
 
-const char* firebolt_videooutput_get_version();
+firebolt_version_info_t* firebolt_videooutput_get_version_info();
 
 bool firebolt_videooutput_get_resolution(firebolt_videooutput_handle_t handle, firebolt_videooutput_video_resolution_t* out);
 

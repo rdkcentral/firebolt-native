@@ -69,7 +69,7 @@ typedef void* firebolt_presentation_handle_t;
 firebolt_presentation_handle_t firebolt_presentation_create(firebolt_client_handle_t client);
 void firebolt_presentation_destroy(firebolt_presentation_handle_t handle);
 
-const char* firebolt_presentation_get_version();
+firebolt_version_info_t* firebolt_presentation_get_version_info();
 
 bool firebolt_presentation_get_focused(firebolt_presentation_handle_t handle, bool* out);
 

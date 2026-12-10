@@ -73,7 +73,7 @@ typedef void* firebolt_advertising_handle_t;
 firebolt_advertising_handle_t firebolt_advertising_create(firebolt_client_handle_t client);
 void firebolt_advertising_destroy(firebolt_advertising_handle_t handle);
 
-const char* firebolt_advertising_get_version();
+firebolt_version_info_t* firebolt_advertising_get_version_info();
 
 bool firebolt_advertising_advertising_id(firebolt_advertising_handle_t handle, firebolt_advertising_advertising_id_t* out);
 

@@ -74,7 +74,7 @@ typedef void* firebolt_actions_handle_t;
 firebolt_actions_handle_t firebolt_actions_create(firebolt_client_handle_t client);
 void firebolt_actions_destroy(firebolt_actions_handle_t handle);
 
-const char* firebolt_actions_get_version();
+firebolt_version_info_t* firebolt_actions_get_version_info();
 
 void firebolt_actions_start(firebolt_actions_handle_t handle);
 

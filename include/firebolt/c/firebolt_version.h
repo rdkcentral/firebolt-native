@@ -31,13 +31,16 @@ extern "C" {
 
 // Common version info struct (shared across all interfaces)
 typedef struct {
-    uint32_t api_version;      // Interface version (increments on breaking changes)
-    char feature_flags;        // Feature flags for optional capabilities
+    uint32_t api_version;      // Packed semver (MAJOR << 16 | MINOR << 8 | PATCH)
+    const char* feature_flags; // Feature flags string (e.g., "AE" for async+events)
 } firebolt_version_info_t;
 
 // Feature flags
 #define FIREBOLT_FEATURE_ASYNC  (1 << 0)  // Async operations supported
 #define FIREBOLT_FEATURE_EVENTS (1 << 1) // Event subscriptions supported
+
+// Semver packing helper: FIREBOLT_PACK_VERSION(major, minor, patch)
+#define FIREBOLT_PACK_VERSION(major, minor, patch) ((major) << 16 | (minor) << 8 | (patch))
 
 // Get version info as a string (format: "version,flags")
 const char* firebolt_get_version_string();
