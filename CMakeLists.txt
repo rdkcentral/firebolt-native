@@ -85,6 +85,9 @@ if(BUILD_WITH_EYIL)
     add_subdirectory(src/media)
 endif()
 
+# C API wrapper library
+add_subdirectory(src/c)
+
 # Transports
 add_subdirectory(transports/example)
 if(BUILD_WITH_EYIL)

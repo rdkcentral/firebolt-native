@@ -13,103 +13,26 @@ from typing import Dict, List, Any, Optional
 import yaml
 from jinja2 import Environment, FileSystemLoader
 
-
-# Type mapping from spec types to C++ types
-TYPE_MAP = {
-    "bool": "bool",
-    "boolean": "bool",
-    "string": "std::string",
-    "integer": "uint64_t",
-    "unsigned": "uint64_t",
-    "double": "double",
-    "number": "double",
-}
-
-
-def sanitize_identifier(wire_value) -> str:
-    """
-    Convert wire value to safe C++ identifier.
-    Example: "app:adult" -> AppAdult, "hdcp2.2" -> Hdcp2_2, 0 -> _0
-    """
-    # Convert to string if it's not already
-    wire_value = str(wire_value)
-    
-    # Replace non-alphanumeric characters with underscores
-    safe = ""
-    for i, c in enumerate(wire_value):
-        if c.isalnum():
-            safe += c.upper() if i == 0 else c
-        else:
-            safe += "_"
-    # Prefix with underscore if starts with digit
-    if safe and safe[0].isdigit():
-        safe = "_" + safe
-    return safe
-
-
-def strip_event_prefix(event_name: str) -> str:
-    """
-    Strip the leading "on" prefix from event names.
-    Example: "onInterfaceConfigChanged" -> "InterfaceConfigChanged"
-    """
-    if event_name.startswith("on") and len(event_name) > 2:
-        return event_name[2:]
-    return event_name
-
-
-def is_enum_type(type_def: Dict[str, Any], module_types: List[Dict[str, Any]] = None) -> bool:
-    """Check if a type definition references an enum type."""
-    if module_types is None:
-        module_types = []
-    
-    # Handle references first - check both top-level and nested under "type"
-    ref = None
-    if "$ref" in type_def:
-        ref = type_def["$ref"]
-    elif "type" in type_def and isinstance(type_def["type"], dict) and "$ref" in type_def["type"]:
-        ref = type_def["type"]["$ref"]
-    
-    if ref:
-        # Handle local references like "#/types/SomeType"
-        if ref.startswith("#/types/"):
-            type_name = ref.replace("#/types/", "")
-            for type_info in module_types:
-                if type_info.get("name") == type_name and type_info.get("kind") == "enum":
-                    return True
-        # Handle shared references
-        elif ref.startswith("shared:"):
-            type_name = ref.replace("shared:", "")
-            for type_info in module_types:
-                if type_info.get("name") == type_name and type_info.get("kind") == "enum":
-                    return True
-    
-    return False
-
-
-def is_enum_array_type(type_def: Dict[str, Any], module_types: List[Dict[str, Any]] = None) -> bool:
-    """Check if a type definition references an array of enum types."""
-    if module_types is None:
-        module_types = []
-    
-    if not isinstance(type_def, dict):
-        return False
-    
-    if type_def.get("type") != "array":
-        return False
-    
-    items_def = type_def.get("items", {})
-    # Handle both string and object formats for items
-    if isinstance(items_def, str):
-        items_def = {"type": items_def}
-    
-    ref = items_def.get("$ref", "")
-    if ref and ref.startswith("#/types/"):
-        type_name = ref.replace("#/types/", "")
-        for type_info in module_types:
-            if type_info.get("name") == type_name and type_info.get("kind") == "enum":
-                return True
-    
-    return False
+# Import shared utilities
+from openspec_utils import (
+    TYPE_MAP,
+    sanitize_identifier,
+    strip_event_prefix,
+    is_enum_type,
+    is_enum_array_type,
+    map_type,
+    map_result_type,
+    get_nested_object_name,
+    get_request_model_name,
+    get_result_model_name,
+    get_payload_model_name,
+    format_constraint,
+    parse_spec_file,
+    has_shared_types,
+    filter_by_platform,
+    filter_api_by_platform,
+    is_enum_numeric,
+)
 
 
 def map_type(type_def: Dict[str, Any], required: bool = True, module_types: List[Dict[str, Any]] = None, parent_name: str = None, field_name: str = None) -> str:

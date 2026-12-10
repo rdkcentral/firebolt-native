@@ -2,6 +2,29 @@
 
 This repository contains the Firebolt C++ client library for multiple surfaces.
 
+## C API
+
+In addition to the C++ API, this project provides an ABI-stable C API for binary compatibility across library updates. See [`include/firebolt/c/README.md`](include/firebolt/c/README.md) for details on using the C API.
+
+### C API Quick Start
+
+```c
+#include <firebolt/c/FireboltClient.h>
+#include <firebolt/c/FireboltTransport.h>
+
+firebolt_text_transport_handle_t transport = firebolt_text_transport_create();
+firebolt_client_handle_t client = firebolt_client_create(transport);
+// ... use C API ...
+firebolt_client_destroy(client);
+firebolt_text_transport_destroy(transport);
+```
+
+The C API uses:
+- Standard C naming conventions (lowercase with underscores)
+- Opaque handles for ABI stability
+- C structs for simple models, handles for complex models
+- Separate generator: `scripts/generate_c_headers.py`
+
 ## Project Structure
 
 ```
