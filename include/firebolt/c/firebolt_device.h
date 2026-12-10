@@ -82,7 +82,7 @@ typedef void* firebolt_device_handle_t;
 firebolt_device_handle_t firebolt_device_create(firebolt_client_handle_t client);
 void firebolt_device_destroy(firebolt_device_handle_t handle);
 
-firebolt_version_info_t* firebolt_device_get_version_info();
+const char* firebolt_device_get_version();
 
 bool firebolt_device_uid(firebolt_device_handle_t handle, const char** out);
 

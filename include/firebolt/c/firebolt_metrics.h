@@ -67,7 +67,7 @@ typedef void* firebolt_metrics_handle_t;
 firebolt_metrics_handle_t firebolt_metrics_create(firebolt_client_handle_t client);
 void firebolt_metrics_destroy(firebolt_metrics_handle_t handle);
 
-firebolt_version_info_t* firebolt_metrics_get_version_info();
+const char* firebolt_metrics_get_version();
 
 void firebolt_metrics_ready(firebolt_metrics_handle_t handle);
 

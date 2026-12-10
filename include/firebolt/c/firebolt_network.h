@@ -74,7 +74,7 @@ typedef void* firebolt_network_handle_t;
 firebolt_network_handle_t firebolt_network_create(firebolt_client_handle_t client);
 void firebolt_network_destroy(firebolt_network_handle_t handle);
 
-firebolt_version_info_t* firebolt_network_get_version_info();
+const char* firebolt_network_get_version();
 
 bool firebolt_network_get_connected(firebolt_network_handle_t handle, bool* out);
 

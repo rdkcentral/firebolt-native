@@ -74,7 +74,7 @@ typedef void* firebolt_stats_handle_t;
 firebolt_stats_handle_t firebolt_stats_create(firebolt_client_handle_t client);
 void firebolt_stats_destroy(firebolt_stats_handle_t handle);
 
-firebolt_version_info_t* firebolt_stats_get_version_info();
+const char* firebolt_stats_get_version();
 
 bool firebolt_stats_get_memory_usage(firebolt_stats_handle_t handle, firebolt_stats_memory_usage_t* out);
 

@@ -78,7 +78,7 @@ typedef void* firebolt_display_handle_t;
 firebolt_display_handle_t firebolt_display_create(firebolt_client_handle_t client);
 void firebolt_display_destroy(firebolt_display_handle_t handle);
 
-firebolt_version_info_t* firebolt_display_get_version_info();
+const char* firebolt_display_get_version();
 
 bool firebolt_display_size(firebolt_display_handle_t handle, firebolt_display_physical_size_t* out);
 

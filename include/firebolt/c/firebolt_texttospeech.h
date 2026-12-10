@@ -116,7 +116,7 @@ typedef void* firebolt_texttospeech_handle_t;
 firebolt_texttospeech_handle_t firebolt_texttospeech_create(firebolt_client_handle_t client);
 void firebolt_texttospeech_destroy(firebolt_texttospeech_handle_t handle);
 
-firebolt_version_info_t* firebolt_texttospeech_get_version_info();
+const char* firebolt_texttospeech_get_version();
 
 bool firebolt_texttospeech_speak(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_speak_result_t* out);
 

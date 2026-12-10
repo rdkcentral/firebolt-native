@@ -72,7 +72,7 @@ typedef void* firebolt_audiooutput_handle_t;
 firebolt_audiooutput_handle_t firebolt_audiooutput_create(firebolt_client_handle_t client);
 void firebolt_audiooutput_destroy(firebolt_audiooutput_handle_t handle);
 
-firebolt_version_info_t* firebolt_audiooutput_get_version_info();
+const char* firebolt_audiooutput_get_version();
 
 bool firebolt_audiooutput_get_connected_ports(firebolt_audiooutput_handle_t handle, uint64_t* out);
 

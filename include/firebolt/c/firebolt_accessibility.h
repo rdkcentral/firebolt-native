@@ -90,7 +90,7 @@ typedef void* firebolt_accessibility_handle_t;
 firebolt_accessibility_handle_t firebolt_accessibility_create(firebolt_client_handle_t client);
 void firebolt_accessibility_destroy(firebolt_accessibility_handle_t handle);
 
-firebolt_version_info_t* firebolt_accessibility_get_version_info();
+const char* firebolt_accessibility_get_version();
 
 bool firebolt_accessibility_get_audio_description(firebolt_accessibility_handle_t handle, bool* out);
 

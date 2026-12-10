@@ -78,7 +78,7 @@ typedef void* firebolt_localization_handle_t;
 firebolt_localization_handle_t firebolt_localization_create(firebolt_client_handle_t client);
 void firebolt_localization_destroy(firebolt_localization_handle_t handle);
 
-firebolt_version_info_t* firebolt_localization_get_version_info();
+const char* firebolt_localization_get_version();
 
 bool firebolt_localization_get_country(firebolt_localization_handle_t handle, const char** out);
 

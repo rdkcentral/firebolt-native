@@ -75,7 +75,7 @@ typedef void* firebolt_speechsynthesis_handle_t;
 firebolt_speechsynthesis_handle_t firebolt_speechsynthesis_create(firebolt_client_handle_t client);
 void firebolt_speechsynthesis_destroy(firebolt_speechsynthesis_handle_t handle);
 
-firebolt_version_info_t* firebolt_speechsynthesis_get_version_info();
+const char* firebolt_speechsynthesis_get_version();
 
 bool firebolt_speechsynthesis_voices(firebolt_speechsynthesis_handle_t handle, uint64_t* out);
 

@@ -31,15 +31,16 @@ extern "C" {
 
 // Common version info struct (shared across all interfaces)
 typedef struct {
-    uint32_t api_version;      // C API version number
-    uint32_t spec_version;    // Spec version from OpenSpec
-    uint32_t abi_version;     // ABI version for compatibility
-    uint32_t feature_flags;    // Feature flags for optional capabilities
+    uint32_t api_version;      // Interface version (increments on breaking changes)
+    char feature_flags;        // Feature flags for optional capabilities
 } firebolt_version_info_t;
 
 // Feature flags
 #define FIREBOLT_FEATURE_ASYNC  (1 << 0)  // Async operations supported
 #define FIREBOLT_FEATURE_EVENTS (1 << 1) // Event subscriptions supported
+
+// Get version info as a string (format: "version,flags")
+const char* firebolt_get_version_string();
 
 // C API version
 #define FIREBOLT_C_API_VERSION 1

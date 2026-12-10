@@ -72,7 +72,7 @@ typedef void* firebolt_audio_handle_t;
 firebolt_audio_handle_t firebolt_audio_create(firebolt_client_handle_t client);
 void firebolt_audio_destroy(firebolt_audio_handle_t handle);
 
-firebolt_version_info_t* firebolt_audio_get_version_info();
+const char* firebolt_audio_get_version();
 
 bool firebolt_audio_get_volume(firebolt_audio_handle_t handle, uint64_t* out);
 

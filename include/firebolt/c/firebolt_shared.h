@@ -78,7 +78,7 @@ typedef void* firebolt_shared_handle_t;
 firebolt_shared_handle_t firebolt_shared_create(firebolt_client_handle_t client);
 void firebolt_shared_destroy(firebolt_shared_handle_t handle);
 
-firebolt_version_info_t* firebolt_shared_get_version_info();
+const char* firebolt_shared_get_version();
 
 #ifdef __cplusplus
 }
