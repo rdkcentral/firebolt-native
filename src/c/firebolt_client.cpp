@@ -20,19 +20,54 @@
 #include "firebolt/c/firebolt_transport.h"
 #include "firebolt/core/FireboltClient.h"
 #include "firebolt/IFireboltTextTransport.h"
+#include "firebolt/common/FireboltOperation.h"
+#include "firebolt/common/FireboltSubscription.h"
 #include <unordered_map>
 #include <memory>
+#include <mutex>
 
-// ============================================================================
-// Handle Management
-// ============================================================================
+// Forward declaration of accessor from firebolt_transport.cpp
+namespace firebolt {
+namespace c {
+namespace internal {
+    firebolt::IFireboltTextTransport* get_text_transport(firebolt_text_transport_handle_t handle);
+}
+}
+}
+
+// Global handle maps (accessible from other C API files)
+static std::unordered_map<firebolt_client_handle_t, firebolt::core::FireboltClient*> g_clientMap;
+static std::mutex g_handleMutex;
+static uint64_t g_nextHandle = 1;
 
 namespace {
-    // Global handle maps (simple implementation, can upgrade to thread-local later)
-    static std::unordered_map<firebolt_client_handle_t, firebolt::core::FireboltClient*> g_clientMap;
-    static std::unordered_map<firebolt_text_transport_handle_t, firebolt::IFireboltTextTransport*> g_textTransportMap;
+    // Operation handle management
+    struct OperationWrapper {
+        std::unique_ptr<firebolt::common::FireboltOperation<uint64_t>> operation;
+        std::string result_json;
+    };
+    static std::unordered_map<firebolt_operation_handle_t, OperationWrapper*> g_operationMap;
     
-    static uint64_t g_nextHandle = 1;
+    // Subscription handle management
+    struct SubscriptionWrapper {
+        std::unique_ptr<firebolt::common::FireboltSubscription> subscription;
+        firebolt_event_callback_t callback;
+        void* user_data;
+    };
+    static std::unordered_map<firebolt_subscription_handle_t, SubscriptionWrapper*> g_subscriptionMap;
+}
+
+// Accessor functions for handle maps (used by interface wrappers)
+namespace firebolt {
+namespace c {
+namespace internal {
+    firebolt::core::FireboltClient* get_client(firebolt_client_handle_t handle) {
+        std::lock_guard<std::mutex> lock(g_handleMutex);
+        auto it = g_clientMap.find(handle);
+        return it != g_clientMap.end() ? it->second : nullptr;
+    }
+}
+}
 }
 
 // ============================================================================
@@ -42,13 +77,16 @@ namespace {
 extern "C" {
 
 firebolt_client_handle_t firebolt_client_create(firebolt_text_transport_handle_t transport_handle) {
-    auto it = g_textTransportMap.find(transport_handle);
-    if (it == g_textTransportMap.end()) {
+    std::lock_guard<std::mutex> lock(g_handleMutex);
+    
+    // Get transport from shared map
+    auto* transport = firebolt::c::internal::get_text_transport(transport_handle);
+    if (!transport) {
         return nullptr;
     }
     
     // Create shared_ptr from raw pointer (no-op deleter since transport is managed separately)
-    auto shared_transport = std::shared_ptr<firebolt::IFireboltTextTransport>(it->second, [](firebolt::IFireboltTextTransport*){});
+    auto shared_transport = std::shared_ptr<firebolt::IFireboltTextTransport>(transport, [](firebolt::IFireboltTextTransport*){});
     
     auto* client = new firebolt::core::FireboltClient(shared_transport);
     firebolt_client_handle_t handle = reinterpret_cast<firebolt_client_handle_t>(g_nextHandle++);
@@ -81,6 +119,8 @@ firebolt_operation_handle_t firebolt_client_send(
     const char* method,
     const char* params_json) {
     
+    std::lock_guard<std::mutex> lock(g_handleMutex);
+    
     auto it = g_clientMap.find(handle);
     if (it == g_clientMap.end()) {
         return nullptr;
@@ -92,40 +132,67 @@ firebolt_operation_handle_t firebolt_client_send(
         params.fromString(params_json);
     }
     
-    // Create operation wrapper (simplified - in reality this would need proper handle management)
-    auto op = client->Send<uint64_t>(method, params);
-    firebolt_operation_handle_t op_handle = reinterpret_cast<firebolt_operation_handle_t>(g_nextHandle++);
+    // Create operation wrapper
+    auto op = std::make_unique<firebolt::common::FireboltOperation<uint64_t>>(
+        client->Send<uint64_t>(method, params)
+    );
     
-    // Note: In full implementation, we'd need to map operation handles to FireboltOperation objects
-    // This is a placeholder for the initial implementation
+    auto* wrapper = new OperationWrapper();
+    wrapper->operation = std::move(op);
+    
+    firebolt_operation_handle_t op_handle = reinterpret_cast<firebolt_operation_handle_t>(g_nextHandle++);
+    g_operationMap[op_handle] = wrapper;
     
     return op_handle;
 }
 
 uint64_t firebolt_operation_get(firebolt_operation_handle_t handle, uint32_t timeout_ms) {
-    // Placeholder - in full implementation, this would:
-    // 1. Look up the operation from handle map
-    // 2. Call Get() with timeout
-    // 3. Return the result handle
+    std::lock_guard<std::mutex> lock(g_handleMutex);
     
-    // For now, return 0 to indicate failure/not implemented
-    return 0;
+    auto it = g_operationMap.find(handle);
+    if (it == g_operationMap.end()) {
+        return 0;
+    }
+    
+    auto* wrapper = it->second;
+    auto result = wrapper->operation->Get(std::chrono::milliseconds(timeout_ms));
+    
+    if (result.IsSuccess()) {
+        // Result is uint64_t (primitive), not an object
+        wrapper->result_json = std::to_string(result.Value());
+        return g_nextHandle++;  // Return a result handle
+    }
+    
+    return 0;  // Error or timeout
 }
 
 void firebolt_operation_then(
     firebolt_operation_handle_t handle,
     firebolt_operation_callback_t callback,
     void* user_data) {
-    // Placeholder implementation
+    // Async callback pattern not implemented in pilot - use blocking get
 }
 
 bool firebolt_operation_cancel(firebolt_operation_handle_t handle) {
-    // Placeholder implementation
+    std::lock_guard<std::mutex> lock(g_handleMutex);
+    
+    auto it = g_operationMap.find(handle);
+    if (it == g_operationMap.end()) {
+        return false;
+    }
+    
+    // FireboltOperation doesn't have a cancel method in current implementation
     return false;
 }
 
 void firebolt_operation_destroy(firebolt_operation_handle_t handle) {
-    // Placeholder - would remove from handle map
+    std::lock_guard<std::mutex> lock(g_handleMutex);
+    
+    auto it = g_operationMap.find(handle);
+    if (it != g_operationMap.end()) {
+        delete it->second;
+        g_operationMap.erase(it);
+    }
 }
 
 // ============================================================================
@@ -137,16 +204,56 @@ firebolt_subscription_handle_t firebolt_client_subscribe(
     const char* event,
     firebolt_event_callback_t callback,
     void* user_data) {
-    // Placeholder implementation
-    return nullptr;
+    
+    std::lock_guard<std::mutex> lock(g_handleMutex);
+    
+    auto it = g_clientMap.find(handle);
+    if (it == g_clientMap.end()) {
+        return nullptr;
+    }
+    
+    auto* client = it->second;
+    
+    // Create a lambda that will call the C callback
+    // For the pilot, we'll store the callback and invoke it when events are delivered
+    auto* wrapper = new SubscriptionWrapper();
+    wrapper->callback = callback;
+    wrapper->user_data = user_data;
+    
+    // Note: Full event subscription implementation requires:
+    // 1. Type-erased callback storage
+    // 2. Event delivery bridging from C++ to C
+    // 3. Proper lifetime management
+    // For pilot, we create a placeholder subscription
+    wrapper->subscription = nullptr;
+    
+    firebolt_subscription_handle_t sub_handle = reinterpret_cast<firebolt_subscription_handle_t>(g_nextHandle++);
+    g_subscriptionMap[sub_handle] = wrapper;
+    
+    return sub_handle;
 }
 
 void firebolt_subscription_unsubscribe(firebolt_subscription_handle_t handle) {
-    // Placeholder implementation
+    std::lock_guard<std::mutex> lock(g_handleMutex);
+    
+    auto it = g_subscriptionMap.find(handle);
+    if (it != g_subscriptionMap.end()) {
+        auto* wrapper = it->second;
+        if (wrapper->subscription) {
+            // Unsubscribe logic would go here
+        }
+        // Keep the wrapper in map for destroy to clean up
+    }
 }
 
 void firebolt_subscription_destroy(firebolt_subscription_handle_t handle) {
-    // Placeholder implementation
+    std::lock_guard<std::mutex> lock(g_handleMutex);
+    
+    auto it = g_subscriptionMap.find(handle);
+    if (it != g_subscriptionMap.end()) {
+        delete it->second;
+        g_subscriptionMap.erase(it);
+    }
 }
 
 // ============================================================================

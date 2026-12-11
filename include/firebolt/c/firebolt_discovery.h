@@ -37,6 +37,33 @@ typedef void* firebolt_client_handle_t;
 #include "firebolt/c/firebolt_version.h"
 
 // ============================================================================
+// Error Handling
+// ============================================================================
+
+// Error information structure
+// Passed to callbacks when operations fail
+typedef struct {
+    int code;              // Error code (0 = success, negative = error)
+    char message[256];     // Human-readable error message
+} firebolt_error_t;
+
+// ============================================================================
+// Callback Types
+// ============================================================================
+
+// Generic callback for async operations
+// result_storage: Pointer to caller-provided storage, filled in on success
+// error: Error information (null on success)
+// user_data: User-provided context
+typedef void (*firebolt_callback_t)(void* result_storage, const firebolt_error_t* error, void* user_data);
+
+// Event callback
+// event_storage: Pointer to caller-provided storage, filled in with event data
+// cancelled: True if event was cancelled
+// user_data: User-provided context
+typedef void (*firebolt_event_callback_t)(void* event_storage, bool cancelled, void* user_data);
+
+// ============================================================================
 // Model Structs
 // ============================================================================
 
@@ -58,7 +85,6 @@ typedef void* firebolt_client_handle_t;
 //   module_destroy(handle);
 
 
-
 // Interface version: 9.0
 #define FIREBOLT_DISCOVERY_VERSION 9.0
 
@@ -69,7 +95,16 @@ void firebolt_discovery_destroy(firebolt_discovery_handle_t handle);
 
 firebolt_version_info_t* firebolt_discovery_get_version_info();
 
-void firebolt_discovery_watched(firebolt_discovery_handle_t handle);
+// Parameters for watched
+typedef struct {
+    const char* entity_id;
+    double progress;
+    bool completed;
+    const char* watched_on;
+    const char* age_policy;
+} firebolt_discovery_watched_params_t;
+
+void firebolt_discovery_watched(firebolt_discovery_handle_t handle, const firebolt_discovery_watched_params_t* params, void* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
 #ifdef __cplusplus
 }

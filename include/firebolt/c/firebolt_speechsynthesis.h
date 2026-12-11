@@ -37,6 +37,33 @@ typedef void* firebolt_client_handle_t;
 #include "firebolt/c/firebolt_version.h"
 
 // ============================================================================
+// Error Handling
+// ============================================================================
+
+// Error information structure
+// Passed to callbacks when operations fail
+typedef struct {
+    int code;              // Error code (0 = success, negative = error)
+    char message[256];     // Human-readable error message
+} firebolt_error_t;
+
+// ============================================================================
+// Callback Types
+// ============================================================================
+
+// Generic callback for async operations
+// result_storage: Pointer to caller-provided storage, filled in on success
+// error: Error information (null on success)
+// user_data: User-provided context
+typedef void (*firebolt_callback_t)(void* result_storage, const firebolt_error_t* error, void* user_data);
+
+// Event callback
+// event_storage: Pointer to caller-provided storage, filled in with event data
+// cancelled: True if event was cancelled
+// user_data: User-provided context
+typedef void (*firebolt_event_callback_t)(void* event_storage, bool cancelled, void* user_data);
+
+// ============================================================================
 // Model Structs
 // ============================================================================
 
@@ -61,11 +88,21 @@ typedef void* firebolt_client_handle_t;
 typedef struct {
     const char* name;
     const char* lang;
-    bool default;
+    bool _default;
 } firebolt_speechsynthesis_voice_t;
 
-// Event: onUtteranceEvent
-typedef void (*firebolt_speechsynthesis_on_utterance_event_callback_t)(const firebolt_speechsynthesis_utterance_event_t* event_data, bool cancelled, void* user_data);
+// Enum: UtteranceEvent (string-based for ABI stability)
+// Valid values:
+//   - "synthesisStarting"
+//   - "playbackStarting"
+//   - "paused"
+//   - "resumed"
+//   - "completed"
+//   - "interrupted"
+//   - "networkFailed"
+//   - "synthesisFailed"
+//   - "playbackFailed"
+bool firebolt_speechsynthesis_utterance_event_is_valid(const char* value);
 
 // Interface version: 9.0
 #define FIREBOLT_SPEECHSYNTHESIS_VERSION 9.0
@@ -77,17 +114,49 @@ void firebolt_speechsynthesis_destroy(firebolt_speechsynthesis_handle_t handle);
 
 firebolt_version_info_t* firebolt_speechsynthesis_get_version_info();
 
-bool firebolt_speechsynthesis_voices(firebolt_speechsynthesis_handle_t handle, uint64_t* out);
+void firebolt_speechsynthesis_voices(firebolt_speechsynthesis_handle_t handle, uint64_t* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-bool firebolt_speechsynthesis_speak(firebolt_speechsynthesis_handle_t handle, uint64_t* out);
+// Parameters for speak
+typedef struct {
+    const char* text;
+    const char* lang;
+    const char* voice;
+    double volume;
+    double rate;
+    double pitch;
+    bool pii;
+} firebolt_speechsynthesis_speak_params_t;
 
-void firebolt_speechsynthesis_cancel(firebolt_speechsynthesis_handle_t handle);
+void firebolt_speechsynthesis_speak(firebolt_speechsynthesis_handle_t handle, const firebolt_speechsynthesis_speak_params_t* params, uint64_t* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-void firebolt_speechsynthesis_pause(firebolt_speechsynthesis_handle_t handle);
+// Parameters for cancel
+typedef struct {
+    uint64_t utterance_id;
+} firebolt_speechsynthesis_cancel_params_t;
 
-void firebolt_speechsynthesis_resume(firebolt_speechsynthesis_handle_t handle);
+void firebolt_speechsynthesis_cancel(firebolt_speechsynthesis_handle_t handle, const firebolt_speechsynthesis_cancel_params_t* params, void* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-uint64_t firebolt_speechsynthesis_on_utterance_event(firebolt_speechsynthesis_handle_t handle, firebolt_speechsynthesis_on_utterance_event_callback_t callback, void* user_data);
+// Parameters for pause
+typedef struct {
+    uint64_t utterance_id;
+} firebolt_speechsynthesis_pause_params_t;
+
+void firebolt_speechsynthesis_pause(firebolt_speechsynthesis_handle_t handle, const firebolt_speechsynthesis_pause_params_t* params, void* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
+
+// Parameters for resume
+typedef struct {
+    uint64_t utterance_id;
+} firebolt_speechsynthesis_resume_params_t;
+
+void firebolt_speechsynthesis_resume(firebolt_speechsynthesis_handle_t handle, const firebolt_speechsynthesis_resume_params_t* params, void* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
+
+// Event: onUtteranceEvent
+typedef struct {
+    uint64_t utterance_id;
+    const char* event;
+} firebolt_speechsynthesis_utterance_event_t;
+
+uint64_t firebolt_speechsynthesis_on_utterance_event(firebolt_speechsynthesis_handle_t handle, firebolt_speechsynthesis_utterance_event_t* event_storage, firebolt_event_callback_t callback, void* user_data);
 
 #ifdef __cplusplus
 }

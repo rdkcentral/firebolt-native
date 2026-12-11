@@ -17,10 +17,21 @@
  */
 
 #include "firebolt/c/firebolt_texttospeech.h"
+#include "firebolt/c/firebolt_client.h"
 #include "firebolt/core/TextToSpeech.h"
 #include "firebolt/core/FireboltClient.h"
 #include <unordered_map>
 #include <memory>
+#include <cstring>
+#include <mutex>
+
+// Forward declaration of accessor from firebolt_client.cpp
+namespace firebolt {
+namespace c {
+namespace internal {
+    firebolt::core::FireboltClient* get_client(firebolt_client_handle_t handle);
+}}
+}
 
 // ============================================================================
 // Handle Management
@@ -28,12 +39,17 @@
 
 namespace {
     // Global handle maps for texttospeech
-    static std::unordered_map<uint64_t, void*> g_handleMap;
     static std::unordered_map<firebolt_texttospeech_handle_t, void*> g_interfaceMap;
+    static std::mutex g_texttospeechMutex;
     static uint64_t g_nextHandle = 1;
+    
+    // Static storage for version info
+    // Version 9.0.0 packed as (9 << 16 | 0 << 8 | 0) = 589824
+    static firebolt_version_info_t g_version_info = {
+        589824,  // Packed semver
+        nullptr  // No feature flags
+    };
 }
-
-
 
 // ============================================================================
 // C API Implementations
@@ -47,56 +63,35 @@ extern "C" {
 
 firebolt_texttospeech_handle_t firebolt_texttospeech_create(firebolt_client_handle_t client)
 {
-    // TODO: Create interface wrapper and return handle
-    return nullptr;
+    std::lock_guard<std::mutex> lock(g_texttospeechMutex);
+    
+    auto* cpp_client = firebolt::c::internal::get_client(client);
+    if (!cpp_client) {
+        return nullptr;
+    }
+    
+    auto& texttospeech = cpp_client->GetInterface<firebolt::core::texttospeech::TextToSpeech>();
+    
+    firebolt_texttospeech_handle_t handle = reinterpret_cast<firebolt_texttospeech_handle_t>(g_nextHandle++);
+    g_interfaceMap[handle] = &texttospeech;
+    
+    return handle;
 }
 
 void firebolt_texttospeech_destroy(firebolt_texttospeech_handle_t handle)
 {
-    // TODO: Clean up interface wrapper
+    std::lock_guard<std::mutex> lock(g_texttospeechMutex);
+    
+    auto it = g_interfaceMap.find(handle);
+    if (it != g_interfaceMap.end()) {
+        g_interfaceMap.erase(it);
+    }
 }
 
-
-// Method: speak
-bool firebolt_texttospeech_speak(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_speak_result_t* out)
+firebolt_version_info_t* firebolt_texttospeech_get_version_info()
 {
-    // TODO: Call C++ implementation and fill out struct
-    return false;  // Placeholder
+    return &g_version_info;
 }
 
-// Method: pause
-bool firebolt_texttospeech_pause(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_status_result_t* out)
-{
-    // TODO: Call C++ implementation and fill out struct
-    return false;  // Placeholder
-}
-
-// Method: resume
-bool firebolt_texttospeech_resume(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_status_result_t* out)
-{
-    // TODO: Call C++ implementation and fill out struct
-    return false;  // Placeholder
-}
-
-// Method: cancel
-bool firebolt_texttospeech_cancel(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_status_result_t* out)
-{
-    // TODO: Call C++ implementation and fill out struct
-    return false;  // Placeholder
-}
-
-// Method: getSpeechState
-bool firebolt_texttospeech_get_speech_state(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_speech_state_result_t* out)
-{
-    // TODO: Call C++ implementation and fill out struct
-    return false;  // Placeholder
-}
-
-// Method: listVoices
-bool firebolt_texttospeech_list_voices(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_voices_result_t* out)
-{
-    // TODO: Call C++ implementation and fill out struct
-    return false;  // Placeholder
-}
 
 } // extern "C"

@@ -37,6 +37,33 @@ typedef void* firebolt_client_handle_t;
 #include "firebolt/c/firebolt_version.h"
 
 // ============================================================================
+// Error Handling
+// ============================================================================
+
+// Error information structure
+// Passed to callbacks when operations fail
+typedef struct {
+    int code;              // Error code (0 = success, negative = error)
+    char message[256];     // Human-readable error message
+} firebolt_error_t;
+
+// ============================================================================
+// Callback Types
+// ============================================================================
+
+// Generic callback for async operations
+// result_storage: Pointer to caller-provided storage, filled in on success
+// error: Error information (null on success)
+// user_data: User-provided context
+typedef void (*firebolt_callback_t)(void* result_storage, const firebolt_error_t* error, void* user_data);
+
+// Event callback
+// event_storage: Pointer to caller-provided storage, filled in with event data
+// cancelled: True if event was cancelled
+// user_data: User-provided context
+typedef void (*firebolt_event_callback_t)(void* event_storage, bool cancelled, void* user_data);
+
+// ============================================================================
 // Model Structs
 // ============================================================================
 
@@ -59,12 +86,9 @@ typedef void* firebolt_client_handle_t;
 
 // Model: IntentPayload
 typedef struct {
-    uint64_t intentId;
+    uint64_t intent_id;
     uint64_t intent;
 } firebolt_actions_intent_payload_t;
-
-// Event: onIntent
-typedef void (*firebolt_actions_on_intent_callback_t)(const firebolt_actions_intent_payload_t* event_data, bool cancelled, void* user_data);
 
 // Interface version: 9.0
 #define FIREBOLT_ACTIONS_VERSION 9.0
@@ -76,11 +100,17 @@ void firebolt_actions_destroy(firebolt_actions_handle_t handle);
 
 firebolt_version_info_t* firebolt_actions_get_version_info();
 
-void firebolt_actions_start(firebolt_actions_handle_t handle);
+// Parameters for start
+typedef struct {
+    uint64_t intent;
+    const char* handler_app_id;
+} firebolt_actions_start_params_t;
 
-bool firebolt_actions_get_intent(firebolt_actions_handle_t handle, firebolt_actions_intent_payload_t* out);
+void firebolt_actions_start(firebolt_actions_handle_t handle, const firebolt_actions_start_params_t* params, void* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-uint64_t firebolt_actions_on_intent(firebolt_actions_handle_t handle, firebolt_actions_on_intent_callback_t callback, void* user_data);
+void firebolt_actions_get_intent(firebolt_actions_handle_t handle, firebolt_actions_intent_payload_t* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
+
+uint64_t firebolt_actions_on_intent(firebolt_actions_handle_t handle, firebolt_actions_intent_payload_t* event_storage, firebolt_event_callback_t callback, void* user_data);
 
 #ifdef __cplusplus
 }

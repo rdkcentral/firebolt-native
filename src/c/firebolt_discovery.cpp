@@ -17,10 +17,21 @@
  */
 
 #include "firebolt/c/firebolt_discovery.h"
+#include "firebolt/c/firebolt_client.h"
 #include "firebolt/core/Discovery.h"
 #include "firebolt/core/FireboltClient.h"
 #include <unordered_map>
 #include <memory>
+#include <cstring>
+#include <mutex>
+
+// Forward declaration of accessor from firebolt_client.cpp
+namespace firebolt {
+namespace c {
+namespace internal {
+    firebolt::core::FireboltClient* get_client(firebolt_client_handle_t handle);
+}}
+}
 
 // ============================================================================
 // Handle Management
@@ -28,12 +39,17 @@
 
 namespace {
     // Global handle maps for discovery
-    static std::unordered_map<uint64_t, void*> g_handleMap;
     static std::unordered_map<firebolt_discovery_handle_t, void*> g_interfaceMap;
+    static std::mutex g_discoveryMutex;
     static uint64_t g_nextHandle = 1;
+    
+    // Static storage for version info
+    // Version 9.0.0 packed as (9 << 16 | 0 << 8 | 0) = 589824
+    static firebolt_version_info_t g_version_info = {
+        589824,  // Packed semver
+        nullptr  // No feature flags
+    };
 }
-
-
 
 // ============================================================================
 // C API Implementations
@@ -47,20 +63,35 @@ extern "C" {
 
 firebolt_discovery_handle_t firebolt_discovery_create(firebolt_client_handle_t client)
 {
-    // TODO: Create interface wrapper and return handle
-    return nullptr;
+    std::lock_guard<std::mutex> lock(g_discoveryMutex);
+    
+    auto* cpp_client = firebolt::c::internal::get_client(client);
+    if (!cpp_client) {
+        return nullptr;
+    }
+    
+    auto& discovery = cpp_client->GetInterface<firebolt::core::discovery::Discovery>();
+    
+    firebolt_discovery_handle_t handle = reinterpret_cast<firebolt_discovery_handle_t>(g_nextHandle++);
+    g_interfaceMap[handle] = &discovery;
+    
+    return handle;
 }
 
 void firebolt_discovery_destroy(firebolt_discovery_handle_t handle)
 {
-    // TODO: Clean up interface wrapper
+    std::lock_guard<std::mutex> lock(g_discoveryMutex);
+    
+    auto it = g_interfaceMap.find(handle);
+    if (it != g_interfaceMap.end()) {
+        g_interfaceMap.erase(it);
+    }
 }
 
-
-// Method: watched
-void firebolt_discovery_watched(firebolt_discovery_handle_t handle)
+firebolt_version_info_t* firebolt_discovery_get_version_info()
 {
-    // TODO: Call C++ implementation
+    return &g_version_info;
 }
+
 
 } // extern "C"

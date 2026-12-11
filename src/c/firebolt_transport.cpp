@@ -19,12 +19,35 @@
 #include "firebolt/c/firebolt_transport.h"
 #include "firebolt/IFireboltTextTransport.h"
 #include "firebolt/IFireboltBufferTransport.h"
+#include "firebolt/transport/WebSocketTransport.h"
 #include <unordered_map>
+#include <mutex>
+
+// Global handle maps (accessible from other C API files)
+static std::unordered_map<firebolt_text_transport_handle_t, firebolt::IFireboltTextTransport*> g_textTransportMap;
+static std::unordered_map<firebolt_buffer_transport_handle_t, firebolt::IFireboltBufferTransport*> g_bufferTransportMap;
+static std::mutex g_transportMutex;
+static uint64_t g_nextHandle = 1;
 
 namespace {
-    static std::unordered_map<firebolt_text_transport_handle_t, firebolt::IFireboltTextTransport*> g_textTransportMap;
-    static std::unordered_map<firebolt_buffer_transport_handle_t, firebolt::IFireboltBufferTransport*> g_bufferTransportMap;
-    static uint64_t g_nextHandle = 1;
+    // Callback storage for text transport
+    static firebolt_text_connection_status_callback_t g_textConnectionCallback = nullptr;
+    static void* g_textConnectionUserData = nullptr;
+    static firebolt_text_message_callback_t g_textMessageCallback = nullptr;
+    static void* g_textMessageUserData = nullptr;
+} // namespace
+
+// Accessor functions for handle maps (used by firebolt_client.cpp)
+namespace firebolt {
+namespace c {
+    namespace internal {
+        firebolt::IFireboltTextTransport* get_text_transport(firebolt_text_transport_handle_t handle) {
+            std::lock_guard<std::mutex> lock(g_transportMutex);
+            auto it = g_textTransportMap.find(handle);
+            return it != g_textTransportMap.end() ? it->second : nullptr;
+        }
+    }
+}
 }
 
 extern "C" {
@@ -34,9 +57,13 @@ extern "C" {
 // ============================================================================
 
 firebolt_text_transport_handle_t firebolt_text_transport_create(void) {
-    // Placeholder - would create actual transport implementation
-    // For now return a placeholder handle
-    return reinterpret_cast<firebolt_text_transport_handle_t>(g_nextHandle++);
+    std::lock_guard<std::mutex> lock(g_transportMutex);
+    
+    auto* transport = new firebolt::transport::WebSocketTransport();
+    firebolt_text_transport_handle_t handle = reinterpret_cast<firebolt_text_transport_handle_t>(g_nextHandle++);
+    g_textTransportMap[handle] = transport;
+    
+    return handle;
 }
 
 void firebolt_text_transport_destroy(firebolt_text_transport_handle_t handle) {
@@ -82,14 +109,46 @@ void firebolt_text_transport_on_connection_status_changed(
     firebolt_text_transport_handle_t handle,
     firebolt_text_connection_status_callback_t callback,
     void* user_data) {
-    // Placeholder - would wrap the C++ callback with the C callback
+    std::lock_guard<std::mutex> lock(g_transportMutex);
+    
+    auto it = g_textTransportMap.find(handle);
+    if (it == g_textTransportMap.end()) {
+        return;
+    }
+    
+    // Store C callback and user data
+    g_textConnectionCallback = callback;
+    g_textConnectionUserData = user_data;
+    
+    // Register C++ callback that invokes the C callback
+    it->second->onConnectionStatusChanged([callback, user_data](bool connected, const std::string& errorInfo) {
+        if (callback) {
+            callback(connected, errorInfo.c_str(), user_data);
+        }
+    });
 }
 
 void firebolt_text_transport_on_message_received(
     firebolt_text_transport_handle_t handle,
     firebolt_text_message_callback_t callback,
     void* user_data) {
-    // Placeholder - would wrap the C++ callback with the C callback
+    std::lock_guard<std::mutex> lock(g_transportMutex);
+    
+    auto it = g_textTransportMap.find(handle);
+    if (it == g_textTransportMap.end()) {
+        return;
+    }
+    
+    // Store C callback and user data
+    g_textMessageCallback = callback;
+    g_textMessageUserData = user_data;
+    
+    // Register C++ callback that invokes the C callback
+    it->second->onMessageReceived([callback, user_data](const std::string& message) {
+        if (callback) {
+            callback(message.c_str(), user_data);
+        }
+    });
 }
 
 // ============================================================================
@@ -97,8 +156,11 @@ void firebolt_text_transport_on_message_received(
 // ============================================================================
 
 firebolt_buffer_transport_handle_t firebolt_buffer_transport_create(void) {
-    // Placeholder - would create actual transport implementation
-    return reinterpret_cast<firebolt_buffer_transport_handle_t>(g_nextHandle++);
+    std::lock_guard<std::mutex> lock(g_transportMutex);
+    
+    // For pilot, we don't have SecureTransport built, return placeholder
+    // TODO: Implement when SecureTransport is available
+    return nullptr;
 }
 
 void firebolt_buffer_transport_destroy(firebolt_buffer_transport_handle_t handle) {
@@ -149,14 +211,38 @@ void firebolt_buffer_transport_on_connection_status_changed(
     firebolt_buffer_transport_handle_t handle,
     firebolt_buffer_connection_status_callback_t callback,
     void* user_data) {
-    // Placeholder - would wrap the C++ callback with the C callback
+    std::lock_guard<std::mutex> lock(g_transportMutex);
+    
+    auto it = g_bufferTransportMap.find(handle);
+    if (it == g_bufferTransportMap.end()) {
+        return;
+    }
+    
+    // Register C++ callback that invokes the C callback
+    it->second->onConnectionStatusChanged([callback, user_data](bool connected, const std::string& errorInfo) {
+        if (callback) {
+            callback(connected, errorInfo.c_str(), user_data);
+        }
+    });
 }
 
 void firebolt_buffer_transport_on_message_received(
     firebolt_buffer_transport_handle_t handle,
     firebolt_buffer_message_callback_t callback,
     void* user_data) {
-    // Placeholder - would wrap the C++ callback with the C callback
+    std::lock_guard<std::mutex> lock(g_transportMutex);
+    
+    auto it = g_bufferTransportMap.find(handle);
+    if (it == g_bufferTransportMap.end()) {
+        return;
+    }
+    
+    // Register C++ callback that invokes the C callback
+    it->second->onMessageReceived([callback, user_data](const std::vector<uint8_t>& data) {
+        if (callback) {
+            callback(data.data(), data.size(), user_data);
+        }
+    });
 }
 
 } // extern "C"

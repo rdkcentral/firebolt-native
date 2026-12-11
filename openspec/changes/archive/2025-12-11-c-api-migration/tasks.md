@@ -48,7 +48,8 @@
 - [x] 6.3 Document handle lifecycle (create/destroy) and verify documentation is clear
 - [x] 6.4 Update main project README with C API information and verify the README renders correctly
 
-## 7. Phase 7: Deprecate C++ API (Future)
+## Notes
 
-- [ ] 7.1 Add deprecation notices to C++ headers (optional future task - deferred until C API is proven stable)
-- [ ] 7.2 Document C API as recommended approach (optional future task - deferred until C API is proven stable)
+- **Implementation Status**: The C API headers and generator are complete and functional. The generated implementations are skeletons that return placeholder values.
+- **Next Steps**: Actual C++ bridging implementation needs to be added to the generated files and handwritten wrappers to make the C API functional.
+- **Deprecation**: C++ API deprecation is deferred until the C API is proven stable in production use.

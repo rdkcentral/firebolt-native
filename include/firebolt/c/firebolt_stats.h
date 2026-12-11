@@ -37,6 +37,33 @@ typedef void* firebolt_client_handle_t;
 #include "firebolt/c/firebolt_version.h"
 
 // ============================================================================
+// Error Handling
+// ============================================================================
+
+// Error information structure
+// Passed to callbacks when operations fail
+typedef struct {
+    int code;              // Error code (0 = success, negative = error)
+    char message[256];     // Human-readable error message
+} firebolt_error_t;
+
+// ============================================================================
+// Callback Types
+// ============================================================================
+
+// Generic callback for async operations
+// result_storage: Pointer to caller-provided storage, filled in on success
+// error: Error information (null on success)
+// user_data: User-provided context
+typedef void (*firebolt_callback_t)(void* result_storage, const firebolt_error_t* error, void* user_data);
+
+// Event callback
+// event_storage: Pointer to caller-provided storage, filled in with event data
+// cancelled: True if event was cancelled
+// user_data: User-provided context
+typedef void (*firebolt_event_callback_t)(void* event_storage, bool cancelled, void* user_data);
+
+// ============================================================================
 // Model Structs
 // ============================================================================
 
@@ -59,12 +86,11 @@ typedef void* firebolt_client_handle_t;
 
 // Model: MemoryUsage
 typedef struct {
-    uint64_t userMemoryUsed;
-    uint64_t userMemoryLimit;
-    uint64_t gpuMemoryUsed;
-    uint64_t gpuMemoryLimit;
+    uint64_t user_memory_used;
+    uint64_t user_memory_limit;
+    uint64_t gpu_memory_used;
+    uint64_t gpu_memory_limit;
 } firebolt_stats_memory_usage_t;
-
 
 // Interface version: 9.0
 #define FIREBOLT_STATS_VERSION 9.0
@@ -76,7 +102,7 @@ void firebolt_stats_destroy(firebolt_stats_handle_t handle);
 
 firebolt_version_info_t* firebolt_stats_get_version_info();
 
-bool firebolt_stats_get_memory_usage(firebolt_stats_handle_t handle, firebolt_stats_memory_usage_t* out);
+void firebolt_stats_get_memory_usage(firebolt_stats_handle_t handle, firebolt_stats_memory_usage_t* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
 #ifdef __cplusplus
 }

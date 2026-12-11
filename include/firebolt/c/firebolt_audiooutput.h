@@ -37,6 +37,33 @@ typedef void* firebolt_client_handle_t;
 #include "firebolt/c/firebolt_version.h"
 
 // ============================================================================
+// Error Handling
+// ============================================================================
+
+// Error information structure
+// Passed to callbacks when operations fail
+typedef struct {
+    int code;              // Error code (0 = success, negative = error)
+    char message[256];     // Human-readable error message
+} firebolt_error_t;
+
+// ============================================================================
+// Callback Types
+// ============================================================================
+
+// Generic callback for async operations
+// result_storage: Pointer to caller-provided storage, filled in on success
+// error: Error information (null on success)
+// user_data: User-provided context
+typedef void (*firebolt_callback_t)(void* result_storage, const firebolt_error_t* error, void* user_data);
+
+// Event callback
+// event_storage: Pointer to caller-provided storage, filled in with event data
+// cancelled: True if event was cancelled
+// user_data: User-provided context
+typedef void (*firebolt_event_callback_t)(void* event_storage, bool cancelled, void* user_data);
+
+// ============================================================================
 // Model Structs
 // ============================================================================
 
@@ -57,12 +84,14 @@ typedef void* firebolt_client_handle_t;
 //   // ... use handle ...
 //   module_destroy(handle);
 
-
-// Event: onConnectedPortsChanged
-typedef void (*firebolt_audiooutput_on_connected_ports_changed_callback_t)(uint64_t event_data, bool cancelled, void* user_data);
-
-// Event: onPassthroughChanged
-typedef void (*firebolt_audiooutput_on_passthrough_changed_callback_t)(bool event_data, bool cancelled, void* user_data);
+// Enum: AudioPort (string-based for ABI stability)
+// Valid values:
+//   - "speakers"
+//   - "spdif"
+//   - "analog"
+//   - "hdmi"
+//   - "bluetooth"
+bool firebolt_audiooutput_audio_port_is_valid(const char* value);
 
 // Interface version: 9.0
 #define FIREBOLT_AUDIOOUTPUT_VERSION 9.0
@@ -74,13 +103,13 @@ void firebolt_audiooutput_destroy(firebolt_audiooutput_handle_t handle);
 
 firebolt_version_info_t* firebolt_audiooutput_get_version_info();
 
-bool firebolt_audiooutput_get_connected_ports(firebolt_audiooutput_handle_t handle, uint64_t* out);
+void firebolt_audiooutput_get_connected_ports(firebolt_audiooutput_handle_t handle, uint64_t* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-bool firebolt_audiooutput_get_passthrough(firebolt_audiooutput_handle_t handle, bool* out);
+void firebolt_audiooutput_get_passthrough(firebolt_audiooutput_handle_t handle, bool* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-uint64_t firebolt_audiooutput_on_connected_ports_changed(firebolt_audiooutput_handle_t handle, firebolt_audiooutput_on_connected_ports_changed_callback_t callback, void* user_data);
+uint64_t firebolt_audiooutput_on_connected_ports_changed(firebolt_audiooutput_handle_t handle, uint64_t* event_storage, firebolt_event_callback_t callback, void* user_data);
 
-uint64_t firebolt_audiooutput_on_passthrough_changed(firebolt_audiooutput_handle_t handle, firebolt_audiooutput_on_passthrough_changed_callback_t callback, void* user_data);
+uint64_t firebolt_audiooutput_on_passthrough_changed(firebolt_audiooutput_handle_t handle, bool* event_storage, firebolt_event_callback_t callback, void* user_data);
 
 #ifdef __cplusplus
 }

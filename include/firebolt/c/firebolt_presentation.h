@@ -37,6 +37,33 @@ typedef void* firebolt_client_handle_t;
 #include "firebolt/c/firebolt_version.h"
 
 // ============================================================================
+// Error Handling
+// ============================================================================
+
+// Error information structure
+// Passed to callbacks when operations fail
+typedef struct {
+    int code;              // Error code (0 = success, negative = error)
+    char message[256];     // Human-readable error message
+} firebolt_error_t;
+
+// ============================================================================
+// Callback Types
+// ============================================================================
+
+// Generic callback for async operations
+// result_storage: Pointer to caller-provided storage, filled in on success
+// error: Error information (null on success)
+// user_data: User-provided context
+typedef void (*firebolt_callback_t)(void* result_storage, const firebolt_error_t* error, void* user_data);
+
+// Event callback
+// event_storage: Pointer to caller-provided storage, filled in with event data
+// cancelled: True if event was cancelled
+// user_data: User-provided context
+typedef void (*firebolt_event_callback_t)(void* event_storage, bool cancelled, void* user_data);
+
+// ============================================================================
 // Model Structs
 // ============================================================================
 
@@ -58,9 +85,6 @@ typedef void* firebolt_client_handle_t;
 //   module_destroy(handle);
 
 
-// Event: onFocusedChanged
-typedef void (*firebolt_presentation_on_focused_changed_callback_t)(bool event_data, bool cancelled, void* user_data);
-
 // Interface version: 9.0
 #define FIREBOLT_PRESENTATION_VERSION 9.0
 
@@ -71,9 +95,9 @@ void firebolt_presentation_destroy(firebolt_presentation_handle_t handle);
 
 firebolt_version_info_t* firebolt_presentation_get_version_info();
 
-bool firebolt_presentation_get_focused(firebolt_presentation_handle_t handle, bool* out);
+void firebolt_presentation_get_focused(firebolt_presentation_handle_t handle, bool* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-uint64_t firebolt_presentation_on_focused_changed(firebolt_presentation_handle_t handle, firebolt_presentation_on_focused_changed_callback_t callback, void* user_data);
+uint64_t firebolt_presentation_on_focused_changed(firebolt_presentation_handle_t handle, bool* event_storage, firebolt_event_callback_t callback, void* user_data);
 
 #ifdef __cplusplus
 }

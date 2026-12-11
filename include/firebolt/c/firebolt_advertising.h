@@ -37,6 +37,33 @@ typedef void* firebolt_client_handle_t;
 #include "firebolt/c/firebolt_version.h"
 
 // ============================================================================
+// Error Handling
+// ============================================================================
+
+// Error information structure
+// Passed to callbacks when operations fail
+typedef struct {
+    int code;              // Error code (0 = success, negative = error)
+    char message[256];     // Human-readable error message
+} firebolt_error_t;
+
+// ============================================================================
+// Callback Types
+// ============================================================================
+
+// Generic callback for async operations
+// result_storage: Pointer to caller-provided storage, filled in on success
+// error: Error information (null on success)
+// user_data: User-provided context
+typedef void (*firebolt_callback_t)(void* result_storage, const firebolt_error_t* error, void* user_data);
+
+// Event callback
+// event_storage: Pointer to caller-provided storage, filled in with event data
+// cancelled: True if event was cancelled
+// user_data: User-provided context
+typedef void (*firebolt_event_callback_t)(void* event_storage, bool cancelled, void* user_data);
+
+// ============================================================================
 // Model Structs
 // ============================================================================
 
@@ -64,6 +91,18 @@ typedef struct {
     uint64_t lmt;
 } firebolt_advertising_advertising_id_t;
 
+// Enum: IfaType (string-based for ABI stability)
+// Valid values:
+//   - "dpid"
+//   - "sspid"
+//   - "sessionid"
+bool firebolt_advertising_ifa_type_is_valid(const char* value);
+
+// Enum: Lmt (string-based for ABI stability)
+// Valid values:
+//   - "0"
+//   - "1"
+bool firebolt_advertising_lmt_is_valid(const char* value);
 
 // Interface version: 9.0
 #define FIREBOLT_ADVERTISING_VERSION 9.0
@@ -75,7 +114,7 @@ void firebolt_advertising_destroy(firebolt_advertising_handle_t handle);
 
 firebolt_version_info_t* firebolt_advertising_get_version_info();
 
-bool firebolt_advertising_advertising_id(firebolt_advertising_handle_t handle, firebolt_advertising_advertising_id_t* out);
+void firebolt_advertising_advertising_id(firebolt_advertising_handle_t handle, firebolt_advertising_advertising_id_t* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
 #ifdef __cplusplus
 }

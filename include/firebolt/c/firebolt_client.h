@@ -37,8 +37,8 @@ typedef void* firebolt_subscription_handle_t;
 typedef void* firebolt_text_transport_handle_t;
 
 // Callback types
-typedef void (*firebolt_operation_callback_t)(uint64_t result_handle, void* user_data);
-typedef void (*firebolt_event_callback_t)(uint64_t event_handle, bool cancelled, void* user_data);
+typedef void (*firebolt_operation_callback_t)(void* result_storage, void* user_data);
+typedef void (*firebolt_event_callback_t)(void* event_storage, bool cancelled, void* user_data);
 
 // ============================================================================
 // Client Lifecycle

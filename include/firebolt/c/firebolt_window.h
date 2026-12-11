@@ -37,6 +37,33 @@ typedef void* firebolt_client_handle_t;
 #include "firebolt/c/firebolt_version.h"
 
 // ============================================================================
+// Error Handling
+// ============================================================================
+
+// Error information structure
+// Passed to callbacks when operations fail
+typedef struct {
+    int code;              // Error code (0 = success, negative = error)
+    char message[256];     // Human-readable error message
+} firebolt_error_t;
+
+// ============================================================================
+// Callback Types
+// ============================================================================
+
+// Generic callback for async operations
+// result_storage: Pointer to caller-provided storage, filled in on success
+// error: Error information (null on success)
+// user_data: User-provided context
+typedef void (*firebolt_callback_t)(void* result_storage, const firebolt_error_t* error, void* user_data);
+
+// Event callback
+// event_storage: Pointer to caller-provided storage, filled in with event data
+// cancelled: True if event was cancelled
+// user_data: User-provided context
+typedef void (*firebolt_event_callback_t)(void* event_storage, bool cancelled, void* user_data);
+
+// ============================================================================
 // Model Structs
 // ============================================================================
 
@@ -58,7 +85,6 @@ typedef void* firebolt_client_handle_t;
 //   module_destroy(handle);
 
 
-
 // Interface version: 9.0
 #define FIREBOLT_WINDOW_VERSION 9.0
 
@@ -69,9 +95,19 @@ void firebolt_window_destroy(firebolt_window_handle_t handle);
 
 firebolt_version_info_t* firebolt_window_get_version_info();
 
-void firebolt_window_add_key_intercepts(firebolt_window_handle_t handle);
+// Parameters for addKeyIntercepts
+typedef struct {
+    uint64_t keys;
+} firebolt_window_add_key_intercepts_params_t;
 
-void firebolt_window_remove_key_intercepts(firebolt_window_handle_t handle);
+void firebolt_window_add_key_intercepts(firebolt_window_handle_t handle, const firebolt_window_add_key_intercepts_params_t* params, void* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
+
+// Parameters for removeKeyIntercepts
+typedef struct {
+    uint64_t keys;
+} firebolt_window_remove_key_intercepts_params_t;
+
+void firebolt_window_remove_key_intercepts(firebolt_window_handle_t handle, const firebolt_window_remove_key_intercepts_params_t* params, void* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
 #ifdef __cplusplus
 }

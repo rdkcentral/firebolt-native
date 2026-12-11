@@ -110,7 +110,17 @@ firebolt_accessibility_on_closed_captions_settings_changed(
 
 ## Building
 
-Link against `libfirebolt-c.so`, which depends on `libfirebolt-core-client.so` and `libfirebolt-common.so`.
+Link against `libfirebolt-c.so`, which depends on `libfirebolt-core-client.so`, `libfirebolt-common.so`, `libfirebolt-websocket-transport.so`, and `libfirebolt-secure-transport.so`.
+
+Use Docker for building to avoid websocketpp compilation issues on Mac and protoc issues for secure transports:
+
+```bash
+# Build using Docker
+docker-compose run --rm shell
+cd /workspace/build
+cmake .. -DBUILD_TESTING=ON
+make
+```
 
 ```cmake
 target_link_libraries(your_app PRIVATE firebolt-c)

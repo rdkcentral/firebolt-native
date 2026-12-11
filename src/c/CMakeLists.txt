@@ -4,20 +4,42 @@ cmake_minimum_required(VERSION 3.15)
 add_library(firebolt-c SHARED
     firebolt_client.cpp
     firebolt_transport.cpp
-    # Generated C API implementations
+    # Manual implementations (pilot) - these match the async callback pattern
     firebolt_accessibility.cpp
-    # firebolt_device.cpp  # Commented out - has enum type issues
-    # ... add other generated files as needed
+    firebolt_advertising.cpp
+    firebolt_discovery.cpp
+    # Generated C API implementations from tools/generate_c_implementations.py
+    firebolt_actions.cpp
+    firebolt_appsession.cpp
+    firebolt_audio.cpp
+    firebolt_audiooutput.cpp
+    firebolt_device.cpp
+    firebolt_display.cpp
+    firebolt_lifecycle2.cpp
+    firebolt_localization.cpp
+    firebolt_metrics.cpp
+    firebolt_network.cpp
+    firebolt_presentation.cpp
+    firebolt_speechsynthesis.cpp
+    firebolt_stats.cpp
+    firebolt_texttospeech.cpp
+    firebolt_videooutput.cpp
+    firebolt_window.cpp
 )
 
 target_include_directories(firebolt-c PRIVATE
     ${CMAKE_SOURCE_DIR}/include
     ${CMAKE_SOURCE_DIR}/src/c
+    ${CMAKE_SOURCE_DIR}/transports/websocket/include
+    ${CMAKE_SOURCE_DIR}/transports/secure/include
 )
 
 target_link_libraries(firebolt-c PRIVATE
     firebolt-core-client
     firebolt-common
+    firebolt-core-transport
+    ssl
+    crypto
 )
 
 # Set C++ standard (the library is C++ that wraps C++ implementation)

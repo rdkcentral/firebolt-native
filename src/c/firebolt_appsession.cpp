@@ -17,10 +17,21 @@
  */
 
 #include "firebolt/c/firebolt_appsession.h"
+#include "firebolt/c/firebolt_client.h"
 #include "firebolt/core/AppSession.h"
 #include "firebolt/core/FireboltClient.h"
 #include <unordered_map>
 #include <memory>
+#include <cstring>
+#include <mutex>
+
+// Forward declaration of accessor from firebolt_client.cpp
+namespace firebolt {
+namespace c {
+namespace internal {
+    firebolt::core::FireboltClient* get_client(firebolt_client_handle_t handle);
+}}
+}
 
 // ============================================================================
 // Handle Management
@@ -28,12 +39,17 @@
 
 namespace {
     // Global handle maps for appsession
-    static std::unordered_map<uint64_t, void*> g_handleMap;
     static std::unordered_map<firebolt_appsession_handle_t, void*> g_interfaceMap;
+    static std::mutex g_appsessionMutex;
     static uint64_t g_nextHandle = 1;
+    
+    // Static storage for version info
+    // Version 9.0.0 packed as (9 << 16 | 0 << 8 | 0) = 589824
+    static firebolt_version_info_t g_version_info = {
+        589824,  // Packed semver
+        nullptr  // No feature flags
+    };
 }
-
-
 
 // ============================================================================
 // C API Implementations
@@ -47,32 +63,35 @@ extern "C" {
 
 firebolt_appsession_handle_t firebolt_appsession_create(firebolt_client_handle_t client)
 {
-    // TODO: Create interface wrapper and return handle
-    return nullptr;
+    std::lock_guard<std::mutex> lock(g_appsessionMutex);
+    
+    auto* cpp_client = firebolt::c::internal::get_client(client);
+    if (!cpp_client) {
+        return nullptr;
+    }
+    
+    auto& appsession = cpp_client->GetInterface<firebolt::core::appsession::AppSession>();
+    
+    firebolt_appsession_handle_t handle = reinterpret_cast<firebolt_appsession_handle_t>(g_nextHandle++);
+    g_interfaceMap[handle] = &appsession;
+    
+    return handle;
 }
 
 void firebolt_appsession_destroy(firebolt_appsession_handle_t handle)
 {
-    // TODO: Clean up interface wrapper
+    std::lock_guard<std::mutex> lock(g_appsessionMutex);
+    
+    auto it = g_interfaceMap.find(handle);
+    if (it != g_interfaceMap.end()) {
+        g_interfaceMap.erase(it);
+    }
 }
 
-
-// Method: setOutputRefreshRate
-void firebolt_appsession_set_output_refresh_rate(firebolt_appsession_handle_t handle)
+firebolt_version_info_t* firebolt_appsession_get_version_info()
 {
-    // TODO: Call C++ implementation
+    return &g_version_info;
 }
 
-// Method: setAtmosLock
-void firebolt_appsession_set_atmos_lock(firebolt_appsession_handle_t handle)
-{
-    // TODO: Call C++ implementation
-}
-
-// Method: setLowLatencyMode
-void firebolt_appsession_set_low_latency_mode(firebolt_appsession_handle_t handle)
-{
-    // TODO: Call C++ implementation
-}
 
 } // extern "C"

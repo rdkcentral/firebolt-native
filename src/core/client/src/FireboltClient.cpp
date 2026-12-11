@@ -234,6 +234,7 @@ void FireboltClient::OnTransportMessage(const std::string& message) {
 
 std::string FireboltClient::BuildJsonRpcRequest(uint64_t requestId, const std::string& method, bool listen) {
     nlohmann::json request;
+    request["jsonrpc"] = "2.0";
     request["id"] = requestId;
     request["method"] = method;
 

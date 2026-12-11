@@ -57,6 +57,11 @@ static std::mutex g_state_mutex;  // Protects g_client_hdl, g_client_connected, 
 static std::map<websocketpp::connection_hdl, std::unordered_map<uint64_t, std::string>, std::owner_less<websocketpp::connection_hdl>> g_subscriptions;
 static uint64_t g_subscription_counter = 1000;
 
+// Request tracking for control socket responses
+// Key: method name -> Value: result or error payload
+static std::unordered_map<std::string, json> g_method_responses;
+static std::mutex g_response_mutex;
+
 // Control socket for IPC
 static int g_control_socket = -1;
 static const char* CONTROL_SOCKET_PATH = "/tmp/mock_websocket_server.sock";
@@ -72,6 +77,8 @@ void signalHandler(int signal) {
 
 // Forward declaration
 void emitEvent(const std::string& method, const json& params);
+void sendJsonRpcResponse(websocketpp::connection_hdl hdl, uint64_t id, const json& result);
+void sendJsonRpcError(websocketpp::connection_hdl hdl, uint64_t id, int code, const std::string& message);
 
 void cleanupControlSocket() {
     unlink(CONTROL_SOCKET_PATH);
@@ -122,6 +129,13 @@ void handleControlCommand(const std::string& command) {
             std::string method = cmd["method"].get<std::string>();
             json params = cmd["params"];
             emitEvent(method, params);
+        } else if (action == "respond") {
+            // Store response/error for a specific method
+            std::string method = cmd["method"].get<std::string>();
+            json payload = cmd["payload"];
+            
+            std::lock_guard<std::mutex> lock(g_response_mutex);
+            g_method_responses[method] = payload;
         } else {
             std::cerr << "Unknown control command: " << action << std::endl;
         }
@@ -257,6 +271,26 @@ void onMessage(websocketpp::connection_hdl hdl, server::message_ptr msg) {
             uint64_t id = request["id"].get<uint64_t>();
             std::string method = request["method"].get<std::string>();
 
+            // Check if there's a pending response for this method
+            {
+                std::lock_guard<std::mutex> lock(g_response_mutex);
+                auto it = g_method_responses.find(method);
+                if (it != g_method_responses.end()) {
+                    json payload = it->second;
+                    // Check if payload contains result or error
+                    if (payload.contains("result")) {
+                        sendJsonRpcResponse(hdl, id, payload["result"]);
+                    } else if (payload.contains("error")) {
+                        json error = payload["error"];
+                        sendJsonRpcError(hdl, id, error["code"].get<int>(), error["message"].get<std::string>());
+                    } else {
+                        sendJsonRpcResponse(hdl, id, payload);
+                    }
+                    g_method_responses.erase(it);
+                    return;
+                }
+            }
+
             // Handle different methods
             if (method == "device.name") {
                 sendJsonRpcResponse(hdl, id, "TestDevice");
@@ -298,132 +332,8 @@ void onMessage(websocketpp::connection_hdl hdl, server::message_ptr msg) {
                 g_subscriptions[hdl][id] = method;
                 sendJsonRpcResponse(hdl, id, json::object());
             }
-            else if (method == "lifecycle2.onStateChanged") {
-                std::lock_guard<std::mutex> lock(g_state_mutex);
-                g_subscriptions[hdl][id] = method;
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
-            else if (method == "accessibility.audioDescription") {
-                sendJsonRpcResponse(hdl, id, true);
-            }
-            else if (method == "accessibility.closedCaptionsSettings") {
-                sendJsonRpcResponse(hdl, id, {{"enabled", true}, {"preferredLanguages", json::array({"en"})}});
-            }
-            else if (method == "accessibility.highContrastUI") {
-                sendJsonRpcResponse(hdl, id, false);
-            }
-            else if (method == "accessibility.voiceGuidanceSettings") {
-                sendJsonRpcResponse(hdl, id, {{"enabled", false}, {"rate", 1.0}, {"navigationHints", true}});
-            }
-            else if (method == "actions.intent") {
-                sendJsonRpcResponse(hdl, id, {{"intentId", 123}, {"intent", {{"action", "play"}}}});
-            }
-            else if (method == "actions.start") {
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
-            else if (method == "advertising.advertisingId") {
-                sendJsonRpcResponse(hdl, id, {{"ifa", "test-ifa"}, {"ifa_type", "dpid"}, {"lmt", "0"}});
-            }
-            else if (method == "discovery.watched") {
-                sendJsonRpcResponse(hdl, id, "success");
-            }
-            else if (method == "metrics.page") {
-                sendJsonRpcResponse(hdl, id, "success");
-            }
-            else if (method == "metrics.error") {
-                sendJsonRpcResponse(hdl, id, "success");
-            }
-            else if (method == "metrics.ready") {
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
-            else if (method == "metrics.signIn") {
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
-            else if (method == "metrics.signOut") {
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
-            else if (method == "metrics.startContent") {
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
-            else if (method == "metrics.stopContent") {
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
-            else if (method == "metrics.mediaLoadStart") {
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
-            else if (method == "metrics.mediaPlay") {
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
-            else if (method == "metrics.mediaPlaying") {
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
-            else if (method == "metrics.mediaPause") {
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
-            else if (method == "metrics.mediaWaiting") {
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
-            else if (method == "metrics.mediaSeeking") {
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
-            else if (method == "metrics.mediaSeeked") {
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
-            else if (method == "metrics.mediaRateChanged") {
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
-            else if (method == "metrics.mediaRenditionChanged") {
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
-            else if (method == "metrics.mediaEnded") {
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
-            else if (method == "metrics.event") {
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
-            else if (method == "metrics.appInfo") {
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
-            else if (method == "metrics.event") {
-                sendJsonRpcResponse(hdl, id, "success");
-            }
-            else if (method == "metrics.appinfo") {
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
-            else if (method == "metrics.signout") {
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
-            else if (method == "metrics.startcontent") {
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
-            else if (method == "metrics.stopcontent") {
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
-            else if (method == "network.type") {
-                sendJsonRpcResponse(hdl, id, "WIFI");
-            }
-            else if (method == "network.status") {
-                sendJsonRpcResponse(hdl, id, {{"type", "WIFI"}, {"state", "CONNECTED"}});
-            }
-            else if (method == "network.connected") {
-                sendJsonRpcResponse(hdl, id, true);
-            }
-            else if (method == "network.onStatusChanged") {
-                std::lock_guard<std::mutex> lock(g_state_mutex);
-                g_subscriptions[hdl][id] = method;
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
-            else if (method == "shared.configuration") {
-                sendJsonRpcResponse(hdl, id, {{"key", "value"}});
-            }
-            else if (method == "shared.onConfigurationChanged") {
-                std::lock_guard<std::mutex> lock(g_state_mutex);
-                g_subscriptions[hdl][id] = method;
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
-            else {
-                sendJsonRpcError(hdl, id, -32601, "Method not found: " + method);
-            }
+            // For unknown methods without pending responses, send error
+            sendJsonRpcError(hdl, id, -32601, "Method not found: " + method);
         } catch (const std::exception& e) {
             std::cerr << "Error processing message: " << e.what() << std::endl;
         }

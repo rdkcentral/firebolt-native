@@ -37,6 +37,33 @@ typedef void* firebolt_client_handle_t;
 #include "firebolt/c/firebolt_version.h"
 
 // ============================================================================
+// Error Handling
+// ============================================================================
+
+// Error information structure
+// Passed to callbacks when operations fail
+typedef struct {
+    int code;              // Error code (0 = success, negative = error)
+    char message[256];     // Human-readable error message
+} firebolt_error_t;
+
+// ============================================================================
+// Callback Types
+// ============================================================================
+
+// Generic callback for async operations
+// result_storage: Pointer to caller-provided storage, filled in on success
+// error: Error information (null on success)
+// user_data: User-provided context
+typedef void (*firebolt_callback_t)(void* result_storage, const firebolt_error_t* error, void* user_data);
+
+// Event callback
+// event_storage: Pointer to caller-provided storage, filled in with event data
+// cancelled: True if event was cancelled
+// user_data: User-provided context
+typedef void (*firebolt_event_callback_t)(void* event_storage, bool cancelled, void* user_data);
+
+// ============================================================================
 // Model Structs
 // ============================================================================
 
@@ -57,6 +84,22 @@ typedef void* firebolt_client_handle_t;
 //   // ... use handle ...
 //   module_destroy(handle);
 
+// Enum: ColorimetryValue (string-based for ABI stability)
+// Valid values:
+//   - "bt709"
+//   - "bt2020"
+bool firebolt_display_colorimetry_value_is_valid(const char* value);
+
+// Enum: VideoResolution (string-based for ABI stability)
+// Valid values:
+//   - "720p50"
+//   - "720p60"
+//   - "1080p50"
+//   - "1080p60"
+//   - "2160p50"
+//   - "2160p60"
+bool firebolt_display_video_resolution_is_valid(const char* value);
+
 // Model: PhysicalSize
 typedef struct {
     uint64_t width;
@@ -69,7 +112,6 @@ typedef struct {
     uint64_t height;
 } firebolt_display_resolution_t;
 
-
 // Interface version: 9.0
 #define FIREBOLT_DISPLAY_VERSION 9.0
 
@@ -80,13 +122,13 @@ void firebolt_display_destroy(firebolt_display_handle_t handle);
 
 firebolt_version_info_t* firebolt_display_get_version_info();
 
-bool firebolt_display_size(firebolt_display_handle_t handle, firebolt_display_physical_size_t* out);
+void firebolt_display_size(firebolt_display_handle_t handle, firebolt_display_physical_size_t* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-bool firebolt_display_max_resolution(firebolt_display_handle_t handle, firebolt_display_resolution_t* out);
+void firebolt_display_max_resolution(firebolt_display_handle_t handle, firebolt_display_resolution_t* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-bool firebolt_display_edid(firebolt_display_handle_t handle, const char** out);
+void firebolt_display_edid(firebolt_display_handle_t handle, const char** result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-bool firebolt_display_connected(firebolt_display_handle_t handle, bool* out);
+void firebolt_display_connected(firebolt_display_handle_t handle, bool* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
 #ifdef __cplusplus
 }

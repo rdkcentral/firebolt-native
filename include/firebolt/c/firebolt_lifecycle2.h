@@ -37,6 +37,33 @@ typedef void* firebolt_client_handle_t;
 #include "firebolt/c/firebolt_version.h"
 
 // ============================================================================
+// Error Handling
+// ============================================================================
+
+// Error information structure
+// Passed to callbacks when operations fail
+typedef struct {
+    int code;              // Error code (0 = success, negative = error)
+    char message[256];     // Human-readable error message
+} firebolt_error_t;
+
+// ============================================================================
+// Callback Types
+// ============================================================================
+
+// Generic callback for async operations
+// result_storage: Pointer to caller-provided storage, filled in on success
+// error: Error information (null on success)
+// user_data: User-provided context
+typedef void (*firebolt_callback_t)(void* result_storage, const firebolt_error_t* error, void* user_data);
+
+// Event callback
+// event_storage: Pointer to caller-provided storage, filled in with event data
+// cancelled: True if event was cancelled
+// user_data: User-provided context
+typedef void (*firebolt_event_callback_t)(void* event_storage, bool cancelled, void* user_data);
+
+// ============================================================================
 // Model Structs
 // ============================================================================
 
@@ -57,14 +84,29 @@ typedef void* firebolt_client_handle_t;
 //   // ... use handle ...
 //   module_destroy(handle);
 
+// Enum: LifecycleState (string-based for ABI stability)
+// Valid values:
+//   - "initializing"
+//   - "paused"
+//   - "active"
+//   - "suspended"
+//   - "hibernated"
+//   - "terminating"
+bool firebolt_lifecycle2_lifecycle_state_is_valid(const char* value);
+
 // Model: StateChangedEvent
 typedef struct {
-    uint64_t oldState;
-    uint64_t newState;
+    const char* old_state;  // Enum value as string
+    const char* new_state;  // Enum value as string
 } firebolt_lifecycle2_state_changed_event_t;
 
-// Event: onStateChanged
-typedef void (*firebolt_lifecycle2_on_state_changed_callback_t)(uint64_t event_data, bool cancelled, void* user_data);
+// Enum: CloseType (string-based for ABI stability)
+// Valid values:
+//   - "deactivate"
+//   - "unload"
+//   - "killReload"
+//   - "killReactivate"
+bool firebolt_lifecycle2_close_type_is_valid(const char* value);
 
 // Interface version: 9.0
 #define FIREBOLT_LIFECYCLE2_VERSION 9.0
@@ -76,11 +118,16 @@ void firebolt_lifecycle2_destroy(firebolt_lifecycle2_handle_t handle);
 
 firebolt_version_info_t* firebolt_lifecycle2_get_version_info();
 
-void firebolt_lifecycle2_close(firebolt_lifecycle2_handle_t handle);
+// Parameters for close
+typedef struct {
+    const char* type;
+} firebolt_lifecycle2_close_params_t;
 
-bool firebolt_lifecycle2_state(firebolt_lifecycle2_handle_t handle, firebolt_lifecycle2_lifecycle_state_t* out);
+void firebolt_lifecycle2_close(firebolt_lifecycle2_handle_t handle, const firebolt_lifecycle2_close_params_t* params, void* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-uint64_t firebolt_lifecycle2_on_state_changed(firebolt_lifecycle2_handle_t handle, firebolt_lifecycle2_on_state_changed_callback_t callback, void* user_data);
+void firebolt_lifecycle2_state(firebolt_lifecycle2_handle_t handle, const char** result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
+
+uint64_t firebolt_lifecycle2_on_state_changed(firebolt_lifecycle2_handle_t handle, uint64_t* event_storage, firebolt_event_callback_t callback, void* user_data);
 
 #ifdef __cplusplus
 }

@@ -37,6 +37,33 @@ typedef void* firebolt_client_handle_t;
 #include "firebolt/c/firebolt_version.h"
 
 // ============================================================================
+// Error Handling
+// ============================================================================
+
+// Error information structure
+// Passed to callbacks when operations fail
+typedef struct {
+    int code;              // Error code (0 = success, negative = error)
+    char message[256];     // Human-readable error message
+} firebolt_error_t;
+
+// ============================================================================
+// Callback Types
+// ============================================================================
+
+// Generic callback for async operations
+// result_storage: Pointer to caller-provided storage, filled in on success
+// error: Error information (null on success)
+// user_data: User-provided context
+typedef void (*firebolt_callback_t)(void* result_storage, const firebolt_error_t* error, void* user_data);
+
+// Event callback
+// event_storage: Pointer to caller-provided storage, filled in with event data
+// cancelled: True if event was cancelled
+// user_data: User-provided context
+typedef void (*firebolt_event_callback_t)(void* event_storage, bool cancelled, void* user_data);
+
+// ============================================================================
 // Model Structs
 // ============================================================================
 
@@ -60,27 +87,15 @@ typedef void* firebolt_client_handle_t;
 // Model: ClosedCaptionsSettings
 typedef struct {
     bool enabled;
-    const char* preferredLanguages;  // Array as string (comma-separated or JSON)
+    const char* preferred_languages;  // Array as string (comma-separated or JSON)
 } firebolt_accessibility_closed_captions_settings_t;
 
 // Model: VoiceGuidanceSettings
 typedef struct {
     bool enabled;
     double rate;  // Constraints: minimum=0.1, maximum=10
-    bool navigationHints;
+    bool navigation_hints;
 } firebolt_accessibility_voice_guidance_settings_t;
-
-// Event: onAudioDescriptionChanged
-typedef void (*firebolt_accessibility_on_audio_description_changed_callback_t)(bool event_data, bool cancelled, void* user_data);
-
-// Event: onClosedCaptionsSettingsChanged
-typedef void (*firebolt_accessibility_on_closed_captions_settings_changed_callback_t)(const firebolt_accessibility_closed_captions_settings_t* event_data, bool cancelled, void* user_data);
-
-// Event: onHighContrastUIChanged
-typedef void (*firebolt_accessibility_on_high_contrast_u_i_changed_callback_t)(bool event_data, bool cancelled, void* user_data);
-
-// Event: onVoiceGuidanceSettingsChanged
-typedef void (*firebolt_accessibility_on_voice_guidance_settings_changed_callback_t)(const firebolt_accessibility_voice_guidance_settings_t* event_data, bool cancelled, void* user_data);
 
 // Interface version: 9.0
 #define FIREBOLT_ACCESSIBILITY_VERSION 9.0
@@ -92,21 +107,21 @@ void firebolt_accessibility_destroy(firebolt_accessibility_handle_t handle);
 
 firebolt_version_info_t* firebolt_accessibility_get_version_info();
 
-bool firebolt_accessibility_get_audio_description(firebolt_accessibility_handle_t handle, bool* out);
+void firebolt_accessibility_get_audio_description(firebolt_accessibility_handle_t handle, bool* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-bool firebolt_accessibility_get_closed_captions_settings(firebolt_accessibility_handle_t handle, firebolt_accessibility_closed_captions_settings_t* out);
+void firebolt_accessibility_get_closed_captions_settings(firebolt_accessibility_handle_t handle, firebolt_accessibility_closed_captions_settings_t* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-bool firebolt_accessibility_get_high_contrast_u_i(firebolt_accessibility_handle_t handle, bool* out);
+void firebolt_accessibility_get_high_contrast_u_i(firebolt_accessibility_handle_t handle, bool* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-bool firebolt_accessibility_get_voice_guidance_settings(firebolt_accessibility_handle_t handle, firebolt_accessibility_voice_guidance_settings_t* out);
+void firebolt_accessibility_get_voice_guidance_settings(firebolt_accessibility_handle_t handle, firebolt_accessibility_voice_guidance_settings_t* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-uint64_t firebolt_accessibility_on_audio_description_changed(firebolt_accessibility_handle_t handle, firebolt_accessibility_on_audio_description_changed_callback_t callback, void* user_data);
+uint64_t firebolt_accessibility_on_audio_description_changed(firebolt_accessibility_handle_t handle, bool* event_storage, firebolt_event_callback_t callback, void* user_data);
 
-uint64_t firebolt_accessibility_on_closed_captions_settings_changed(firebolt_accessibility_handle_t handle, firebolt_accessibility_on_closed_captions_settings_changed_callback_t callback, void* user_data);
+uint64_t firebolt_accessibility_on_closed_captions_settings_changed(firebolt_accessibility_handle_t handle, firebolt_accessibility_closed_captions_settings_t* event_storage, firebolt_event_callback_t callback, void* user_data);
 
-uint64_t firebolt_accessibility_on_high_contrast_u_i_changed(firebolt_accessibility_handle_t handle, firebolt_accessibility_on_high_contrast_u_i_changed_callback_t callback, void* user_data);
+uint64_t firebolt_accessibility_on_high_contrast_u_i_changed(firebolt_accessibility_handle_t handle, bool* event_storage, firebolt_event_callback_t callback, void* user_data);
 
-uint64_t firebolt_accessibility_on_voice_guidance_settings_changed(firebolt_accessibility_handle_t handle, firebolt_accessibility_on_voice_guidance_settings_changed_callback_t callback, void* user_data);
+uint64_t firebolt_accessibility_on_voice_guidance_settings_changed(firebolt_accessibility_handle_t handle, firebolt_accessibility_voice_guidance_settings_t* event_storage, firebolt_event_callback_t callback, void* user_data);
 
 #ifdef __cplusplus
 }

@@ -37,6 +37,33 @@ typedef void* firebolt_client_handle_t;
 #include "firebolt/c/firebolt_version.h"
 
 // ============================================================================
+// Error Handling
+// ============================================================================
+
+// Error information structure
+// Passed to callbacks when operations fail
+typedef struct {
+    int code;              // Error code (0 = success, negative = error)
+    char message[256];     // Human-readable error message
+} firebolt_error_t;
+
+// ============================================================================
+// Callback Types
+// ============================================================================
+
+// Generic callback for async operations
+// result_storage: Pointer to caller-provided storage, filled in on success
+// error: Error information (null on success)
+// user_data: User-provided context
+typedef void (*firebolt_callback_t)(void* result_storage, const firebolt_error_t* error, void* user_data);
+
+// Event callback
+// event_storage: Pointer to caller-provided storage, filled in with event data
+// cancelled: True if event was cancelled
+// user_data: User-provided context
+typedef void (*firebolt_event_callback_t)(void* event_storage, bool cancelled, void* user_data);
+
+// ============================================================================
 // Model Structs
 // ============================================================================
 
@@ -56,6 +83,22 @@ typedef void* firebolt_client_handle_t;
 //   handle_t handle = module_create(client);
 //   // ... use handle ...
 //   module_destroy(handle);
+
+// Enum: TtsStatus (string-based for ABI stability)
+// Valid values:
+//   - "0"
+//   - "1"
+//   - "2"
+//   - "3"
+bool firebolt_texttospeech_tts_status_is_valid(const char* value);
+
+// Enum: SpeechState (string-based for ABI stability)
+// Valid values:
+//   - "SPEECH_PENDING"
+//   - "SPEECH_IN_PROGRESS"
+//   - "SPEECH_PAUSED"
+//   - "SPEECH_NOT_FOUND"
+bool firebolt_texttospeech_speech_state_is_valid(const char* value);
 
 // Model: SpeakResult
 typedef struct {
@@ -84,30 +127,6 @@ typedef struct {
     bool success;
 } firebolt_texttospeech_voices_result_t;
 
-// Event: onWillSpeak
-typedef void (*firebolt_texttospeech_on_will_speak_callback_t)(uint64_t event_data, bool cancelled, void* user_data);
-
-// Event: onSpeechStart
-typedef void (*firebolt_texttospeech_on_speech_start_callback_t)(uint64_t event_data, bool cancelled, void* user_data);
-
-// Event: onSpeechPause
-typedef void (*firebolt_texttospeech_on_speech_pause_callback_t)(uint64_t event_data, bool cancelled, void* user_data);
-
-// Event: onSpeechResume
-typedef void (*firebolt_texttospeech_on_speech_resume_callback_t)(uint64_t event_data, bool cancelled, void* user_data);
-
-// Event: onSpeechComplete
-typedef void (*firebolt_texttospeech_on_speech_complete_callback_t)(uint64_t event_data, bool cancelled, void* user_data);
-
-// Event: onSpeechInterrupted
-typedef void (*firebolt_texttospeech_on_speech_interrupted_callback_t)(uint64_t event_data, bool cancelled, void* user_data);
-
-// Event: onNetworkError
-typedef void (*firebolt_texttospeech_on_network_error_callback_t)(uint64_t event_data, bool cancelled, void* user_data);
-
-// Event: onPlaybackError
-typedef void (*firebolt_texttospeech_on_playback_error_callback_t)(uint64_t event_data, bool cancelled, void* user_data);
-
 // Interface version: 9.0
 #define FIREBOLT_TEXTTOSPEECH_VERSION 9.0
 
@@ -118,33 +137,63 @@ void firebolt_texttospeech_destroy(firebolt_texttospeech_handle_t handle);
 
 firebolt_version_info_t* firebolt_texttospeech_get_version_info();
 
-bool firebolt_texttospeech_speak(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_speak_result_t* out);
+// Parameters for speak
+typedef struct {
+    const char* text;
+} firebolt_texttospeech_speak_params_t;
 
-bool firebolt_texttospeech_pause(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_status_result_t* out);
+void firebolt_texttospeech_speak(firebolt_texttospeech_handle_t handle, const firebolt_texttospeech_speak_params_t* params, firebolt_texttospeech_speak_result_t* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-bool firebolt_texttospeech_resume(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_status_result_t* out);
+// Parameters for pause
+typedef struct {
+    uint64_t speechid;
+} firebolt_texttospeech_pause_params_t;
 
-bool firebolt_texttospeech_cancel(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_status_result_t* out);
+void firebolt_texttospeech_pause(firebolt_texttospeech_handle_t handle, const firebolt_texttospeech_pause_params_t* params, firebolt_texttospeech_status_result_t* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-bool firebolt_texttospeech_get_speech_state(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_speech_state_result_t* out);
+// Parameters for resume
+typedef struct {
+    uint64_t speechid;
+} firebolt_texttospeech_resume_params_t;
 
-bool firebolt_texttospeech_list_voices(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_voices_result_t* out);
+void firebolt_texttospeech_resume(firebolt_texttospeech_handle_t handle, const firebolt_texttospeech_resume_params_t* params, firebolt_texttospeech_status_result_t* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-uint64_t firebolt_texttospeech_on_will_speak(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_on_will_speak_callback_t callback, void* user_data);
+// Parameters for cancel
+typedef struct {
+    uint64_t speechid;
+} firebolt_texttospeech_cancel_params_t;
 
-uint64_t firebolt_texttospeech_on_speech_start(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_on_speech_start_callback_t callback, void* user_data);
+void firebolt_texttospeech_cancel(firebolt_texttospeech_handle_t handle, const firebolt_texttospeech_cancel_params_t* params, firebolt_texttospeech_status_result_t* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-uint64_t firebolt_texttospeech_on_speech_pause(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_on_speech_pause_callback_t callback, void* user_data);
+// Parameters for getSpeechState
+typedef struct {
+    uint64_t speechid;
+} firebolt_texttospeech_get_speech_state_params_t;
 
-uint64_t firebolt_texttospeech_on_speech_resume(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_on_speech_resume_callback_t callback, void* user_data);
+void firebolt_texttospeech_get_speech_state(firebolt_texttospeech_handle_t handle, const firebolt_texttospeech_get_speech_state_params_t* params, firebolt_texttospeech_speech_state_result_t* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-uint64_t firebolt_texttospeech_on_speech_complete(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_on_speech_complete_callback_t callback, void* user_data);
+// Parameters for listVoices
+typedef struct {
+    const char* language;
+} firebolt_texttospeech_list_voices_params_t;
 
-uint64_t firebolt_texttospeech_on_speech_interrupted(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_on_speech_interrupted_callback_t callback, void* user_data);
+void firebolt_texttospeech_list_voices(firebolt_texttospeech_handle_t handle, const firebolt_texttospeech_list_voices_params_t* params, firebolt_texttospeech_voices_result_t* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-uint64_t firebolt_texttospeech_on_network_error(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_on_network_error_callback_t callback, void* user_data);
+uint64_t firebolt_texttospeech_on_will_speak(firebolt_texttospeech_handle_t handle, uint64_t* event_storage, firebolt_event_callback_t callback, void* user_data);
 
-uint64_t firebolt_texttospeech_on_playback_error(firebolt_texttospeech_handle_t handle, firebolt_texttospeech_on_playback_error_callback_t callback, void* user_data);
+uint64_t firebolt_texttospeech_on_speech_start(firebolt_texttospeech_handle_t handle, uint64_t* event_storage, firebolt_event_callback_t callback, void* user_data);
+
+uint64_t firebolt_texttospeech_on_speech_pause(firebolt_texttospeech_handle_t handle, uint64_t* event_storage, firebolt_event_callback_t callback, void* user_data);
+
+uint64_t firebolt_texttospeech_on_speech_resume(firebolt_texttospeech_handle_t handle, uint64_t* event_storage, firebolt_event_callback_t callback, void* user_data);
+
+uint64_t firebolt_texttospeech_on_speech_complete(firebolt_texttospeech_handle_t handle, uint64_t* event_storage, firebolt_event_callback_t callback, void* user_data);
+
+uint64_t firebolt_texttospeech_on_speech_interrupted(firebolt_texttospeech_handle_t handle, uint64_t* event_storage, firebolt_event_callback_t callback, void* user_data);
+
+uint64_t firebolt_texttospeech_on_network_error(firebolt_texttospeech_handle_t handle, uint64_t* event_storage, firebolt_event_callback_t callback, void* user_data);
+
+uint64_t firebolt_texttospeech_on_playback_error(firebolt_texttospeech_handle_t handle, uint64_t* event_storage, firebolt_event_callback_t callback, void* user_data);
 
 #ifdef __cplusplus
 }

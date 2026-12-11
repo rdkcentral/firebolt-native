@@ -17,10 +17,21 @@
  */
 
 #include "firebolt/c/firebolt_lifecycle2.h"
+#include "firebolt/c/firebolt_client.h"
 #include "firebolt/core/Lifecycle2.h"
 #include "firebolt/core/FireboltClient.h"
 #include <unordered_map>
 #include <memory>
+#include <cstring>
+#include <mutex>
+
+// Forward declaration of accessor from firebolt_client.cpp
+namespace firebolt {
+namespace c {
+namespace internal {
+    firebolt::core::FireboltClient* get_client(firebolt_client_handle_t handle);
+}}
+}
 
 // ============================================================================
 // Handle Management
@@ -28,12 +39,17 @@
 
 namespace {
     // Global handle maps for lifecycle2
-    static std::unordered_map<uint64_t, void*> g_handleMap;
     static std::unordered_map<firebolt_lifecycle2_handle_t, void*> g_interfaceMap;
+    static std::mutex g_lifecycle2Mutex;
     static uint64_t g_nextHandle = 1;
+    
+    // Static storage for version info
+    // Version 9.0.0 packed as (9 << 16 | 0 << 8 | 0) = 589824
+    static firebolt_version_info_t g_version_info = {
+        589824,  // Packed semver
+        nullptr  // No feature flags
+    };
 }
-
-
 
 // ============================================================================
 // C API Implementations
@@ -47,27 +63,35 @@ extern "C" {
 
 firebolt_lifecycle2_handle_t firebolt_lifecycle2_create(firebolt_client_handle_t client)
 {
-    // TODO: Create interface wrapper and return handle
-    return nullptr;
+    std::lock_guard<std::mutex> lock(g_lifecycle2Mutex);
+    
+    auto* cpp_client = firebolt::c::internal::get_client(client);
+    if (!cpp_client) {
+        return nullptr;
+    }
+    
+    auto& lifecycle2 = cpp_client->GetInterface<firebolt::core::lifecycle2::Lifecycle2>();
+    
+    firebolt_lifecycle2_handle_t handle = reinterpret_cast<firebolt_lifecycle2_handle_t>(g_nextHandle++);
+    g_interfaceMap[handle] = &lifecycle2;
+    
+    return handle;
 }
 
 void firebolt_lifecycle2_destroy(firebolt_lifecycle2_handle_t handle)
 {
-    // TODO: Clean up interface wrapper
+    std::lock_guard<std::mutex> lock(g_lifecycle2Mutex);
+    
+    auto it = g_interfaceMap.find(handle);
+    if (it != g_interfaceMap.end()) {
+        g_interfaceMap.erase(it);
+    }
 }
 
-
-// Method: close
-void firebolt_lifecycle2_close(firebolt_lifecycle2_handle_t handle)
+firebolt_version_info_t* firebolt_lifecycle2_get_version_info()
 {
-    // TODO: Call C++ implementation
+    return &g_version_info;
 }
 
-// Method: state
-bool firebolt_lifecycle2_state(firebolt_lifecycle2_handle_t handle, firebolt_lifecycle2_lifecycle_state_t* out)
-{
-    // TODO: Call C++ implementation and fill out struct
-    return false;  // Placeholder
-}
 
 } // extern "C"

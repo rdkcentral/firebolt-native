@@ -68,6 +68,7 @@ bool EnvelopeWrapper::UnwrapResponse(const std::vector<uint8_t>& data, uint64_t&
 
     if (rpcResponse.status() != RPC_STATUS_OK) {
         nlohmann::json error;
+        error["jsonrpc"] = "2.0";
         error["id"] = requestId;
         error["error"]["code"] = kRpcErrorCode;
         error["error"]["message"] = "RPC status " + std::to_string(static_cast<int>(rpcResponse.status()));
@@ -81,6 +82,7 @@ bool EnvelopeWrapper::UnwrapResponse(const std::vector<uint8_t>& data, uint64_t&
     }
 
     nlohmann::json message;
+    message["jsonrpc"] = "2.0";
     message["id"] = coreResponse.id();
     if (!coreResponse.method().empty()) {
         message["method"] = coreResponse.method();

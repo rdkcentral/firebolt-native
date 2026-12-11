@@ -44,6 +44,7 @@ private:
 
 std::string JsonRpcBuilder::BuildRequest(uint64_t requestId, const std::string& method, const std::string& params) {
     nlohmann::json request;
+    request["jsonrpc"] = "2.0";
     request["id"] = requestId;
     request["method"] = method;
     request["params"] = nlohmann::json::parse(params);

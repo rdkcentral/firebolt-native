@@ -23,7 +23,31 @@ The C API uses:
 - Standard C naming conventions (lowercase with underscores)
 - Opaque handles for ABI stability
 - C structs for simple models, handles for complex models
-- Separate generator: `scripts/generate_c_headers.py`
+- Separate generator: `scripts/generate_c_headers.py` (generates C headers from OpenSpec specs)
+- Implementation generator: `tools/generate_c_implementations.py` (generates C++ wrapper implementations)
+
+### C API Implementation Generator
+
+The project includes a code generator that produces C++ wrapper implementations from existing C headers and C++ interfaces. See [`tools/README.md`](tools/README.md) for detailed documentation.
+
+**Quick start:**
+```bash
+# Generate all interface implementations
+python3 tools/generate_c_implementations.py
+
+# Generate test stubs for all interfaces
+python3 tools/generate_c_implementations.py --generate-tests
+
+# Generate specific interfaces
+python3 tools/generate_c_implementations.py --interfaces device audio
+```
+
+The generator:
+- Parses C headers from `include/firebolt/c/` to extract function signatures and struct definitions
+- Parses C++ headers from `include/firebolt/core/` to extract method signatures
+- Uses Jinja2 templates to generate C++ wrapper implementations in `src/c/`
+- Generates test stubs in `tests/c/` following the async callback pattern
+- Marks complex sections with `// MANUAL REVIEW` comments for manual completion
 
 ## Project Structure
 

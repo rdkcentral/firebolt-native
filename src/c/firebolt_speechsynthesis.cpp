@@ -17,10 +17,21 @@
  */
 
 #include "firebolt/c/firebolt_speechsynthesis.h"
+#include "firebolt/c/firebolt_client.h"
 #include "firebolt/core/SpeechSynthesis.h"
 #include "firebolt/core/FireboltClient.h"
 #include <unordered_map>
 #include <memory>
+#include <cstring>
+#include <mutex>
+
+// Forward declaration of accessor from firebolt_client.cpp
+namespace firebolt {
+namespace c {
+namespace internal {
+    firebolt::core::FireboltClient* get_client(firebolt_client_handle_t handle);
+}}
+}
 
 // ============================================================================
 // Handle Management
@@ -28,12 +39,17 @@
 
 namespace {
     // Global handle maps for speechsynthesis
-    static std::unordered_map<uint64_t, void*> g_handleMap;
     static std::unordered_map<firebolt_speechsynthesis_handle_t, void*> g_interfaceMap;
+    static std::mutex g_speechsynthesisMutex;
     static uint64_t g_nextHandle = 1;
+    
+    // Static storage for version info
+    // Version 9.0.0 packed as (9 << 16 | 0 << 8 | 0) = 589824
+    static firebolt_version_info_t g_version_info = {
+        589824,  // Packed semver
+        nullptr  // No feature flags
+    };
 }
-
-
 
 // ============================================================================
 // C API Implementations
@@ -47,46 +63,68 @@ extern "C" {
 
 firebolt_speechsynthesis_handle_t firebolt_speechsynthesis_create(firebolt_client_handle_t client)
 {
-    // TODO: Create interface wrapper and return handle
-    return nullptr;
+    std::lock_guard<std::mutex> lock(g_speechsynthesisMutex);
+    
+    auto* cpp_client = firebolt::c::internal::get_client(client);
+    if (!cpp_client) {
+        return nullptr;
+    }
+    
+    auto& speechsynthesis = cpp_client->GetInterface<firebolt::core::speechsynthesis::SpeechSynthesis>();
+    
+    firebolt_speechsynthesis_handle_t handle = reinterpret_cast<firebolt_speechsynthesis_handle_t>(g_nextHandle++);
+    g_interfaceMap[handle] = &speechsynthesis;
+    
+    return handle;
 }
 
 void firebolt_speechsynthesis_destroy(firebolt_speechsynthesis_handle_t handle)
 {
-    // TODO: Clean up interface wrapper
+    std::lock_guard<std::mutex> lock(g_speechsynthesisMutex);
+    
+    auto it = g_interfaceMap.find(handle);
+    if (it != g_interfaceMap.end()) {
+        g_interfaceMap.erase(it);
+    }
 }
 
-
-// Method: voices
-bool firebolt_speechsynthesis_voices(firebolt_speechsynthesis_handle_t handle, uint64_t* out)
+firebolt_version_info_t* firebolt_speechsynthesis_get_version_info()
 {
-    // TODO: Call C++ implementation and set out value
-    return false;  // Placeholder
+    return &g_version_info;
 }
 
-// Method: speak
-bool firebolt_speechsynthesis_speak(firebolt_speechsynthesis_handle_t handle, uint64_t* out)
+
+
+// Method: firebolt_speechsynthesis_voices (async with callback)
+void firebolt_speechsynthesis_voices(
+    firebolt_speechsynthesis_handle_t handle,
+    uint64_t* result_storage,
+    firebolt_callback_t callback,
+    void* user_data,
+    uint32_t timeout_ms)
 {
-    // TODO: Call C++ implementation and set out value
-    return false;  // Placeholder
+    std::lock_guard<std::mutex> lock(g_speechsynthesisMutex);
+    
+    auto it = g_interfaceMap.find(handle);
+    if (it == g_interfaceMap.end()) {
+        firebolt_error_t error = {-1, ""};
+        strncpy(error.message, "Invalid handle", sizeof(error.message) - 1);
+        callback(result_storage, &error, user_data);
+        return;
+    }
+    
+    auto* interface = static_cast<firebolt::core::speechsynthesis::SpeechSynthesis*>(it->second);
+    
+    // MANUAL REVIEW: Async operation handling
+    // Call the C++ async method and attach callback
+    // The operation needs to be properly awaited and the result converted
+    (void)timeout_ms;  // Suppress unused warning
+    firebolt_error_t error = {0, ""};
+    strncpy(error.message, "Not implemented - async operation", sizeof(error.message) - 1);
+    error.code = -2;
+    
+    callback(result_storage, &error, user_data);
 }
 
-// Method: cancel
-void firebolt_speechsynthesis_cancel(firebolt_speechsynthesis_handle_t handle)
-{
-    // TODO: Call C++ implementation
-}
-
-// Method: pause
-void firebolt_speechsynthesis_pause(firebolt_speechsynthesis_handle_t handle)
-{
-    // TODO: Call C++ implementation
-}
-
-// Method: resume
-void firebolt_speechsynthesis_resume(firebolt_speechsynthesis_handle_t handle)
-{
-    // TODO: Call C++ implementation
-}
 
 } // extern "C"

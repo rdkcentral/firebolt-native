@@ -17,10 +17,21 @@
  */
 
 #include "firebolt/c/firebolt_videooutput.h"
+#include "firebolt/c/firebolt_client.h"
 #include "firebolt/core/VideoOutput.h"
 #include "firebolt/core/FireboltClient.h"
 #include <unordered_map>
 #include <memory>
+#include <cstring>
+#include <mutex>
+
+// Forward declaration of accessor from firebolt_client.cpp
+namespace firebolt {
+namespace c {
+namespace internal {
+    firebolt::core::FireboltClient* get_client(firebolt_client_handle_t handle);
+}}
+}
 
 // ============================================================================
 // Handle Management
@@ -28,12 +39,17 @@
 
 namespace {
     // Global handle maps for videooutput
-    static std::unordered_map<uint64_t, void*> g_handleMap;
     static std::unordered_map<firebolt_videooutput_handle_t, void*> g_interfaceMap;
+    static std::mutex g_videooutputMutex;
     static uint64_t g_nextHandle = 1;
+    
+    // Static storage for version info
+    // Version 9.0.0 packed as (9 << 16 | 0 << 8 | 0) = 589824
+    static firebolt_version_info_t g_version_info = {
+        589824,  // Packed semver
+        nullptr  // No feature flags
+    };
 }
-
-
 
 // ============================================================================
 // C API Implementations
@@ -47,84 +63,68 @@ extern "C" {
 
 firebolt_videooutput_handle_t firebolt_videooutput_create(firebolt_client_handle_t client)
 {
-    // TODO: Create interface wrapper and return handle
-    return nullptr;
+    std::lock_guard<std::mutex> lock(g_videooutputMutex);
+    
+    auto* cpp_client = firebolt::c::internal::get_client(client);
+    if (!cpp_client) {
+        return nullptr;
+    }
+    
+    auto& videooutput = cpp_client->GetInterface<firebolt::core::videooutput::VideoOutput>();
+    
+    firebolt_videooutput_handle_t handle = reinterpret_cast<firebolt_videooutput_handle_t>(g_nextHandle++);
+    g_interfaceMap[handle] = &videooutput;
+    
+    return handle;
 }
 
 void firebolt_videooutput_destroy(firebolt_videooutput_handle_t handle)
 {
-    // TODO: Clean up interface wrapper
+    std::lock_guard<std::mutex> lock(g_videooutputMutex);
+    
+    auto it = g_interfaceMap.find(handle);
+    if (it != g_interfaceMap.end()) {
+        g_interfaceMap.erase(it);
+    }
 }
 
-
-// Property: resolution
-bool firebolt_videooutput_get_resolution(firebolt_videooutput_handle_t handle, firebolt_videooutput_video_resolution_t* out)
+firebolt_version_info_t* firebolt_videooutput_get_version_info()
 {
-    // TODO: Call C++ implementation and fill out struct
-    return false;  // Placeholder
+    return &g_version_info;
 }
 
-// Property: hdcp
-bool firebolt_videooutput_get_hdcp(firebolt_videooutput_handle_t handle, firebolt_videooutput_hdcp_type_t* out)
+
+
+// Method: firebolt_videooutput_get_resolution (async with callback)
+void firebolt_videooutput_get_resolution(
+    firebolt_videooutput_handle_t handle,
+    firebolt_videooutput_video_resolution_t* result_storage,
+    firebolt_callback_t callback,
+    void* user_data,
+    uint32_t timeout_ms)
 {
-    // TODO: Call C++ implementation and fill out struct
-    return false;  // Placeholder
+    std::lock_guard<std::mutex> lock(g_videooutputMutex);
+    
+    auto it = g_interfaceMap.find(handle);
+    if (it == g_interfaceMap.end()) {
+        firebolt_error_t error = {-1, ""};
+        strncpy(error.message, "Invalid handle", sizeof(error.message) - 1);
+        callback(result_storage, &error, user_data);
+        return;
+    }
+    
+    auto* interface = static_cast<firebolt::core::videooutput::VideoOutput*>(it->second);
+    
+    // MANUAL REVIEW: Async operation handling
+    // Call the C++ async method and attach callback
+    // The operation needs to be properly awaited and the result converted
+    (void)timeout_ms;  // Suppress unused warning
+    firebolt_error_t error = {0, ""};
+    strncpy(error.message, "Not implemented - async operation", sizeof(error.message) - 1);
+    error.code = -2;
+    
+    callback(result_storage, &error, user_data);
 }
 
-// Property: cecState
-bool firebolt_videooutput_get_cec_state(firebolt_videooutput_handle_t handle, firebolt_videooutput_cec_state_t* out)
-{
-    // TODO: Call C++ implementation and fill out struct
-    return false;  // Placeholder
-}
-
-// Property: refreshRate
-bool firebolt_videooutput_get_refresh_rate(firebolt_videooutput_handle_t handle, firebolt_videooutput_refresh_rate_t* out)
-{
-    // TODO: Call C++ implementation and fill out struct
-    return false;  // Placeholder
-}
-
-// Property: colorDepth
-bool firebolt_videooutput_get_color_depth(firebolt_videooutput_handle_t handle, firebolt_videooutput_color_depth_t* out)
-{
-    // TODO: Call C++ implementation and fill out struct
-    return false;  // Placeholder
-}
-
-// Property: colorFormat
-bool firebolt_videooutput_get_color_format(firebolt_videooutput_handle_t handle, firebolt_videooutput_color_format_t* out)
-{
-    // TODO: Call C++ implementation and fill out struct
-    return false;  // Placeholder
-}
-
-// Property: colorimetry
-bool firebolt_videooutput_get_colorimetry(firebolt_videooutput_handle_t handle, firebolt_videooutput_colorimetry_t* out)
-{
-    // TODO: Call C++ implementation and fill out struct
-    return false;  // Placeholder
-}
-
-// Property: dynamicRange
-bool firebolt_videooutput_get_dynamic_range(firebolt_videooutput_handle_t handle, firebolt_videooutput_dynamic_range_t* out)
-{
-    // TODO: Call C++ implementation and fill out struct
-    return false;  // Placeholder
-}
-
-// Property: quantizationRange
-bool firebolt_videooutput_get_quantization_range(firebolt_videooutput_handle_t handle, firebolt_videooutput_quantization_range_t* out)
-{
-    // TODO: Call C++ implementation and fill out struct
-    return false;  // Placeholder
-}
-
-// Property: followSourceFrameRate
-bool firebolt_videooutput_get_follow_source_frame_rate(firebolt_videooutput_handle_t handle, firebolt_videooutput_follow_source_frame_rate_t* out)
-{
-    // TODO: Call C++ implementation and fill out struct
-    return false;  // Placeholder
-}
 
 } // extern "C"
