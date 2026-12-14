@@ -78,7 +78,10 @@ enable_testing()
 add_subdirectory(src/common)
 
 # Surface clients
+# Add new versioned interface structure
 add_subdirectory(src/core)
+add_subdirectory(src/extension)
+
 if(BUILD_WITH_EYIL)
     add_subdirectory(src/secure/core/client)
     add_subdirectory(src/crypto)
@@ -134,6 +137,7 @@ add_custom_target(generate-headers
         ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/generate_headers.py
         --spec-dir ${CMAKE_SOURCE_DIR}/openspec/specs/api/core
         --output-dir ${CMAKE_SOURCE_DIR}/include/firebolt/core
+        --impl-dir ${CMAKE_SOURCE_DIR}/src/core
         --test-dir ${CMAKE_SOURCE_DIR}/tests/integration
     COMMENT "Generating C++ headers from OpenSpec specifications"
     VERBATIM
@@ -143,7 +147,8 @@ add_custom_target(generate-headers
 add_custom_target(generate-extensions
     COMMAND ${CMAKE_COMMAND} -E env PYTHONPATH=${CMAKE_SOURCE_DIR}/scripts
         ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/generate_headers.py
-        --extension
+        --surface extension
+        --impl-dir ${CMAKE_SOURCE_DIR}/src/extension
         --spec-dir ${CMAKE_SOURCE_DIR}/openspec/specs/api/extension
         --output-dir ${CMAKE_SOURCE_DIR}/include/firebolt/extension
         --test-dir ${CMAKE_SOURCE_DIR}/tests/integration

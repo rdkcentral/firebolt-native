@@ -19,7 +19,7 @@ TEST(DeviceIntegration, Instantiation)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Device device(client);
+    auto& device = GetDeviceHandle(client);
 
     ASSERT_TRUE(true);
 }
@@ -29,7 +29,7 @@ TEST(DeviceIntegration, EventInjection_NameChanged)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Device device(client);
+    auto& device = GetDeviceHandle(client);
 
     // Subscribe to event
     bool event_received = false;
@@ -61,7 +61,7 @@ TEST(DeviceIntegration, EventInjection_HdrChanged)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Device device(client);
+    auto& device = GetDeviceHandle(client);
 
     // Subscribe to event
     bool event_received = false;
@@ -96,7 +96,7 @@ TEST(DeviceIntegration, EventInjection_DolbyAtmosExperienceAvailableChanged)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Device device(client);
+    auto& device = GetDeviceHandle(client);
 
     // Subscribe to event
     bool event_received = false;

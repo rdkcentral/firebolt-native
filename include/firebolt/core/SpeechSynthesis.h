@@ -54,59 +54,20 @@ enum class UtteranceEvent {
     PlaybackFailed,  // System unable to play utterance
 };
 
-inline static std::string UtteranceEventToString(UtteranceEvent value) {
-    switch (value) {
-        case UtteranceEvent::SynthesisStarting: return "synthesisStarting";
-        case UtteranceEvent::PlaybackStarting: return "playbackStarting";
-        case UtteranceEvent::Paused: return "paused";
-        case UtteranceEvent::Resumed: return "resumed";
-        case UtteranceEvent::Completed: return "completed";
-        case UtteranceEvent::Interrupted: return "interrupted";
-        case UtteranceEvent::NetworkFailed: return "networkFailed";
-        case UtteranceEvent::SynthesisFailed: return "synthesisFailed";
-        case UtteranceEvent::PlaybackFailed: return "playbackFailed";
-    }
-    return "synthesisStarting";  // default
-}
-
-inline static UtteranceEvent UtteranceEventFromString(const std::string& str) {
-    if (str == "synthesisStarting") return UtteranceEvent::SynthesisStarting;
-    if (str == "playbackStarting") return UtteranceEvent::PlaybackStarting;
-    if (str == "paused") return UtteranceEvent::Paused;
-    if (str == "resumed") return UtteranceEvent::Resumed;
-    if (str == "completed") return UtteranceEvent::Completed;
-    if (str == "interrupted") return UtteranceEvent::Interrupted;
-    if (str == "networkFailed") return UtteranceEvent::NetworkFailed;
-    if (str == "synthesisFailed") return UtteranceEvent::SynthesisFailed;
-    if (str == "playbackFailed") return UtteranceEvent::PlaybackFailed;
-    return UtteranceEvent::SynthesisStarting;  // default
-}
+std::string UtteranceEventToString(UtteranceEvent value);
+UtteranceEvent UtteranceEventFromString(const std::string& str);
 
 struct Voice : public FireboltModel<Voice> {
     std::string name;
     std::string lang;
     bool defaultValue;
 
-    void write(FireboltObject& object) const {
-        object.set<std::string>("name", name);
-        object.set<std::string>("lang", lang);
-        object.set<bool>("default", defaultValue);
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("name")) {
-            name = object.get<std::string>("name");
-        }
-        if (object.has("lang")) {
-            lang = object.get<std::string>("lang");
-        }
-        if (object.has("default")) {
-            defaultValue = object.get<bool>("default");
-        }
-    }
+    void read(const FireboltObject& object);
 };
 
-struct SpeakParams {
+struct SpeakParams : public FireboltModel<SpeakParams> {
     std::string text;
     std::optional<std::string> lang;
     std::optional<std::string> voice;
@@ -115,109 +76,39 @@ struct SpeakParams {
     std::optional<double> pitch;
     std::optional<bool> pii;
 
-    void write(FireboltObject& object) const {
-        object.set<std::string>("text", text);
-        if (lang.has_value()) {
-            object.set<std::string>("lang", lang.value());
-        }
-        if (voice.has_value()) {
-            object.set<std::string>("voice", voice.value());
-        }
-        if (volume.has_value()) {
-            object.set<double>("volume", volume.value());
-        }
-        if (rate.has_value()) {
-            object.set<double>("rate", rate.value());
-        }
-        if (pitch.has_value()) {
-            object.set<double>("pitch", pitch.value());
-        }
-        if (pii.has_value()) {
-            object.set<bool>("pii", pii.value());
-        }
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("text")) {
-            text = object.get<std::string>("text");
-        }
-        if (object.has("lang")) {
-            lang = object.get<std::string>("lang");
-        }
-        if (object.has("voice")) {
-            voice = object.get<std::string>("voice");
-        }
-        if (object.has("volume")) {
-            volume = object.get<double>("volume");
-        }
-        if (object.has("rate")) {
-            rate = object.get<double>("rate");
-        }
-        if (object.has("pitch")) {
-            pitch = object.get<double>("pitch");
-        }
-        if (object.has("pii")) {
-            pii = object.get<bool>("pii");
-        }
-    }
+    void read(const FireboltObject& object);
 };
-struct CancelParams {
+struct CancelParams : public FireboltModel<CancelParams> {
     uint64_t utteranceId;
 
-    void write(FireboltObject& object) const {
-        object.set<uint64_t>("utteranceId", utteranceId);
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("utteranceId")) {
-            utteranceId = object.get<uint64_t>("utteranceId");
-        }
-    }
+    void read(const FireboltObject& object);
 };
-struct PauseParams {
+struct PauseParams : public FireboltModel<PauseParams> {
     uint64_t utteranceId;
 
-    void write(FireboltObject& object) const {
-        object.set<uint64_t>("utteranceId", utteranceId);
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("utteranceId")) {
-            utteranceId = object.get<uint64_t>("utteranceId");
-        }
-    }
+    void read(const FireboltObject& object);
 };
-struct ResumeParams {
+struct ResumeParams : public FireboltModel<ResumeParams> {
     uint64_t utteranceId;
 
-    void write(FireboltObject& object) const {
-        object.set<uint64_t>("utteranceId", utteranceId);
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("utteranceId")) {
-            utteranceId = object.get<uint64_t>("utteranceId");
-        }
-    }
+    void read(const FireboltObject& object);
 };
 
 struct UtteranceEventPayload : public FireboltModel<UtteranceEventPayload> {
     uint64_t utteranceId;
     UtteranceEvent event;
 
-    void write(FireboltObject& object) const {
-        object.set<uint64_t>("utteranceId", utteranceId);
-        object.set<std::string>("event", UtteranceEventToString(event));
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("utteranceId")) {
-            utteranceId = object.get<uint64_t>("utteranceId");
-        }
-        if (object.has("event")) {
-            event = UtteranceEventFromString(object.get<std::string>("event"));
-        }
-    }
+    void read(const FireboltObject& object);
 };
 
 
@@ -239,61 +130,31 @@ public:
 
 };
 
+
 class SpeechSynthesis : public ISpeechSynthesis {
 public:
-    explicit SpeechSynthesis(core::FireboltClient& client)
-        : m_client(client)
-    {
-    }
+    explicit SpeechSynthesis(core::FireboltClient& client);
 
-    FireboltOperation<std::vector<Voice>> Voices() override
-    {
-        return m_client.Send<std::vector<Voice>>("speechsynthesis.voices", FireboltObject{});
-    }
+    FireboltOperation<std::vector<Voice>> Voices() ;
 
-    FireboltOperation<uint64_t> Speak(const SpeakParams& params) override
-    {
-        FireboltObject request;
-        params.write(request);
-        return m_client.Send<uint64_t>("speechsynthesis.speak", request);
-    }
+    FireboltOperation<uint64_t> Speak(const SpeakParams& params) ;
 
-    FireboltOperation<void> Cancel(uint64_t utteranceId) override
-    {
-        FireboltObject request;
-        request.set<uint64_t>("utteranceId", utteranceId);
-        return m_client.Send<void>("speechsynthesis.cancel", request);
-    }
+    FireboltOperation<void> Cancel(uint64_t utteranceId) ;
 
-    FireboltOperation<void> Pause(uint64_t utteranceId) override
-    {
-        FireboltObject request;
-        request.set<uint64_t>("utteranceId", utteranceId);
-        return m_client.Send<void>("speechsynthesis.pause", request);
-    }
+    FireboltOperation<void> Pause(uint64_t utteranceId) ;
 
-    FireboltOperation<void> Resume(uint64_t utteranceId) override
-    {
-        FireboltObject request;
-        request.set<uint64_t>("utteranceId", utteranceId);
-        return m_client.Send<void>("speechsynthesis.resume", request);
-    }
+    FireboltOperation<void> Resume(uint64_t utteranceId) ;
 
-    FireboltSubscription OnUtteranceEvent(std::function<void(const UtteranceEventPayload&, bool cancelled)> listener) override
-    {
-        return m_client.Subscribe<UtteranceEventPayload>("speechsynthesis.onUtteranceEvent", [listener](const UtteranceEventPayload& value, bool cancelled) {
-            listener(value, cancelled);
-        });
-    }
+    FireboltSubscription OnUtteranceEvent(std::function<void(const UtteranceEventPayload&, bool cancelled)> listener) override;
+
+protected:
+    core::FireboltClient& m_client;
 
 private:
-    core::FireboltClient& m_client;
 };
 
-inline ISpeechSynthesis& SpeechSynthesisInterface(core::FireboltClient& client)
-{
-    return client.GetInterface<SpeechSynthesis>();
-}
+
+ISpeechSynthesis& GetSpeechSynthesisHandle(core::FireboltClient& client);
 
 } // namespace speechsynthesis
 } // namespace core

@@ -19,7 +19,7 @@ TEST(DisplayIntegration, Instantiation)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Display display(client);
+    auto& display = GetDisplayHandle(client);
 
     ASSERT_TRUE(true);
 }

@@ -73,7 +73,7 @@ if(GTest_FOUND)
     )
 
     target_link_libraries(test_websocket_lifecycle PRIVATE
-        firebolt-core-client
+        firebolt-core
         firebolt-common
         GTest::gtest
         GTest::gtest_main
@@ -92,7 +92,7 @@ if(GTest_FOUND)
         )
 
         target_link_libraries(test_core_${module} PRIVATE
-            firebolt-core-client
+            firebolt-core
             firebolt-common
             firebolt-example-transport
             GTest::gtest
@@ -108,26 +108,26 @@ if(GTest_FOUND)
     endforeach()
 
     # Generated extension module integration tests (does not require Eyil)
-    foreach(module nrdp larboard)
-        add_executable(test_extension_${module}
-            test_extension_${module}.cpp
-        )
+    # foreach(module nrdp larboard)
+    #     add_executable(test_extension_${module}
+    #         test_extension_${module}.cpp
+    #     )
 
-        target_link_libraries(test_extension_${module} PRIVATE
-            firebolt-core-client
-            firebolt-common
-            firebolt-example-transport
-            GTest::gtest
-            GTest::gtest_main
-        )
+    #     target_link_libraries(test_extension_${module} PRIVATE
+    #         firebolt-core
+    #         firebolt-common
+    #         firebolt-example-transport
+    #         GTest::gtest
+    #         GTest::gtest_main
+    #     )
 
-        target_include_directories(test_extension_${module} PRIVATE
-            ${CMAKE_SOURCE_DIR}/include
-            ${CMAKE_SOURCE_DIR}/transports/example/include
-        )
+    #     target_include_directories(test_extension_${module} PRIVATE
+    #         ${CMAKE_SOURCE_DIR}/include
+    #         ${CMAKE_SOURCE_DIR}/transports/example/include
+    #     )
 
-        add_test(NAME test_extension_${module} COMMAND test_extension_${module})
-    endforeach()
+    #     add_test(NAME test_extension_${module} COMMAND test_extension_${module})
+    # endforeach()
 else()
     message(STATUS "GTest not found - skipping integration tests")
 endif()

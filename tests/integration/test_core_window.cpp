@@ -19,7 +19,7 @@ TEST(WindowIntegration, Instantiation)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Window window(client);
+    auto& window = GetWindowHandle(client);
 
     ASSERT_TRUE(true);
 }

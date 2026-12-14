@@ -19,7 +19,7 @@ TEST(VideoOutputIntegration, Instantiation)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    VideoOutput videooutput(client);
+    auto& videooutput = GetVideoOutputHandle(client);
 
     ASSERT_TRUE(true);
 }
@@ -29,7 +29,7 @@ TEST(VideoOutputIntegration, EventInjection_ResolutionChanged)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    VideoOutput videooutput(client);
+    auto& videooutput = GetVideoOutputHandle(client);
 
     // Subscribe to event
     bool event_received = false;
@@ -62,7 +62,7 @@ TEST(VideoOutputIntegration, EventInjection_HdcpChanged)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    VideoOutput videooutput(client);
+    auto& videooutput = GetVideoOutputHandle(client);
 
     // Subscribe to event
     bool event_received = false;

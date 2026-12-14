@@ -48,27 +48,9 @@ struct MemoryUsage : public FireboltModel<MemoryUsage> {
     uint64_t gpuMemoryUsed;
     uint64_t gpuMemoryLimit;
 
-    void write(FireboltObject& object) const {
-        object.set<uint64_t>("userMemoryUsed", userMemoryUsed);
-        object.set<uint64_t>("userMemoryLimit", userMemoryLimit);
-        object.set<uint64_t>("gpuMemoryUsed", gpuMemoryUsed);
-        object.set<uint64_t>("gpuMemoryLimit", gpuMemoryLimit);
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("userMemoryUsed")) {
-            userMemoryUsed = object.get<uint64_t>("userMemoryUsed");
-        }
-        if (object.has("userMemoryLimit")) {
-            userMemoryLimit = object.get<uint64_t>("userMemoryLimit");
-        }
-        if (object.has("gpuMemoryUsed")) {
-            gpuMemoryUsed = object.get<uint64_t>("gpuMemoryUsed");
-        }
-        if (object.has("gpuMemoryLimit")) {
-            gpuMemoryLimit = object.get<uint64_t>("gpuMemoryLimit");
-        }
-    }
+    void read(const FireboltObject& object);
 };
 
 
@@ -80,26 +62,21 @@ public:
 
 };
 
+
 class Stats : public IStats {
 public:
-    explicit Stats(core::FireboltClient& client)
-        : m_client(client)
-    {
-    }
+    explicit Stats(core::FireboltClient& client);
 
-    FireboltOperation<MemoryUsage> GetMemoryusage() override
-    {
-        return m_client.Send<MemoryUsage>("stats.memoryUsage", FireboltObject{});
-    }
+    FireboltOperation<MemoryUsage> GetMemoryusage() override;
+
+protected:
+    core::FireboltClient& m_client;
 
 private:
-    core::FireboltClient& m_client;
 };
 
-inline IStats& StatsInterface(core::FireboltClient& client)
-{
-    return client.GetInterface<Stats>();
-}
+
+IStats& GetStatsHandle(core::FireboltClient& client);
 
 } // namespace stats
 } // namespace core

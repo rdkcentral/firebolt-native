@@ -19,7 +19,7 @@ TEST(TextToSpeechIntegration, Instantiation)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    TextToSpeech texttospeech(client);
+    auto& texttospeech = GetTextToSpeechHandle(client);
 
     ASSERT_TRUE(true);
 }
@@ -29,7 +29,7 @@ TEST(TextToSpeechIntegration, EventInjection_WillSpeak)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    TextToSpeech texttospeech(client);
+    auto& texttospeech = GetTextToSpeechHandle(client);
 
     // Subscribe to event
     bool event_received = false;
@@ -61,7 +61,7 @@ TEST(TextToSpeechIntegration, EventInjection_SpeechStart)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    TextToSpeech texttospeech(client);
+    auto& texttospeech = GetTextToSpeechHandle(client);
 
     // Subscribe to event
     bool event_received = false;
@@ -93,7 +93,7 @@ TEST(TextToSpeechIntegration, EventInjection_SpeechPause)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    TextToSpeech texttospeech(client);
+    auto& texttospeech = GetTextToSpeechHandle(client);
 
     // Subscribe to event
     bool event_received = false;
@@ -125,7 +125,7 @@ TEST(TextToSpeechIntegration, EventInjection_SpeechResume)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    TextToSpeech texttospeech(client);
+    auto& texttospeech = GetTextToSpeechHandle(client);
 
     // Subscribe to event
     bool event_received = false;
@@ -157,7 +157,7 @@ TEST(TextToSpeechIntegration, EventInjection_SpeechComplete)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    TextToSpeech texttospeech(client);
+    auto& texttospeech = GetTextToSpeechHandle(client);
 
     // Subscribe to event
     bool event_received = false;
@@ -189,7 +189,7 @@ TEST(TextToSpeechIntegration, EventInjection_SpeechInterrupted)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    TextToSpeech texttospeech(client);
+    auto& texttospeech = GetTextToSpeechHandle(client);
 
     // Subscribe to event
     bool event_received = false;
@@ -221,7 +221,7 @@ TEST(TextToSpeechIntegration, EventInjection_NetworkError)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    TextToSpeech texttospeech(client);
+    auto& texttospeech = GetTextToSpeechHandle(client);
 
     // Subscribe to event
     bool event_received = false;
@@ -253,7 +253,7 @@ TEST(TextToSpeechIntegration, EventInjection_PlaybackError)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    TextToSpeech texttospeech(client);
+    auto& texttospeech = GetTextToSpeechHandle(client);
 
     // Subscribe to event
     bool event_received = false;

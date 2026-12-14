@@ -19,9 +19,40 @@ TEST(DiscoveryIntegration, Instantiation)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Discovery discovery(client);
+    auto& discovery = GetDiscoveryHandle(client);
 
     ASSERT_TRUE(true);
+}
+
+TEST(DiscoveryIntegration, V2WatchedWithEntityType)
+{
+    auto transport = std::make_shared<transport::ExampleTransport>();
+    FireboltClient client(transport);
+
+    auto& discoveryV2 = GetDiscoveryV2Handle(client);
+
+    // Clear any previous messages
+    transport->ClearLastSentMessage();
+
+    // Create WatchedParamsV2 with entityType
+    WatchedParamsV2 params;
+    params.entityId = "entity-12345";
+    params.entityType = EntityType::Channel;
+    params.progress = 0.75;
+
+    // Call WatchedV2
+    auto operation = discoveryV2.WatchedV2(params);
+
+    // Get the last sent message
+    std::string sentMessage = transport->GetLastSentMessage();
+
+    // Verify the message contains entityType
+    ASSERT_TRUE(sentMessage.find("\"entityId\"") != std::string::npos);
+    ASSERT_TRUE(sentMessage.find("\"entity-12345\"") != std::string::npos);
+    ASSERT_TRUE(sentMessage.find("\"entityType\"") != std::string::npos);
+    ASSERT_TRUE(sentMessage.find("\"channel\"") != std::string::npos);
+    ASSERT_TRUE(sentMessage.find("\"progress\"") != std::string::npos);
+    ASSERT_TRUE(sentMessage.find("0.75") != std::string::npos);
 }
 } // namespace test
 } // namespace discovery

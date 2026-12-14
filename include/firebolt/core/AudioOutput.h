@@ -50,43 +50,8 @@ enum class AudioPort {
     Bluetooth,  // Bluetooth audio output
 };
 
-inline static std::string AudioPortToString(AudioPort value) {
-    switch (value) {
-        case AudioPort::Speakers: return "speakers";
-        case AudioPort::Spdif: return "spdif";
-        case AudioPort::Analog: return "analog";
-        case AudioPort::Hdmi: return "hdmi";
-        case AudioPort::Bluetooth: return "bluetooth";
-    }
-    return "speakers";  // default
-}
-
-inline static AudioPort AudioPortFromString(const std::string& str) {
-    if (str == "speakers") return AudioPort::Speakers;
-    if (str == "spdif") return AudioPort::Spdif;
-    if (str == "analog") return AudioPort::Analog;
-    if (str == "hdmi") return AudioPort::Hdmi;
-    if (str == "bluetooth") return AudioPort::Bluetooth;
-    return AudioPort::Speakers;  // default
-}
-
-inline static std::vector<AudioPort> AudioPortVectorFromStringArray(const std::vector<std::string>& str_array) {
-    std::vector<AudioPort> result;
-    result.reserve(str_array.size());
-    for (const auto& str : str_array) {
-        result.push_back(AudioPortFromString(str));
-    }
-    return result;
-}
-
-inline static std::vector<std::string> AudioPortToStringArray(const std::vector<AudioPort>& enum_array) {
-    std::vector<std::string> result;
-    result.reserve(enum_array.size());
-    for (const auto& val : enum_array) {
-        result.push_back(AudioPortToString(val));
-    }
-    return result;
-}
+std::string AudioPortToString(AudioPort value);
+AudioPort AudioPortFromString(const std::string& str);
 
 
 class IAudioOutput {
@@ -103,45 +68,27 @@ public:
 
 };
 
+
 class AudioOutput : public IAudioOutput {
 public:
-    explicit AudioOutput(core::FireboltClient& client)
-        : m_client(client)
-    {
-    }
+    explicit AudioOutput(core::FireboltClient& client);
 
-    FireboltOperation<std::vector<AudioPort>> GetConnectedports() override
-    {
-        return m_client.Send<std::vector<AudioPort>>("audiooutput.connectedPorts", FireboltObject{});
-    }
+    FireboltOperation<std::vector<AudioPort>> GetConnectedports() override;
 
-    FireboltOperation<bool> GetPassthrough() override
-    {
-        return m_client.Send<bool>("audiooutput.passthrough", FireboltObject{});
-    }
+    FireboltOperation<bool> GetPassthrough() override;
 
-    FireboltSubscription OnConnectedPortsChanged(std::function<void(const std::vector<AudioPort>&, bool cancelled)> listener) override
-    {
-        return m_client.Subscribe<std::vector<std::string>>("audiooutput.onConnectedPortsChanged", [listener](const std::vector<std::string>& value, bool cancelled) {
-            listener(AudioPortVectorFromStringArray(value), cancelled);
-        });
-    }
+    FireboltSubscription OnConnectedPortsChanged(std::function<void(const std::vector<AudioPort>&, bool cancelled)> listener) override;
 
-    FireboltSubscription OnPassthroughChanged(std::function<void(const bool&, bool cancelled)> listener) override
-    {
-        return m_client.Subscribe<bool>("audiooutput.onPassthroughChanged", [listener](const bool& value, bool cancelled) {
-            listener(value, cancelled);
-        });
-    }
+    FireboltSubscription OnPassthroughChanged(std::function<void(const bool&, bool cancelled)> listener) override;
+
+protected:
+    core::FireboltClient& m_client;
 
 private:
-    core::FireboltClient& m_client;
 };
 
-inline IAudioOutput& AudioOutputInterface(core::FireboltClient& client)
-{
-    return client.GetInterface<AudioOutput>();
-}
+
+IAudioOutput& GetAudioOutputHandle(core::FireboltClient& client);
 
 } // namespace audiooutput
 } // namespace core

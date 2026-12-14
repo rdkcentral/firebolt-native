@@ -47,6 +47,9 @@ enum class ColorimetryValue {
     Bt2020,  // BT.2020 colorimetry
 };
 
+std::string ColorimetryValueToString(ColorimetryValue value);
+ColorimetryValue ColorimetryValueFromString(const std::string& str);
+
 enum class VideoResolution {
     _720p50,  // 720p at 50Hz
     _720p60,  // 720p at 60Hz
@@ -56,78 +59,25 @@ enum class VideoResolution {
     _2160p60,  // 2160p at 60Hz
 };
 
-inline static std::string ColorimetryValueToString(ColorimetryValue value) {
-    switch (value) {
-        case ColorimetryValue::Bt709: return "bt709";
-        case ColorimetryValue::Bt2020: return "bt2020";
-    }
-    return "bt709";  // default
-}
-
-inline static ColorimetryValue ColorimetryValueFromString(const std::string& str) {
-    if (str == "bt709") return ColorimetryValue::Bt709;
-    if (str == "bt2020") return ColorimetryValue::Bt2020;
-    return ColorimetryValue::Bt709;  // default
-}
-
-inline static std::string VideoResolutionToString(VideoResolution value) {
-    switch (value) {
-        case VideoResolution::_720p50: return "720p50";
-        case VideoResolution::_720p60: return "720p60";
-        case VideoResolution::_1080p50: return "1080p50";
-        case VideoResolution::_1080p60: return "1080p60";
-        case VideoResolution::_2160p50: return "2160p50";
-        case VideoResolution::_2160p60: return "2160p60";
-    }
-    return "720p50";  // default
-}
-
-inline static VideoResolution VideoResolutionFromString(const std::string& str) {
-    if (str == "720p50") return VideoResolution::_720p50;
-    if (str == "720p60") return VideoResolution::_720p60;
-    if (str == "1080p50") return VideoResolution::_1080p50;
-    if (str == "1080p60") return VideoResolution::_1080p60;
-    if (str == "2160p50") return VideoResolution::_2160p50;
-    if (str == "2160p60") return VideoResolution::_2160p60;
-    return VideoResolution::_720p50;  // default
-}
+std::string VideoResolutionToString(VideoResolution value);
+VideoResolution VideoResolutionFromString(const std::string& str);
 
 struct PhysicalSize : public FireboltModel<PhysicalSize> {
     uint64_t width;
     uint64_t height;
 
-    void write(FireboltObject& object) const {
-        object.set<uint64_t>("width", width);
-        object.set<uint64_t>("height", height);
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("width")) {
-            width = object.get<uint64_t>("width");
-        }
-        if (object.has("height")) {
-            height = object.get<uint64_t>("height");
-        }
-    }
+    void read(const FireboltObject& object);
 };
 
 struct Resolution : public FireboltModel<Resolution> {
     uint64_t width;
     uint64_t height;
 
-    void write(FireboltObject& object) const {
-        object.set<uint64_t>("width", width);
-        object.set<uint64_t>("height", height);
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("width")) {
-            width = object.get<uint64_t>("width");
-        }
-        if (object.has("height")) {
-            height = object.get<uint64_t>("height");
-        }
-    }
+    void read(const FireboltObject& object);
 };
 
 
@@ -145,41 +95,27 @@ public:
 
 };
 
+
 class Display : public IDisplay {
 public:
-    explicit Display(core::FireboltClient& client)
-        : m_client(client)
-    {
-    }
+    explicit Display(core::FireboltClient& client);
 
-    FireboltOperation<PhysicalSize> Size() override
-    {
-        return m_client.Send<PhysicalSize>("display.size", FireboltObject{});
-    }
+    FireboltOperation<PhysicalSize> Size() ;
 
-    FireboltOperation<Resolution> Maxresolution() override
-    {
-        return m_client.Send<Resolution>("display.maxResolution", FireboltObject{});
-    }
+    FireboltOperation<Resolution> Maxresolution() ;
 
-    FireboltOperation<std::string> Edid() override
-    {
-        return m_client.Send<std::string>("display.edid", FireboltObject{});
-    }
+    FireboltOperation<std::string> Edid() ;
 
-    FireboltOperation<bool> Connected() override
-    {
-        return m_client.Send<bool>("display.connected", FireboltObject{});
-    }
+    FireboltOperation<bool> Connected() ;
+
+protected:
+    core::FireboltClient& m_client;
 
 private:
-    core::FireboltClient& m_client;
 };
 
-inline IDisplay& DisplayInterface(core::FireboltClient& client)
-{
-    return client.GetInterface<Display>();
-}
+
+IDisplay& GetDisplayHandle(core::FireboltClient& client);
 
 } // namespace display
 } // namespace core

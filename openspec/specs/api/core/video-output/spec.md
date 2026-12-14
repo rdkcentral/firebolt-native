@@ -1,5 +1,6 @@
 ---
 module: VideoOutput
+baseline: V1
 version: "9.0"
 platform: both
 stability: stable

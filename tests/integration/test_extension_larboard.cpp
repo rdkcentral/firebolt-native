@@ -19,7 +19,7 @@ TEST(LarboardIntegration, Instantiation)
     auto transport = std::make_shared<transport::ExampleTransport>();
     core::FireboltClient client(transport);
 
-    Larboard larboard(client);
+    auto& larboard = GetLarboardHandle(client);
 
     ASSERT_TRUE(true);
 }

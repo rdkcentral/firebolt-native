@@ -19,7 +19,7 @@ TEST(AdvertisingIntegration, Instantiation)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Advertising advertising(client);
+    auto& advertising = GetAdvertisingHandle(client);
 
     ASSERT_TRUE(true);
 }

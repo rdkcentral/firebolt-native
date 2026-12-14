@@ -43,47 +43,31 @@ using common::FireboltModel;
 // Primitive type definition
 using FireboltString = std::string;
 
+enum class EntityType {
+    Channel,  // Linear channel entity
+    Program,  // VOD program entity (default)
+};
 
-struct WatchedParams {
+std::string EntityTypeToString(EntityType value);
+EntityType EntityTypeFromString(const std::string& str);
+
+struct WatchedParams : public FireboltModel<WatchedParams> {
     std::string entityId;
     std::optional<double> progress;
     std::optional<bool> completed;
     std::optional<std::string> watchedOn;
     std::optional<shared::AgePolicy> agePolicy;
 
-    void write(FireboltObject& object) const {
-        object.set<std::string>("entityId", entityId);
-        if (progress.has_value()) {
-            object.set<double>("progress", progress.value());
-        }
-        if (completed.has_value()) {
-            object.set<bool>("completed", completed.value());
-        }
-        if (watchedOn.has_value()) {
-            object.set<std::string>("watchedOn", watchedOn.value());
-        }
-        if (agePolicy.has_value()) {
-            object.set<std::string>("agePolicy", shared::AgePolicyToString(agePolicy.value()));
-        }
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("entityId")) {
-            entityId = object.get<std::string>("entityId");
-        }
-        if (object.has("progress")) {
-            progress = object.get<double>("progress");
-        }
-        if (object.has("completed")) {
-            completed = object.get<bool>("completed");
-        }
-        if (object.has("watchedOn")) {
-            watchedOn = object.get<std::string>("watchedOn");
-        }
-        if (object.has("agePolicy")) {
-            agePolicy = shared::AgePolicyFromString(object.get<std::string>("agePolicy"));
-        }
-    }
+    void read(const FireboltObject& object);
+};
+struct WatchedParamsV2 : public WatchedParams {
+    std::optional<EntityType> entityType;
+
+    void write(FireboltObject& object) const;
+
+    void read(const FireboltObject& object);
 };
 
 
@@ -91,32 +75,39 @@ class IDiscovery {
 public:
     virtual ~IDiscovery() = default;
 
-    virtual FireboltOperation<void> Watched(const WatchedParams& params) = 0;
+};
+class IDiscoveryV2 : public IDiscovery {
+public:
+    virtual ~IDiscoveryV2() = default;
+
+    virtual FireboltOperation<void> WatchedV2(const WatchedParamsV2& params) = 0;
 
 };
+
 
 class Discovery : public IDiscovery {
 public:
-    explicit Discovery(core::FireboltClient& client)
-        : m_client(client)
-    {
-    }
+    explicit Discovery(core::FireboltClient& client);
 
-    FireboltOperation<void> Watched(const WatchedParams& params) override
-    {
-        FireboltObject request;
-        params.write(request);
-        return m_client.Send<void>("discovery.watched", request);
-    }
+protected:
+    core::FireboltClient& m_client;
 
 private:
-    core::FireboltClient& m_client;
+};
+class DiscoveryV2 : public Discovery, public IDiscoveryV2 {
+public:
+    explicit DiscoveryV2(core::FireboltClient& client);
+
+    FireboltOperation<void> WatchedV2(const WatchedParamsV2& params) ;
+
+protected:
+
+private:
 };
 
-inline IDiscovery& DiscoveryInterface(core::FireboltClient& client)
-{
-    return client.GetInterface<Discovery>();
-}
+
+IDiscovery& GetDiscoveryHandle(core::FireboltClient& client);
+IDiscoveryV2& GetDiscoveryV2Handle(core::FireboltClient& client);
 
 } // namespace discovery
 } // namespace core

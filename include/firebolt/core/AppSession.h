@@ -53,70 +53,29 @@ enum class RefreshRate {
     _60,  // 60 Hz
 };
 
-inline static std::string RefreshRateToString(RefreshRate value) {
-    switch (value) {
-        case RefreshRate::_23_976: return "23.976";
-        case RefreshRate::_24: return "24";
-        case RefreshRate::_25: return "25";
-        case RefreshRate::_29_97: return "29.97";
-        case RefreshRate::_30: return "30";
-        case RefreshRate::_50: return "50";
-        case RefreshRate::_59_94: return "59.94";
-        case RefreshRate::_60: return "60";
-    }
-    return "23.976";  // default
-}
+std::string RefreshRateToString(RefreshRate value);
+RefreshRate RefreshRateFromString(const std::string& str);
 
-inline static RefreshRate RefreshRateFromString(const std::string& str) {
-    if (str == "23.976") return RefreshRate::_23_976;
-    if (str == "24") return RefreshRate::_24;
-    if (str == "25") return RefreshRate::_25;
-    if (str == "29.97") return RefreshRate::_29_97;
-    if (str == "30") return RefreshRate::_30;
-    if (str == "50") return RefreshRate::_50;
-    if (str == "59.94") return RefreshRate::_59_94;
-    if (str == "60") return RefreshRate::_60;
-    return RefreshRate::_23_976;  // default
-}
-
-struct SetOutputRefreshRateParams {
+struct SetOutputRefreshRateParams : public FireboltModel<SetOutputRefreshRateParams> {
     RefreshRate rate;
 
-    void write(FireboltObject& object) const {
-        object.set<std::string>("rate", RefreshRateToString(rate));
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("rate")) {
-            rate = RefreshRateFromString(object.get<std::string>("rate"));
-        }
-    }
+    void read(const FireboltObject& object);
 };
-struct SetAtmosLockParams {
+struct SetAtmosLockParams : public FireboltModel<SetAtmosLockParams> {
     bool atmosLock;
 
-    void write(FireboltObject& object) const {
-        object.set<bool>("atmosLock", atmosLock);
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("atmosLock")) {
-            atmosLock = object.get<bool>("atmosLock");
-        }
-    }
+    void read(const FireboltObject& object);
 };
-struct SetLowLatencyModeParams {
+struct SetLowLatencyModeParams : public FireboltModel<SetLowLatencyModeParams> {
     bool lowLatencyMode;
 
-    void write(FireboltObject& object) const {
-        object.set<bool>("lowLatencyMode", lowLatencyMode);
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("lowLatencyMode")) {
-            lowLatencyMode = object.get<bool>("lowLatencyMode");
-        }
-    }
+    void read(const FireboltObject& object);
 };
 
 
@@ -132,42 +91,25 @@ public:
 
 };
 
+
 class AppSession : public IAppSession {
 public:
-    explicit AppSession(core::FireboltClient& client)
-        : m_client(client)
-    {
-    }
+    explicit AppSession(core::FireboltClient& client);
 
-    FireboltOperation<void> Setoutputrefreshrate(RefreshRate rate) override
-    {
-        FireboltObject request;
-        request.set<std::string>("rate", RefreshRateToString(rate));
-        return m_client.Send<void>("appsession.setOutputRefreshRate", request);
-    }
+    FireboltOperation<void> Setoutputrefreshrate(RefreshRate rate) ;
 
-    FireboltOperation<void> Setatmoslock(bool atmosLock) override
-    {
-        FireboltObject request;
-        request.set<bool>("atmosLock", atmosLock);
-        return m_client.Send<void>("appsession.setAtmosLock", request);
-    }
+    FireboltOperation<void> Setatmoslock(bool atmosLock) ;
 
-    FireboltOperation<void> Setlowlatencymode(bool lowLatencyMode) override
-    {
-        FireboltObject request;
-        request.set<bool>("lowLatencyMode", lowLatencyMode);
-        return m_client.Send<void>("appsession.setLowLatencyMode", request);
-    }
+    FireboltOperation<void> Setlowlatencymode(bool lowLatencyMode) ;
+
+protected:
+    core::FireboltClient& m_client;
 
 private:
-    core::FireboltClient& m_client;
 };
 
-inline IAppSession& AppSessionInterface(core::FireboltClient& client)
-{
-    return client.GetInterface<AppSession>();
-}
+
+IAppSession& GetAppSessionHandle(core::FireboltClient& client);
 
 } // namespace appsession
 } // namespace core

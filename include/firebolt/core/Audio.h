@@ -58,45 +58,27 @@ public:
 
 };
 
+
 class Audio : public IAudio {
 public:
-    explicit Audio(core::FireboltClient& client)
-        : m_client(client)
-    {
-    }
+    explicit Audio(core::FireboltClient& client);
 
-    FireboltOperation<uint64_t> GetVolume() override
-    {
-        return m_client.Send<uint64_t>("audio.volume", FireboltObject{});
-    }
+    FireboltOperation<uint64_t> GetVolume() override;
 
-    FireboltOperation<bool> GetMute() override
-    {
-        return m_client.Send<bool>("audio.mute", FireboltObject{});
-    }
+    FireboltOperation<bool> GetMute() override;
 
-    FireboltSubscription OnVolumeChanged(std::function<void(const uint64_t&, bool cancelled)> listener) override
-    {
-        return m_client.Subscribe<uint64_t>("audio.onVolumeChanged", [listener](const uint64_t& value, bool cancelled) {
-            listener(value, cancelled);
-        });
-    }
+    FireboltSubscription OnVolumeChanged(std::function<void(const uint64_t&, bool cancelled)> listener) override;
 
-    FireboltSubscription OnMuteChanged(std::function<void(const bool&, bool cancelled)> listener) override
-    {
-        return m_client.Subscribe<bool>("audio.onMuteChanged", [listener](const bool& value, bool cancelled) {
-            listener(value, cancelled);
-        });
-    }
+    FireboltSubscription OnMuteChanged(std::function<void(const bool&, bool cancelled)> listener) override;
+
+protected:
+    core::FireboltClient& m_client;
 
 private:
-    core::FireboltClient& m_client;
 };
 
-inline IAudio& AudioInterface(core::FireboltClient& client)
-{
-    return client.GetInterface<Audio>();
-}
+
+IAudio& GetAudioHandle(core::FireboltClient& client);
 
 } // namespace audio
 } // namespace core

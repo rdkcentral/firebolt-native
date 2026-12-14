@@ -51,83 +51,34 @@ enum class ErrorType {
     Other,  // Other or uncategorized error
 };
 
-inline static std::string ErrorTypeToString(ErrorType value) {
-    switch (value) {
-        case ErrorType::Network: return "network";
-        case ErrorType::Media: return "media";
-        case ErrorType::Restriction: return "restriction";
-        case ErrorType::Entitlement: return "entitlement";
-        case ErrorType::Other: return "other";
-    }
-    return "network";  // default
-}
+std::string ErrorTypeToString(ErrorType value);
+ErrorType ErrorTypeFromString(const std::string& str);
 
-inline static ErrorType ErrorTypeFromString(const std::string& str) {
-    if (str == "network") return ErrorType::Network;
-    if (str == "media") return ErrorType::Media;
-    if (str == "restriction") return ErrorType::Restriction;
-    if (str == "entitlement") return ErrorType::Entitlement;
-    if (str == "other") return ErrorType::Other;
-    return ErrorType::Network;  // default
-}
-
-struct StartContentParams {
+struct StartContentParams : public FireboltModel<StartContentParams> {
     std::string entityId;
     shared::AgePolicy agePolicy;
 
-    void write(FireboltObject& object) const {
-        object.set<std::string>("entityId", entityId);
-        object.set<std::string>("agePolicy", shared::AgePolicyToString(agePolicy));
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("entityId")) {
-            entityId = object.get<std::string>("entityId");
-        }
-        if (object.has("agePolicy")) {
-            agePolicy = shared::AgePolicyFromString(object.get<std::string>("agePolicy"));
-        }
-    }
+    void read(const FireboltObject& object);
 };
-struct StopContentParams {
+struct StopContentParams : public FireboltModel<StopContentParams> {
     std::string entityId;
     shared::AgePolicy agePolicy;
 
-    void write(FireboltObject& object) const {
-        object.set<std::string>("entityId", entityId);
-        object.set<std::string>("agePolicy", shared::AgePolicyToString(agePolicy));
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("entityId")) {
-            entityId = object.get<std::string>("entityId");
-        }
-        if (object.has("agePolicy")) {
-            agePolicy = shared::AgePolicyFromString(object.get<std::string>("agePolicy"));
-        }
-    }
+    void read(const FireboltObject& object);
 };
-struct PageParams {
+struct PageParams : public FireboltModel<PageParams> {
     std::string pageId;
     std::optional<shared::AgePolicy> agePolicy;
 
-    void write(FireboltObject& object) const {
-        object.set<std::string>("pageId", pageId);
-        if (agePolicy.has_value()) {
-            object.set<std::string>("agePolicy", shared::AgePolicyToString(agePolicy.value()));
-        }
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("pageId")) {
-            pageId = object.get<std::string>("pageId");
-        }
-        if (object.has("agePolicy")) {
-            agePolicy = shared::AgePolicyFromString(object.get<std::string>("agePolicy"));
-        }
-    }
+    void read(const FireboltObject& object);
 };
-struct ErrorParams {
+struct ErrorParams : public FireboltModel<ErrorParams> {
     ErrorType type;
     std::string code;
     std::string description;
@@ -135,216 +86,78 @@ struct ErrorParams {
     std::optional<FireboltObject> parameters;
     std::optional<shared::AgePolicy> agePolicy;
 
-    void write(FireboltObject& object) const {
-        object.set<std::string>("type", ErrorTypeToString(type));
-        object.set<std::string>("code", code);
-        object.set<std::string>("description", description);
-        object.set<bool>("visible", visible);
-        if (parameters.has_value()) {
-            object.setObject("parameters", parameters.value());
-        }
-        if (agePolicy.has_value()) {
-            object.set<std::string>("agePolicy", shared::AgePolicyToString(agePolicy.value()));
-        }
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("type")) {
-            type = ErrorTypeFromString(object.get<std::string>("type"));
-        }
-        if (object.has("code")) {
-            code = object.get<std::string>("code");
-        }
-        if (object.has("description")) {
-            description = object.get<std::string>("description");
-        }
-        if (object.has("visible")) {
-            visible = object.get<bool>("visible");
-        }
-        if (object.has("parameters")) {
-            parameters = object.getObject("parameters");
-        }
-        if (object.has("agePolicy")) {
-            agePolicy = shared::AgePolicyFromString(object.get<std::string>("agePolicy"));
-        }
-    }
+    void read(const FireboltObject& object);
 };
-struct MediaLoadStartParams {
+struct MediaLoadStartParams : public FireboltModel<MediaLoadStartParams> {
     std::string entityId;
     std::optional<shared::AgePolicy> agePolicy;
 
-    void write(FireboltObject& object) const {
-        object.set<std::string>("entityId", entityId);
-        if (agePolicy.has_value()) {
-            object.set<std::string>("agePolicy", shared::AgePolicyToString(agePolicy.value()));
-        }
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("entityId")) {
-            entityId = object.get<std::string>("entityId");
-        }
-        if (object.has("agePolicy")) {
-            agePolicy = shared::AgePolicyFromString(object.get<std::string>("agePolicy"));
-        }
-    }
+    void read(const FireboltObject& object);
 };
-struct MediaPlayParams {
+struct MediaPlayParams : public FireboltModel<MediaPlayParams> {
     std::string entityId;
     std::optional<shared::AgePolicy> agePolicy;
 
-    void write(FireboltObject& object) const {
-        object.set<std::string>("entityId", entityId);
-        if (agePolicy.has_value()) {
-            object.set<std::string>("agePolicy", shared::AgePolicyToString(agePolicy.value()));
-        }
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("entityId")) {
-            entityId = object.get<std::string>("entityId");
-        }
-        if (object.has("agePolicy")) {
-            agePolicy = shared::AgePolicyFromString(object.get<std::string>("agePolicy"));
-        }
-    }
+    void read(const FireboltObject& object);
 };
-struct MediaPlayingParams {
+struct MediaPlayingParams : public FireboltModel<MediaPlayingParams> {
     std::string entityId;
     std::optional<shared::AgePolicy> agePolicy;
 
-    void write(FireboltObject& object) const {
-        object.set<std::string>("entityId", entityId);
-        if (agePolicy.has_value()) {
-            object.set<std::string>("agePolicy", shared::AgePolicyToString(agePolicy.value()));
-        }
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("entityId")) {
-            entityId = object.get<std::string>("entityId");
-        }
-        if (object.has("agePolicy")) {
-            agePolicy = shared::AgePolicyFromString(object.get<std::string>("agePolicy"));
-        }
-    }
+    void read(const FireboltObject& object);
 };
-struct MediaPauseParams {
+struct MediaPauseParams : public FireboltModel<MediaPauseParams> {
     std::string entityId;
     std::optional<shared::AgePolicy> agePolicy;
 
-    void write(FireboltObject& object) const {
-        object.set<std::string>("entityId", entityId);
-        if (agePolicy.has_value()) {
-            object.set<std::string>("agePolicy", shared::AgePolicyToString(agePolicy.value()));
-        }
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("entityId")) {
-            entityId = object.get<std::string>("entityId");
-        }
-        if (object.has("agePolicy")) {
-            agePolicy = shared::AgePolicyFromString(object.get<std::string>("agePolicy"));
-        }
-    }
+    void read(const FireboltObject& object);
 };
-struct MediaWaitingParams {
+struct MediaWaitingParams : public FireboltModel<MediaWaitingParams> {
     std::string entityId;
     std::optional<shared::AgePolicy> agePolicy;
 
-    void write(FireboltObject& object) const {
-        object.set<std::string>("entityId", entityId);
-        if (agePolicy.has_value()) {
-            object.set<std::string>("agePolicy", shared::AgePolicyToString(agePolicy.value()));
-        }
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("entityId")) {
-            entityId = object.get<std::string>("entityId");
-        }
-        if (object.has("agePolicy")) {
-            agePolicy = shared::AgePolicyFromString(object.get<std::string>("agePolicy"));
-        }
-    }
+    void read(const FireboltObject& object);
 };
-struct MediaSeekingParams {
+struct MediaSeekingParams : public FireboltModel<MediaSeekingParams> {
     std::string entityId;
     double target;
     std::optional<shared::AgePolicy> agePolicy;
 
-    void write(FireboltObject& object) const {
-        object.set<std::string>("entityId", entityId);
-        object.set<double>("target", target);
-        if (agePolicy.has_value()) {
-            object.set<std::string>("agePolicy", shared::AgePolicyToString(agePolicy.value()));
-        }
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("entityId")) {
-            entityId = object.get<std::string>("entityId");
-        }
-        if (object.has("target")) {
-            target = object.get<double>("target");
-        }
-        if (object.has("agePolicy")) {
-            agePolicy = shared::AgePolicyFromString(object.get<std::string>("agePolicy"));
-        }
-    }
+    void read(const FireboltObject& object);
 };
-struct MediaSeekedParams {
+struct MediaSeekedParams : public FireboltModel<MediaSeekedParams> {
     std::string entityId;
     double position;
     std::optional<shared::AgePolicy> agePolicy;
 
-    void write(FireboltObject& object) const {
-        object.set<std::string>("entityId", entityId);
-        object.set<double>("position", position);
-        if (agePolicy.has_value()) {
-            object.set<std::string>("agePolicy", shared::AgePolicyToString(agePolicy.value()));
-        }
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("entityId")) {
-            entityId = object.get<std::string>("entityId");
-        }
-        if (object.has("position")) {
-            position = object.get<double>("position");
-        }
-        if (object.has("agePolicy")) {
-            agePolicy = shared::AgePolicyFromString(object.get<std::string>("agePolicy"));
-        }
-    }
+    void read(const FireboltObject& object);
 };
-struct MediaRateChangedParams {
+struct MediaRateChangedParams : public FireboltModel<MediaRateChangedParams> {
     std::string entityId;
     double rate;
     std::optional<shared::AgePolicy> agePolicy;
 
-    void write(FireboltObject& object) const {
-        object.set<std::string>("entityId", entityId);
-        object.set<double>("rate", rate);
-        if (agePolicy.has_value()) {
-            object.set<std::string>("agePolicy", shared::AgePolicyToString(agePolicy.value()));
-        }
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("entityId")) {
-            entityId = object.get<std::string>("entityId");
-        }
-        if (object.has("rate")) {
-            rate = object.get<double>("rate");
-        }
-        if (object.has("agePolicy")) {
-            agePolicy = shared::AgePolicyFromString(object.get<std::string>("agePolicy"));
-        }
-    }
+    void read(const FireboltObject& object);
 };
-struct MediaRenditionChangedParams {
+struct MediaRenditionChangedParams : public FireboltModel<MediaRenditionChangedParams> {
     std::string entityId;
     double bitrate;
     double width;
@@ -352,113 +165,41 @@ struct MediaRenditionChangedParams {
     std::optional<std::string> profile;
     std::optional<shared::AgePolicy> agePolicy;
 
-    void write(FireboltObject& object) const {
-        object.set<std::string>("entityId", entityId);
-        object.set<double>("bitrate", bitrate);
-        object.set<double>("width", width);
-        object.set<double>("height", height);
-        if (profile.has_value()) {
-            object.set<std::string>("profile", profile.value());
-        }
-        if (agePolicy.has_value()) {
-            object.set<std::string>("agePolicy", shared::AgePolicyToString(agePolicy.value()));
-        }
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("entityId")) {
-            entityId = object.get<std::string>("entityId");
-        }
-        if (object.has("bitrate")) {
-            bitrate = object.get<double>("bitrate");
-        }
-        if (object.has("width")) {
-            width = object.get<double>("width");
-        }
-        if (object.has("height")) {
-            height = object.get<double>("height");
-        }
-        if (object.has("profile")) {
-            profile = object.get<std::string>("profile");
-        }
-        if (object.has("agePolicy")) {
-            agePolicy = shared::AgePolicyFromString(object.get<std::string>("agePolicy"));
-        }
-    }
+    void read(const FireboltObject& object);
 };
-struct MediaEndedParams {
+struct MediaEndedParams : public FireboltModel<MediaEndedParams> {
     std::string entityId;
     std::optional<shared::AgePolicy> agePolicy;
 
-    void write(FireboltObject& object) const {
-        object.set<std::string>("entityId", entityId);
-        if (agePolicy.has_value()) {
-            object.set<std::string>("agePolicy", shared::AgePolicyToString(agePolicy.value()));
-        }
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("entityId")) {
-            entityId = object.get<std::string>("entityId");
-        }
-        if (object.has("agePolicy")) {
-            agePolicy = shared::AgePolicyFromString(object.get<std::string>("agePolicy"));
-        }
-    }
+    void read(const FireboltObject& object);
 };
-struct EventParams {
+struct EventParams : public FireboltModel<EventParams> {
     std::string schema;
     std::string data;
     std::optional<shared::AgePolicy> agePolicy;
 
-    void write(FireboltObject& object) const {
-        object.set<std::string>("schema", schema);
-        object.set<std::string>("data", data);
-        if (agePolicy.has_value()) {
-            object.set<std::string>("agePolicy", shared::AgePolicyToString(agePolicy.value()));
-        }
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("schema")) {
-            schema = object.get<std::string>("schema");
-        }
-        if (object.has("data")) {
-            data = object.get<std::string>("data");
-        }
-        if (object.has("agePolicy")) {
-            agePolicy = shared::AgePolicyFromString(object.get<std::string>("agePolicy"));
-        }
-    }
+    void read(const FireboltObject& object);
 };
 struct AppInfoParamsBuild {
     std::string build;
 
-    void write(FireboltObject& object) const {
-        object.set<std::string>("build", build);
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("build")) {
-            build = object.get<std::string>("build");
-        }
-    }
+    void read(const FireboltObject& object);
 };
 
-struct AppInfoParams {
+struct AppInfoParams : public FireboltModel<AppInfoParams> {
     AppInfoParamsBuild build;
 
-    void write(FireboltObject& object) const {
-        FireboltObject nested_build;
-        build.write(nested_build);
-        object.setObject("build", nested_build);
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("build")) {
-            build.read(object.getObject("build"));
-        }
-    }
+    void read(const FireboltObject& object);
 };
 
 
@@ -506,148 +247,57 @@ public:
 
 };
 
+
 class Metrics : public IMetrics {
 public:
-    explicit Metrics(core::FireboltClient& client)
-        : m_client(client)
-    {
-    }
+    explicit Metrics(core::FireboltClient& client);
 
-    FireboltOperation<void> Ready() override
-    {
-        return m_client.Send<void>("metrics.ready", FireboltObject{});
-    }
+    FireboltOperation<void> Ready() ;
 
-    FireboltOperation<void> Signin() override
-    {
-        return m_client.Send<void>("metrics.signIn", FireboltObject{});
-    }
+    FireboltOperation<void> Signin() ;
 
-    FireboltOperation<void> Signout() override
-    {
-        return m_client.Send<void>("metrics.signOut", FireboltObject{});
-    }
+    FireboltOperation<void> Signout() ;
 
-    FireboltOperation<void> Startcontent(const StartContentParams& params) override
-    {
-        FireboltObject request;
-        params.write(request);
-        return m_client.Send<void>("metrics.startContent", request);
-    }
+    FireboltOperation<void> Startcontent(const StartContentParams& params) ;
 
-    FireboltOperation<void> Stopcontent(const StopContentParams& params) override
-    {
-        FireboltObject request;
-        params.write(request);
-        return m_client.Send<void>("metrics.stopContent", request);
-    }
+    FireboltOperation<void> Stopcontent(const StopContentParams& params) ;
 
-    FireboltOperation<void> Page(const PageParams& params) override
-    {
-        FireboltObject request;
-        params.write(request);
-        return m_client.Send<void>("metrics.page", request);
-    }
+    FireboltOperation<void> Page(const PageParams& params) ;
 
-    FireboltOperation<void> Error(const ErrorParams& params) override
-    {
-        FireboltObject request;
-        params.write(request);
-        return m_client.Send<void>("metrics.error", request);
-    }
+    FireboltOperation<void> Error(const ErrorParams& params) ;
 
-    FireboltOperation<void> Medialoadstart(const MediaLoadStartParams& params) override
-    {
-        FireboltObject request;
-        params.write(request);
-        return m_client.Send<void>("metrics.mediaLoadStart", request);
-    }
+    FireboltOperation<void> Medialoadstart(const MediaLoadStartParams& params) ;
 
-    FireboltOperation<void> Mediaplay(const MediaPlayParams& params) override
-    {
-        FireboltObject request;
-        params.write(request);
-        return m_client.Send<void>("metrics.mediaPlay", request);
-    }
+    FireboltOperation<void> Mediaplay(const MediaPlayParams& params) ;
 
-    FireboltOperation<void> Mediaplaying(const MediaPlayingParams& params) override
-    {
-        FireboltObject request;
-        params.write(request);
-        return m_client.Send<void>("metrics.mediaPlaying", request);
-    }
+    FireboltOperation<void> Mediaplaying(const MediaPlayingParams& params) ;
 
-    FireboltOperation<void> Mediapause(const MediaPauseParams& params) override
-    {
-        FireboltObject request;
-        params.write(request);
-        return m_client.Send<void>("metrics.mediaPause", request);
-    }
+    FireboltOperation<void> Mediapause(const MediaPauseParams& params) ;
 
-    FireboltOperation<void> Mediawaiting(const MediaWaitingParams& params) override
-    {
-        FireboltObject request;
-        params.write(request);
-        return m_client.Send<void>("metrics.mediaWaiting", request);
-    }
+    FireboltOperation<void> Mediawaiting(const MediaWaitingParams& params) ;
 
-    FireboltOperation<void> Mediaseeking(const MediaSeekingParams& params) override
-    {
-        FireboltObject request;
-        params.write(request);
-        return m_client.Send<void>("metrics.mediaSeeking", request);
-    }
+    FireboltOperation<void> Mediaseeking(const MediaSeekingParams& params) ;
 
-    FireboltOperation<void> Mediaseeked(const MediaSeekedParams& params) override
-    {
-        FireboltObject request;
-        params.write(request);
-        return m_client.Send<void>("metrics.mediaSeeked", request);
-    }
+    FireboltOperation<void> Mediaseeked(const MediaSeekedParams& params) ;
 
-    FireboltOperation<void> Mediaratechanged(const MediaRateChangedParams& params) override
-    {
-        FireboltObject request;
-        params.write(request);
-        return m_client.Send<void>("metrics.mediaRateChanged", request);
-    }
+    FireboltOperation<void> Mediaratechanged(const MediaRateChangedParams& params) ;
 
-    FireboltOperation<void> Mediarenditionchanged(const MediaRenditionChangedParams& params) override
-    {
-        FireboltObject request;
-        params.write(request);
-        return m_client.Send<void>("metrics.mediaRenditionChanged", request);
-    }
+    FireboltOperation<void> Mediarenditionchanged(const MediaRenditionChangedParams& params) ;
 
-    FireboltOperation<void> Mediaended(const MediaEndedParams& params) override
-    {
-        FireboltObject request;
-        params.write(request);
-        return m_client.Send<void>("metrics.mediaEnded", request);
-    }
+    FireboltOperation<void> Mediaended(const MediaEndedParams& params) ;
 
-    FireboltOperation<void> Event(const EventParams& params) override
-    {
-        FireboltObject request;
-        params.write(request);
-        return m_client.Send<void>("metrics.event", request);
-    }
+    FireboltOperation<void> Event(const EventParams& params) ;
 
-    FireboltOperation<void> Appinfo(AppInfoParamsBuild build) override
-    {
-        FireboltObject request;
-        build.write(request);
-        return m_client.Send<void>("metrics.appInfo", request);
-    }
+    FireboltOperation<void> Appinfo(AppInfoParamsBuild build) ;
+
+protected:
+    core::FireboltClient& m_client;
 
 private:
-    core::FireboltClient& m_client;
 };
 
-inline IMetrics& MetricsInterface(core::FireboltClient& client)
-{
-    return client.GetInterface<Metrics>();
-}
+
+IMetrics& GetMetricsHandle(core::FireboltClient& client);
 
 } // namespace metrics
 } // namespace core

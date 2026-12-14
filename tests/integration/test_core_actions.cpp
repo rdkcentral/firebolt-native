@@ -19,7 +19,7 @@ TEST(ActionsIntegration, Instantiation)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Actions actions(client);
+    auto& actions = GetActionsHandle(client);
 
     ASSERT_TRUE(true);
 }
@@ -29,7 +29,7 @@ TEST(ActionsIntegration, EventInjection_Intent)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Actions actions(client);
+    auto& actions = GetActionsHandle(client);
 
     // Subscribe to event
     bool event_received = false;

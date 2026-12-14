@@ -1,5 +1,6 @@
 ---
 module: NRDP
+baseline: V1
 version: "1.0"
 platform: native
 stability: experimental

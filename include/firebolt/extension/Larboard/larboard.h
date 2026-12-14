@@ -54,24 +54,15 @@ public:
 
 class Larboard : public ILarboard {
 public:
-    explicit Larboard(core::FireboltClient& client)
-        : m_client(client)
-    {{
-    }}
+    explicit Larboard(core::FireboltClient& client);
 
-    FireboltOperation<std::string> Certscope() override
-    {{
-        return m_client.Send<std::string>("larboard.certScope", FireboltObject{});
-    }}
+    FireboltOperation<std::string> Certscope() override;
 
 private:
     core::FireboltClient& m_client;
 };
 
-inline ILarboard& LarboardInterface(core::FireboltClient& client)
-{
-    return client.GetInterface<Larboard>();
-}
+ILarboard& GetLarboardHandle(core::FireboltClient& client);
 
 } // namespace larboard
 } // namespace extension

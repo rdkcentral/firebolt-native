@@ -46,40 +46,18 @@ struct IntentPayload : public FireboltModel<IntentPayload> {
     uint64_t intentId;
     FireboltObject intent;
 
-    void write(FireboltObject& object) const {
-        object.set<uint64_t>("intentId", intentId);
-        object.setObject("intent", intent);
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("intentId")) {
-            intentId = object.get<uint64_t>("intentId");
-        }
-        if (object.has("intent")) {
-            intent = object.getObject("intent");
-        }
-    }
+    void read(const FireboltObject& object);
 };
 
-struct StartParams {
+struct StartParams : public FireboltModel<StartParams> {
     FireboltObject intent;
     std::optional<std::string> handlerAppId;
 
-    void write(FireboltObject& object) const {
-        object.setObject("intent", intent);
-        if (handlerAppId.has_value()) {
-            object.set<std::string>("handlerAppId", handlerAppId.value());
-        }
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("intent")) {
-            intent = object.getObject("intent");
-        }
-        if (object.has("handlerAppId")) {
-            handlerAppId = object.get<std::string>("handlerAppId");
-        }
-    }
+    void read(const FireboltObject& object);
 };
 
 
@@ -95,40 +73,25 @@ public:
 
 };
 
+
 class Actions : public IActions {
 public:
-    explicit Actions(core::FireboltClient& client)
-        : m_client(client)
-    {
-    }
+    explicit Actions(core::FireboltClient& client);
 
-    FireboltOperation<IntentPayload> GetIntent() override
-    {
-        return m_client.Send<IntentPayload>("actions.intent", FireboltObject{});
-    }
+    FireboltOperation<IntentPayload> GetIntent() override;
 
-    FireboltOperation<void> Start(const StartParams& params) override
-    {
-        FireboltObject request;
-        params.write(request);
-        return m_client.Send<void>("actions.start", request);
-    }
+    FireboltOperation<void> Start(const StartParams& params) ;
 
-    FireboltSubscription OnIntent(std::function<void(const IntentPayload&, bool cancelled)> listener) override
-    {
-        return m_client.Subscribe<IntentPayload>("actions.onIntent", [listener](const IntentPayload& value, bool cancelled) {
-            listener(value, cancelled);
-        });
-    }
+    FireboltSubscription OnIntent(std::function<void(const IntentPayload&, bool cancelled)> listener) override;
+
+protected:
+    core::FireboltClient& m_client;
 
 private:
-    core::FireboltClient& m_client;
 };
 
-inline IActions& ActionsInterface(core::FireboltClient& client)
-{
-    return client.GetInterface<Actions>();
-}
+
+IActions& GetActionsHandle(core::FireboltClient& client);
 
 } // namespace actions
 } // namespace core

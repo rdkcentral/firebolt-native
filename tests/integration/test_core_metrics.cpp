@@ -19,7 +19,7 @@ TEST(MetricsIntegration, Instantiation)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Metrics metrics(client);
+    auto& metrics = GetMetricsHandle(client);
 
     ASSERT_TRUE(true);
 }

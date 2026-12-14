@@ -51,6 +51,9 @@ enum class LifecycleState {
     Terminating,  // Being shut down; terminal state
 };
 
+std::string LifecycleStateToString(LifecycleState value);
+LifecycleState LifecycleStateFromString(const std::string& str);
+
 enum class CloseType {
     Deactivate,  // App is deactivated (if active)
     Unload,  // App is deactivated (if active) and terminated
@@ -58,77 +61,24 @@ enum class CloseType {
     KillReactivate,  // App is killed, reloaded, then activated
 };
 
-inline static std::string LifecycleStateToString(LifecycleState value) {
-    switch (value) {
-        case LifecycleState::Initializing: return "initializing";
-        case LifecycleState::Paused: return "paused";
-        case LifecycleState::Active: return "active";
-        case LifecycleState::Suspended: return "suspended";
-        case LifecycleState::Hibernated: return "hibernated";
-        case LifecycleState::Terminating: return "terminating";
-    }
-    return "initializing";  // default
-}
-
-inline static LifecycleState LifecycleStateFromString(const std::string& str) {
-    if (str == "initializing") return LifecycleState::Initializing;
-    if (str == "paused") return LifecycleState::Paused;
-    if (str == "active") return LifecycleState::Active;
-    if (str == "suspended") return LifecycleState::Suspended;
-    if (str == "hibernated") return LifecycleState::Hibernated;
-    if (str == "terminating") return LifecycleState::Terminating;
-    return LifecycleState::Initializing;  // default
-}
-
-inline static std::string CloseTypeToString(CloseType value) {
-    switch (value) {
-        case CloseType::Deactivate: return "deactivate";
-        case CloseType::Unload: return "unload";
-        case CloseType::KillReload: return "killReload";
-        case CloseType::KillReactivate: return "killReactivate";
-    }
-    return "deactivate";  // default
-}
-
-inline static CloseType CloseTypeFromString(const std::string& str) {
-    if (str == "deactivate") return CloseType::Deactivate;
-    if (str == "unload") return CloseType::Unload;
-    if (str == "killReload") return CloseType::KillReload;
-    if (str == "killReactivate") return CloseType::KillReactivate;
-    return CloseType::Deactivate;  // default
-}
+std::string CloseTypeToString(CloseType value);
+CloseType CloseTypeFromString(const std::string& str);
 
 struct StateChangedEvent : public FireboltModel<StateChangedEvent> {
     LifecycleState oldState;
     LifecycleState newState;
 
-    void write(FireboltObject& object) const {
-        object.set<std::string>("oldState", LifecycleStateToString(oldState));
-        object.set<std::string>("newState", LifecycleStateToString(newState));
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("oldState")) {
-            oldState = LifecycleStateFromString(object.get<std::string>("oldState"));
-        }
-        if (object.has("newState")) {
-            newState = LifecycleStateFromString(object.get<std::string>("newState"));
-        }
-    }
+    void read(const FireboltObject& object);
 };
 
-struct CloseParams {
+struct CloseParams : public FireboltModel<CloseParams> {
     CloseType type;
 
-    void write(FireboltObject& object) const {
-        object.set<std::string>("type", CloseTypeToString(type));
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("type")) {
-            type = CloseTypeFromString(object.get<std::string>("type"));
-        }
-    }
+    void read(const FireboltObject& object);
 };
 
 
@@ -144,40 +94,25 @@ public:
 
 };
 
+
 class Lifecycle2 : public ILifecycle2 {
 public:
-    explicit Lifecycle2(core::FireboltClient& client)
-        : m_client(client)
-    {
-    }
+    explicit Lifecycle2(core::FireboltClient& client);
 
-    FireboltOperation<void> Close(CloseType type) override
-    {
-        FireboltObject request;
-        request.set<std::string>("type", CloseTypeToString(type));
-        return m_client.Send<void>("lifecycle2.close", request);
-    }
+    FireboltOperation<void> Close(CloseType type) ;
 
-    FireboltOperation<std::string> State() override
-    {
-        return m_client.Send<std::string>("lifecycle2.state", FireboltObject{});
-    }
+    FireboltOperation<std::string> State() ;
 
-    FireboltSubscription OnStateChanged(std::function<void(const StateChangedEvent&, bool cancelled)> listener) override
-    {
-        return m_client.Subscribe<StateChangedEvent>("lifecycle2.onStateChanged", [listener](const StateChangedEvent& value, bool cancelled) {
-            listener(value, cancelled);
-        });
-    }
+    FireboltSubscription OnStateChanged(std::function<void(const StateChangedEvent&, bool cancelled)> listener) override;
+
+protected:
+    core::FireboltClient& m_client;
 
 private:
-    core::FireboltClient& m_client;
 };
 
-inline ILifecycle2& Lifecycle2Interface(core::FireboltClient& client)
-{
-    return client.GetInterface<Lifecycle2>();
-}
+
+ILifecycle2& GetLifecycle2Handle(core::FireboltClient& client);
 
 } // namespace lifecycle2
 } // namespace core

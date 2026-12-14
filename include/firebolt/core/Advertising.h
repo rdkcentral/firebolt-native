@@ -48,63 +48,25 @@ enum class IfaType {
     Sessionid,  // Session/synthetic ID
 };
 
+std::string IfaTypeToString(IfaType value);
+IfaType IfaTypeFromString(const std::string& str);
+
 enum class Lmt {
     _0,  // Limit ad tracking disabled
     _1,  // Limit ad tracking enabled
 };
 
-inline static std::string IfaTypeToString(IfaType value) {
-    switch (value) {
-        case IfaType::Dpid: return "dpid";
-        case IfaType::Sspid: return "sspid";
-        case IfaType::Sessionid: return "sessionid";
-    }
-    return "dpid";  // default
-}
-
-inline static IfaType IfaTypeFromString(const std::string& str) {
-    if (str == "dpid") return IfaType::Dpid;
-    if (str == "sspid") return IfaType::Sspid;
-    if (str == "sessionid") return IfaType::Sessionid;
-    return IfaType::Dpid;  // default
-}
-
-inline static std::string LmtToString(Lmt value) {
-    switch (value) {
-        case Lmt::_0: return "0";
-        case Lmt::_1: return "1";
-    }
-    return "0";  // default
-}
-
-inline static Lmt LmtFromString(const std::string& str) {
-    if (str == "0") return Lmt::_0;
-    if (str == "1") return Lmt::_1;
-    return Lmt::_0;  // default
-}
+std::string LmtToString(Lmt value);
+Lmt LmtFromString(const std::string& str);
 
 struct AdvertisingId : public FireboltModel<AdvertisingId> {
     std::string ifa;
     IfaType ifa_type;
     Lmt lmt;
 
-    void write(FireboltObject& object) const {
-        object.set<std::string>("ifa", ifa);
-        object.set<std::string>("ifa_type", IfaTypeToString(ifa_type));
-        object.set<std::string>("lmt", LmtToString(lmt));
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("ifa")) {
-            ifa = object.get<std::string>("ifa");
-        }
-        if (object.has("ifa_type")) {
-            ifa_type = IfaTypeFromString(object.get<std::string>("ifa_type"));
-        }
-        if (object.has("lmt")) {
-            lmt = LmtFromString(object.get<std::string>("lmt"));
-        }
-    }
+    void read(const FireboltObject& object);
 };
 
 
@@ -116,26 +78,21 @@ public:
 
 };
 
+
 class Advertising : public IAdvertising {
 public:
-    explicit Advertising(core::FireboltClient& client)
-        : m_client(client)
-    {
-    }
+    explicit Advertising(core::FireboltClient& client);
 
-    FireboltOperation<AdvertisingId> Advertisingid() override
-    {
-        return m_client.Send<AdvertisingId>("advertising.advertisingId", FireboltObject{});
-    }
+    FireboltOperation<AdvertisingId> Advertisingid() ;
+
+protected:
+    core::FireboltClient& m_client;
 
 private:
-    core::FireboltClient& m_client;
 };
 
-inline IAdvertising& AdvertisingInterface(core::FireboltClient& client)
-{
-    return client.GetInterface<Advertising>();
-}
+
+IAdvertising& GetAdvertisingHandle(core::FireboltClient& client);
 
 } // namespace advertising
 } // namespace core

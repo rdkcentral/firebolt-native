@@ -48,21 +48,8 @@ enum class AgePolicy {
     App_teen,  // Teen content classification
 };
 
-inline static std::string AgePolicyToString(AgePolicy value) {
-    switch (value) {
-        case AgePolicy::App_adult: return "app:adult";
-        case AgePolicy::App_child: return "app:child";
-        case AgePolicy::App_teen: return "app:teen";
-    }
-    return "app:adult";  // default
-}
-
-inline static AgePolicy AgePolicyFromString(const std::string& str) {
-    if (str == "app:adult") return AgePolicy::App_adult;
-    if (str == "app:child") return AgePolicy::App_child;
-    if (str == "app:teen") return AgePolicy::App_teen;
-    return AgePolicy::App_adult;  // default
-}
+std::string AgePolicyToString(AgePolicy value);
+AgePolicy AgePolicyFromString(const std::string& str);
 
 
 class IShared {
@@ -71,21 +58,19 @@ public:
 
 };
 
+
 class Shared : public IShared {
 public:
-    explicit Shared(core::FireboltClient& client)
-        : m_client(client)
-    {
-    }
+    explicit Shared(core::FireboltClient& client);
+
+protected:
+    core::FireboltClient& m_client;
 
 private:
-    core::FireboltClient& m_client;
 };
 
-inline IShared& SharedInterface(core::FireboltClient& client)
-{
-    return client.GetInterface<Shared>();
-}
+
+IShared& GetSharedHandle(core::FireboltClient& client);
 
 } // namespace shared
 } // namespace core

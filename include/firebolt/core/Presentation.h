@@ -54,33 +54,23 @@ public:
 
 };
 
+
 class Presentation : public IPresentation {
 public:
-    explicit Presentation(core::FireboltClient& client)
-        : m_client(client)
-    {
-    }
+    explicit Presentation(core::FireboltClient& client);
 
-    FireboltOperation<bool> GetFocused() override
-    {
-        return m_client.Send<bool>("presentation.focused", FireboltObject{});
-    }
+    FireboltOperation<bool> GetFocused() override;
 
-    FireboltSubscription OnFocusedChanged(std::function<void(const bool&, bool cancelled)> listener) override
-    {
-        return m_client.Subscribe<bool>("presentation.onFocusedChanged", [listener](const bool& value, bool cancelled) {
-            listener(value, cancelled);
-        });
-    }
+    FireboltSubscription OnFocusedChanged(std::function<void(const bool&, bool cancelled)> listener) override;
+
+protected:
+    core::FireboltClient& m_client;
 
 private:
-    core::FireboltClient& m_client;
 };
 
-inline IPresentation& PresentationInterface(core::FireboltClient& client)
-{
-    return client.GetInterface<Presentation>();
-}
+
+IPresentation& GetPresentationHandle(core::FireboltClient& client);
 
 } // namespace presentation
 } // namespace core
