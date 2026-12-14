@@ -33,8 +33,9 @@ extern "C" {
 // Forward declaration for client handle
 typedef void* firebolt_client_handle_t;
 
-// Include common version info
+// Include common headers
 #include "firebolt/c/firebolt_version.h"
+#include "firebolt/c/firebolt_subscription.h"
 
 // ============================================================================
 // Error Handling
@@ -103,13 +104,13 @@ void firebolt_localization_get_presentation_language(firebolt_localization_handl
 
 void firebolt_localization_get_time_zone(firebolt_localization_handle_t handle, const char** result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-uint64_t firebolt_localization_on_country_changed(firebolt_localization_handle_t handle, const char** event_storage, firebolt_event_callback_t callback, void* user_data);
+firebolt_subscription_handle_t firebolt_localization_on_country_changed(firebolt_localization_handle_t handle, const char** event_storage, firebolt_event_callback_t callback, void* user_data);
 
-uint64_t firebolt_localization_on_preferred_audio_languages_changed(firebolt_localization_handle_t handle, uint64_t* event_storage, firebolt_event_callback_t callback, void* user_data);
+firebolt_subscription_handle_t firebolt_localization_on_preferred_audio_languages_changed(firebolt_localization_handle_t handle, uint64_t* event_storage, firebolt_event_callback_t callback, void* user_data);
 
-uint64_t firebolt_localization_on_presentation_language_changed(firebolt_localization_handle_t handle, const char** event_storage, firebolt_event_callback_t callback, void* user_data);
+firebolt_subscription_handle_t firebolt_localization_on_presentation_language_changed(firebolt_localization_handle_t handle, const char** event_storage, firebolt_event_callback_t callback, void* user_data);
 
-uint64_t firebolt_localization_on_time_zone_changed(firebolt_localization_handle_t handle, const char** event_storage, firebolt_event_callback_t callback, void* user_data);
+firebolt_subscription_handle_t firebolt_localization_on_time_zone_changed(firebolt_localization_handle_t handle, const char** event_storage, firebolt_event_callback_t callback, void* user_data);
 
 #ifdef __cplusplus
 }

@@ -207,7 +207,7 @@ int main(void) {
     
     // Test event subscription
     bool event_storage;
-    uint64_t sub_id = firebolt_accessibility_on_audio_description_changed(
+    firebolt_subscription_handle_t sub = firebolt_accessibility_on_audio_description_changed(
         accessibility,
         &event_storage,
         [](void* event_storage, bool cancelled, void* user_data) {
@@ -218,7 +218,14 @@ int main(void) {
         },
         &ctx
     );
-    printf("✓ Event subscription created (sub_id: %lu)\n", sub_id);
+    printf("✓ Event subscription created (sub_handle: %p)\n", (void*)sub);
+    
+    // Test unsubscribe
+    if (sub) {
+        firebolt_subscription_unsubscribe(sub);
+        firebolt_subscription_destroy(sub);
+        printf("✓ Event unsubscribed and destroyed\n");
+    }
     
     // Cleanup
     firebolt_accessibility_destroy(accessibility);

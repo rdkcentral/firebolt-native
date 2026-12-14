@@ -23,6 +23,8 @@
 #include <stddef.h>
 #include <stdbool.h>
 
+#include "firebolt/c/firebolt_subscription.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -33,12 +35,22 @@ extern "C" {
 
 typedef void* firebolt_client_handle_t;
 typedef void* firebolt_operation_handle_t;
-typedef void* firebolt_subscription_handle_t;
 typedef void* firebolt_text_transport_handle_t;
 
 // Callback types
 typedef void (*firebolt_operation_callback_t)(void* result_storage, void* user_data);
 typedef void (*firebolt_event_callback_t)(void* event_storage, bool cancelled, void* user_data);
+
+// ============================================================================
+// Callback Documentation
+// ============================================================================
+
+// The user_data parameter is an opaque pointer passed unchanged from the calling
+// function to the callback. Common usage patterns:
+// - Blocking wrapper: Pointer to SyncContext with condition_variable/mutex
+// - Request correlation: Pointer to request context struct
+// - Object context: this pointer for C++ objects calling C API
+// - No context: NULL
 
 // ============================================================================
 // Client Lifecycle
@@ -110,36 +122,6 @@ bool firebolt_operation_cancel(firebolt_operation_handle_t handle);
  * @param handle Operation handle
  */
 void firebolt_operation_destroy(firebolt_operation_handle_t handle);
-
-// ============================================================================
-// Event Subscription
-// ============================================================================
-
-/**
- * Subscribes to an event
- * @param handle Client handle
- * @param event Event name
- * @param callback Callback function
- * @param user_data User data passed to callback
- * @return Subscription handle
- */
-firebolt_subscription_handle_t firebolt_client_subscribe(
-    firebolt_client_handle_t handle,
-    const char* event,
-    firebolt_event_callback_t callback,
-    void* user_data);
-
-/**
- * Unsubscribes from an event
- * @param handle Subscription handle
- */
-void firebolt_subscription_unsubscribe(firebolt_subscription_handle_t handle);
-
-/**
- * Destroys a subscription handle
- * @param handle Subscription handle
- */
-void firebolt_subscription_destroy(firebolt_subscription_handle_t handle);
 
 // ============================================================================
 // Interface Access

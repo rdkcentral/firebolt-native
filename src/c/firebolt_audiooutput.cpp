@@ -160,4 +160,64 @@ void firebolt_audiooutput_get_passthrough(
 }
 
 
+
+// Event: firebolt_audiooutput_on_connected_ports_changed
+firebolt_subscription_handle_t firebolt_audiooutput_on_connected_ports_changed(
+    firebolt_audiooutput_handle_t handle,
+    uint64_t* event_storage,
+    firebolt_event_callback_t callback,
+    void* user_data)
+{
+    std::lock_guard<std::mutex> lock(g_audiooutputMutex);
+    
+    auto it = g_interfaceMap.find(handle);
+    if (it == g_interfaceMap.end()) {
+        return nullptr;
+    }
+    
+    auto* interface = static_cast<firebolt::core::audiooutput::AudioOutput*>(it->second);
+    
+    // MANUAL REVIEW: Event subscription implementation
+    // Call C++ Subscribe with lambda wrapper
+    // interface->firebolt_audiooutput_on_connected_ports_changed([callback, user_data, event_storage](const auto& result, bool cancelled) {
+    //     // Convert result to C struct and invoke callback
+    // });
+    (void)event_storage;  // Suppress unused warning
+    (void)callback;  // Suppress unused warning
+    (void)user_data;  // Suppress unused warning
+    (void)interface;  // Suppress unused warning
+    return nullptr;  // TODO: Return FireboltSubscription* as handle
+}
+
+
+
+// Event: firebolt_audiooutput_on_passthrough_changed
+firebolt_subscription_handle_t firebolt_audiooutput_on_passthrough_changed(
+    firebolt_audiooutput_handle_t handle,
+    bool* event_storage,
+    firebolt_event_callback_t callback,
+    void* user_data)
+{
+    std::lock_guard<std::mutex> lock(g_audiooutputMutex);
+    
+    auto it = g_interfaceMap.find(handle);
+    if (it == g_interfaceMap.end()) {
+        return nullptr;
+    }
+    
+    auto* interface = static_cast<firebolt::core::audiooutput::AudioOutput*>(it->second);
+    
+    // MANUAL REVIEW: Event subscription implementation
+    // Call C++ Subscribe with lambda wrapper
+    // interface->firebolt_audiooutput_on_passthrough_changed([callback, user_data, event_storage](const auto& result, bool cancelled) {
+    //     // Convert result to C struct and invoke callback
+    // });
+    (void)event_storage;  // Suppress unused warning
+    (void)callback;  // Suppress unused warning
+    (void)user_data;  // Suppress unused warning
+    (void)interface;  // Suppress unused warning
+    return nullptr;  // TODO: Return FireboltSubscription* as handle
+}
+
+
 } // extern "C"

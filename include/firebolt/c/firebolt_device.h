@@ -33,8 +33,9 @@ extern "C" {
 // Forward declaration for client handle
 typedef void* firebolt_client_handle_t;
 
-// Include common version info
+// Include common headers
 #include "firebolt/c/firebolt_version.h"
+#include "firebolt/c/firebolt_subscription.h"
 
 // ============================================================================
 // Error Handling
@@ -137,11 +138,11 @@ void firebolt_device_get_dolby_atmos_experience_available(firebolt_device_handle
 
 void firebolt_device_get_name(firebolt_device_handle_t handle, const char** result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-uint64_t firebolt_device_on_name_changed(firebolt_device_handle_t handle, const char** event_storage, firebolt_event_callback_t callback, void* user_data);
+firebolt_subscription_handle_t firebolt_device_on_name_changed(firebolt_device_handle_t handle, const char** event_storage, firebolt_event_callback_t callback, void* user_data);
 
-uint64_t firebolt_device_on_hdr_changed(firebolt_device_handle_t handle, firebolt_device_hdr_capabilities_t* event_storage, firebolt_event_callback_t callback, void* user_data);
+firebolt_subscription_handle_t firebolt_device_on_hdr_changed(firebolt_device_handle_t handle, firebolt_device_hdr_capabilities_t* event_storage, firebolt_event_callback_t callback, void* user_data);
 
-uint64_t firebolt_device_on_dolby_atmos_experience_available_changed(firebolt_device_handle_t handle, bool* event_storage, firebolt_event_callback_t callback, void* user_data);
+firebolt_subscription_handle_t firebolt_device_on_dolby_atmos_experience_available_changed(firebolt_device_handle_t handle, bool* event_storage, firebolt_event_callback_t callback, void* user_data);
 
 #ifdef __cplusplus
 }

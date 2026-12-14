@@ -421,10 +421,10 @@ def generate_interface_declarations(module: Dict[str, Any], module_lower: str) -
                     break
             if is_enum:
                 # Use string for enum types (ABI stable)
-                code_lines.append(f"uint64_t firebolt_{module_lower}_{event_method_c}({interface_handle} handle, const char** event_storage, firebolt_event_callback_t callback, void* user_data);")
+                code_lines.append(f"firebolt_subscription_handle_t firebolt_{module_lower}_{event_method_c}({interface_handle} handle, const char** event_storage, firebolt_event_callback_t callback, void* user_data);")
             else:
                 struct_name = get_struct_name_from_ref(ref, module_lower)
-                code_lines.append(f"uint64_t firebolt_{module_lower}_{event_method_c}({interface_handle} handle, {struct_name}* event_storage, firebolt_event_callback_t callback, void* user_data);")
+                code_lines.append(f"firebolt_subscription_handle_t firebolt_{module_lower}_{event_method_c}({interface_handle} handle, {struct_name}* event_storage, firebolt_event_callback_t callback, void* user_data);")
         else:
             payload_type = payload_def.get("type", "void")
             if payload_type == "object" and "properties" in payload_def:
@@ -457,10 +457,10 @@ def generate_interface_declarations(module: Dict[str, Any], module_lower: str) -
                     code_lines.append(f"    {c_type} {to_c_identifier(prop_name)};")
                 code_lines.append(f"}} {event_struct_name};")
                 code_lines.append(f"")
-                code_lines.append(f"uint64_t firebolt_{module_lower}_{event_method_c}({interface_handle} handle, {event_struct_name}* event_storage, firebolt_event_callback_t callback, void* user_data);")
+                code_lines.append(f"firebolt_subscription_handle_t firebolt_{module_lower}_{event_method_c}({interface_handle} handle, {event_struct_name}* event_storage, firebolt_event_callback_t callback, void* user_data);")
             else:
                 c_type = map_c_type(payload_def, True, module_types)
-                code_lines.append(f"uint64_t firebolt_{module_lower}_{event_method_c}({interface_handle} handle, {c_type}* event_storage, firebolt_event_callback_t callback, void* user_data);")
+                code_lines.append(f"firebolt_subscription_handle_t firebolt_{module_lower}_{event_method_c}({interface_handle} handle, {c_type}* event_storage, firebolt_event_callback_t callback, void* user_data);")
         
         code_lines.append("")
     
@@ -515,8 +515,9 @@ extern "C" {{
 // Forward declaration for client handle
 typedef void* firebolt_client_handle_t;
 
-// Include common version info
+// Include common headers
 #include "firebolt/c/firebolt_version.h"
+#include "firebolt/c/firebolt_subscription.h"
 
 // ============================================================================
 // Error Handling

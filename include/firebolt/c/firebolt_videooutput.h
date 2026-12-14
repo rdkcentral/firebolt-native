@@ -33,8 +33,9 @@ extern "C" {
 // Forward declaration for client handle
 typedef void* firebolt_client_handle_t;
 
-// Include common version info
+// Include common headers
 #include "firebolt/c/firebolt_version.h"
+#include "firebolt/c/firebolt_subscription.h"
 
 // ============================================================================
 // Error Handling
@@ -198,9 +199,9 @@ void firebolt_videooutput_get_quantization_range(firebolt_videooutput_handle_t h
 
 void firebolt_videooutput_get_follow_source_frame_rate(firebolt_videooutput_handle_t handle, const char** result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-uint64_t firebolt_videooutput_on_resolution_changed(firebolt_videooutput_handle_t handle, firebolt_videooutput_video_resolution_t* event_storage, firebolt_event_callback_t callback, void* user_data);
+firebolt_subscription_handle_t firebolt_videooutput_on_resolution_changed(firebolt_videooutput_handle_t handle, firebolt_videooutput_video_resolution_t* event_storage, firebolt_event_callback_t callback, void* user_data);
 
-uint64_t firebolt_videooutput_on_hdcp_changed(firebolt_videooutput_handle_t handle, const char** event_storage, firebolt_event_callback_t callback, void* user_data);
+firebolt_subscription_handle_t firebolt_videooutput_on_hdcp_changed(firebolt_videooutput_handle_t handle, const char** event_storage, firebolt_event_callback_t callback, void* user_data);
 
 #ifdef __cplusplus
 }

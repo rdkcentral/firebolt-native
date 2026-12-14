@@ -101,12 +101,66 @@ void on_cc_settings_changed(uint64_t event_data, bool cancelled, void* user_data
     bool enabled = closed_captions_settings_get_enabled(event_data);
 }
 
-firebolt_accessibility_on_closed_captions_settings_changed(
+firebolt_subscription_handle_t sub = firebolt_accessibility_on_closed_captions_settings_changed(
     accessibility,
     on_cc_settings_changed,
     NULL
 );
+
+// Later, unsubscribe
+firebolt_subscription_unsubscribe(sub);
+firebolt_subscription_destroy(sub);
 ```
+
+## Sync Context Pattern
+
+The C API is async by nature, but you can block on async callbacks using a `SyncContext` pattern:
+
+```cpp
+#include <condition_variable>
+#include <mutex>
+
+struct SyncContext {
+    std::condition_variable cv;
+    std::mutex mtx;
+    bool done = false;
+    T result;
+    firebolt_error_t error = {0};
+};
+
+// Usage
+SyncContext ctx;
+firebolt_accessibility_get_audio_description(
+    accessibility,
+    &ctx.result,
+    [](void* result_storage, const firebolt_error_t* error, void* user_data) {
+        auto* ctx = (SyncContext*)user_data;
+        std::lock_guard<std::mutex> lock(ctx->mtx);
+        ctx->done = true;
+        if (error) {
+            ctx->error = *error;
+        }
+        ctx->cv.notify_one();
+    },
+    &ctx,
+    5000
+);
+
+std::unique_lock<std::mutex> lock(ctx.mtx);
+ctx.cv.wait_for(lock, std::chrono::milliseconds(5000), [&]{ return ctx.done; });
+// Now ctx.result has your value
+```
+
+## user_data Usage Patterns
+
+The `user_data` parameter is an opaque pointer that is passed unchanged from the calling function to the callback. Common usage patterns:
+
+| Pattern | user_data value | Use case |
+|---------|----------------|----------|
+| Blocking wrapper | Pointer to `SyncContext` | Block on async callback completion |
+| Request correlation | Pointer to request context struct | Correlate async response with request |
+| Object context | `this` pointer | Access object state in callback |
+| No context | `NULL` | Callback doesn't need context |
 
 ## Building
 

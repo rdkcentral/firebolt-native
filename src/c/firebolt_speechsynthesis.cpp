@@ -127,4 +127,34 @@ void firebolt_speechsynthesis_voices(
 }
 
 
+
+// Event: firebolt_speechsynthesis_on_utterance_event
+firebolt_subscription_handle_t firebolt_speechsynthesis_on_utterance_event(
+    firebolt_speechsynthesis_handle_t handle,
+    firebolt_speechsynthesis_utterance_event_t* event_storage,
+    firebolt_event_callback_t callback,
+    void* user_data)
+{
+    std::lock_guard<std::mutex> lock(g_speechsynthesisMutex);
+    
+    auto it = g_interfaceMap.find(handle);
+    if (it == g_interfaceMap.end()) {
+        return nullptr;
+    }
+    
+    auto* interface = static_cast<firebolt::core::speechsynthesis::SpeechSynthesis*>(it->second);
+    
+    // MANUAL REVIEW: Event subscription implementation
+    // Call C++ Subscribe with lambda wrapper
+    // interface->firebolt_speechsynthesis_on_utterance_event([callback, user_data, event_storage](const auto& result, bool cancelled) {
+    //     // Convert result to C struct and invoke callback
+    // });
+    (void)event_storage;  // Suppress unused warning
+    (void)callback;  // Suppress unused warning
+    (void)user_data;  // Suppress unused warning
+    (void)interface;  // Suppress unused warning
+    return nullptr;  // TODO: Return FireboltSubscription* as handle
+}
+
+
 } // extern "C"

@@ -226,4 +226,64 @@ void firebolt_device_get_dolby_atmos_experience_available(
 }
 
 
+
+// Event: firebolt_device_on_hdr_changed
+firebolt_subscription_handle_t firebolt_device_on_hdr_changed(
+    firebolt_device_handle_t handle,
+    firebolt_device_hdr_capabilities_t* event_storage,
+    firebolt_event_callback_t callback,
+    void* user_data)
+{
+    std::lock_guard<std::mutex> lock(g_deviceMutex);
+    
+    auto it = g_interfaceMap.find(handle);
+    if (it == g_interfaceMap.end()) {
+        return nullptr;
+    }
+    
+    auto* interface = static_cast<firebolt::core::device::Device*>(it->second);
+    
+    // MANUAL REVIEW: Event subscription implementation
+    // Call C++ Subscribe with lambda wrapper
+    // interface->firebolt_device_on_hdr_changed([callback, user_data, event_storage](const auto& result, bool cancelled) {
+    //     // Convert result to C struct and invoke callback
+    // });
+    (void)event_storage;  // Suppress unused warning
+    (void)callback;  // Suppress unused warning
+    (void)user_data;  // Suppress unused warning
+    (void)interface;  // Suppress unused warning
+    return nullptr;  // TODO: Return FireboltSubscription* as handle
+}
+
+
+
+// Event: firebolt_device_on_dolby_atmos_experience_available_changed
+firebolt_subscription_handle_t firebolt_device_on_dolby_atmos_experience_available_changed(
+    firebolt_device_handle_t handle,
+    bool* event_storage,
+    firebolt_event_callback_t callback,
+    void* user_data)
+{
+    std::lock_guard<std::mutex> lock(g_deviceMutex);
+    
+    auto it = g_interfaceMap.find(handle);
+    if (it == g_interfaceMap.end()) {
+        return nullptr;
+    }
+    
+    auto* interface = static_cast<firebolt::core::device::Device*>(it->second);
+    
+    // MANUAL REVIEW: Event subscription implementation
+    // Call C++ Subscribe with lambda wrapper
+    // interface->firebolt_device_on_dolby_atmos_experience_available_changed([callback, user_data, event_storage](const auto& result, bool cancelled) {
+    //     // Convert result to C struct and invoke callback
+    // });
+    (void)event_storage;  // Suppress unused warning
+    (void)callback;  // Suppress unused warning
+    (void)user_data;  // Suppress unused warning
+    (void)interface;  // Suppress unused warning
+    return nullptr;  // TODO: Return FireboltSubscription* as handle
+}
+
+
 } // extern "C"

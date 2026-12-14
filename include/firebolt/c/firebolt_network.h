@@ -33,8 +33,9 @@ extern "C" {
 // Forward declaration for client handle
 typedef void* firebolt_client_handle_t;
 
-// Include common version info
+// Include common headers
 #include "firebolt/c/firebolt_version.h"
+#include "firebolt/c/firebolt_subscription.h"
 
 // ============================================================================
 // Error Handling
@@ -113,7 +114,7 @@ void firebolt_network_get_connected_interface_type(firebolt_network_handle_t han
 
 void firebolt_network_get_wi_fi_signal_quality(firebolt_network_handle_t handle, firebolt_network_wi_fi_signal_quality_t* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-uint64_t firebolt_network_on_connected_changed(firebolt_network_handle_t handle, bool* event_storage, firebolt_event_callback_t callback, void* user_data);
+firebolt_subscription_handle_t firebolt_network_on_connected_changed(firebolt_network_handle_t handle, bool* event_storage, firebolt_event_callback_t callback, void* user_data);
 
 #ifdef __cplusplus
 }

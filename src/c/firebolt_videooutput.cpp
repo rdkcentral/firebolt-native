@@ -127,4 +127,34 @@ void firebolt_videooutput_get_resolution(
 }
 
 
+
+// Event: firebolt_videooutput_on_resolution_changed
+firebolt_subscription_handle_t firebolt_videooutput_on_resolution_changed(
+    firebolt_videooutput_handle_t handle,
+    firebolt_videooutput_video_resolution_t* event_storage,
+    firebolt_event_callback_t callback,
+    void* user_data)
+{
+    std::lock_guard<std::mutex> lock(g_videooutputMutex);
+    
+    auto it = g_interfaceMap.find(handle);
+    if (it == g_interfaceMap.end()) {
+        return nullptr;
+    }
+    
+    auto* interface = static_cast<firebolt::core::videooutput::VideoOutput*>(it->second);
+    
+    // MANUAL REVIEW: Event subscription implementation
+    // Call C++ Subscribe with lambda wrapper
+    // interface->firebolt_videooutput_on_resolution_changed([callback, user_data, event_storage](const auto& result, bool cancelled) {
+    //     // Convert result to C struct and invoke callback
+    // });
+    (void)event_storage;  // Suppress unused warning
+    (void)callback;  // Suppress unused warning
+    (void)user_data;  // Suppress unused warning
+    (void)interface;  // Suppress unused warning
+    return nullptr;  // TODO: Return FireboltSubscription* as handle
+}
+
+
 } // extern "C"

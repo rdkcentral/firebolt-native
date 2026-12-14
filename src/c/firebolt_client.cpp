@@ -234,26 +234,23 @@ firebolt_subscription_handle_t firebolt_client_subscribe(
 }
 
 void firebolt_subscription_unsubscribe(firebolt_subscription_handle_t handle) {
-    std::lock_guard<std::mutex> lock(g_handleMutex);
-    
-    auto it = g_subscriptionMap.find(handle);
-    if (it != g_subscriptionMap.end()) {
-        auto* wrapper = it->second;
-        if (wrapper->subscription) {
-            // Unsubscribe logic would go here
-        }
-        // Keep the wrapper in map for destroy to clean up
+    if (!handle) {
+        return;
     }
+    
+    // Direct pointer approach: handle is FireboltSubscription*
+    auto* sub = reinterpret_cast<firebolt::common::FireboltSubscription*>(handle);
+    sub->Unsubscribe();
 }
 
 void firebolt_subscription_destroy(firebolt_subscription_handle_t handle) {
-    std::lock_guard<std::mutex> lock(g_handleMutex);
-    
-    auto it = g_subscriptionMap.find(handle);
-    if (it != g_subscriptionMap.end()) {
-        delete it->second;
-        g_subscriptionMap.erase(it);
+    if (!handle) {
+        return;
     }
+    
+    // Direct pointer approach: handle is FireboltSubscription*
+    auto* sub = reinterpret_cast<firebolt::common::FireboltSubscription*>(handle);
+    delete sub;  // RAII destructor calls Unsubscribe() if needed
 }
 
 // ============================================================================

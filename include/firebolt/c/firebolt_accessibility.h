@@ -33,8 +33,9 @@ extern "C" {
 // Forward declaration for client handle
 typedef void* firebolt_client_handle_t;
 
-// Include common version info
+// Include common headers
 #include "firebolt/c/firebolt_version.h"
+#include "firebolt/c/firebolt_subscription.h"
 
 // ============================================================================
 // Error Handling
@@ -115,13 +116,13 @@ void firebolt_accessibility_get_high_contrast_u_i(firebolt_accessibility_handle_
 
 void firebolt_accessibility_get_voice_guidance_settings(firebolt_accessibility_handle_t handle, firebolt_accessibility_voice_guidance_settings_t* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-uint64_t firebolt_accessibility_on_audio_description_changed(firebolt_accessibility_handle_t handle, bool* event_storage, firebolt_event_callback_t callback, void* user_data);
+firebolt_subscription_handle_t firebolt_accessibility_on_audio_description_changed(firebolt_accessibility_handle_t handle, bool* event_storage, firebolt_event_callback_t callback, void* user_data);
 
-uint64_t firebolt_accessibility_on_closed_captions_settings_changed(firebolt_accessibility_handle_t handle, firebolt_accessibility_closed_captions_settings_t* event_storage, firebolt_event_callback_t callback, void* user_data);
+firebolt_subscription_handle_t firebolt_accessibility_on_closed_captions_settings_changed(firebolt_accessibility_handle_t handle, firebolt_accessibility_closed_captions_settings_t* event_storage, firebolt_event_callback_t callback, void* user_data);
 
-uint64_t firebolt_accessibility_on_high_contrast_u_i_changed(firebolt_accessibility_handle_t handle, bool* event_storage, firebolt_event_callback_t callback, void* user_data);
+firebolt_subscription_handle_t firebolt_accessibility_on_high_contrast_u_i_changed(firebolt_accessibility_handle_t handle, bool* event_storage, firebolt_event_callback_t callback, void* user_data);
 
-uint64_t firebolt_accessibility_on_voice_guidance_settings_changed(firebolt_accessibility_handle_t handle, firebolt_accessibility_voice_guidance_settings_t* event_storage, firebolt_event_callback_t callback, void* user_data);
+firebolt_subscription_handle_t firebolt_accessibility_on_voice_guidance_settings_changed(firebolt_accessibility_handle_t handle, firebolt_accessibility_voice_guidance_settings_t* event_storage, firebolt_event_callback_t callback, void* user_data);
 
 #ifdef __cplusplus
 }

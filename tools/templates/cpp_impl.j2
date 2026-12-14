@@ -127,7 +127,7 @@ void {{ func.name }}(
 }
 {% elif func.is_event %}
 // Event: {{ func.name }}
-uint64_t {{ func.name }}(
+firebolt_subscription_handle_t {{ func.name }}(
     {{ interface_handle }} handle,
     {{ func.event_type }}* event_storage,
     firebolt_event_callback_t callback,
@@ -137,21 +137,21 @@ uint64_t {{ func.name }}(
     
     auto it = g_interfaceMap.find(handle);
     if (it == g_interfaceMap.end()) {
-        return 0;
+        return nullptr;
     }
     
     auto* interface = static_cast<firebolt::core::{{ namespace_module }}::{{ interface_class }}*>(it->second);
     
     // MANUAL REVIEW: Event subscription implementation
     // Call C++ Subscribe with lambda wrapper
-    // interface->{{ method.name }}([callback, user_data](const auto& result, bool cancelled) {
+    // interface->{{ func.name }}([callback, user_data, event_storage](const auto& result, bool cancelled) {
     //     // Convert result to C struct and invoke callback
     // });
     (void)event_storage;  // Suppress unused warning
     (void)callback;  // Suppress unused warning
     (void)user_data;  // Suppress unused warning
-    static uint64_t next_sub_id = 1;
-    return next_sub_id++;
+    (void)interface;  // Suppress unused warning
+    return nullptr;  // TODO: Return FireboltSubscription* as handle
 }
 {% endif %}
 {% endfor %}

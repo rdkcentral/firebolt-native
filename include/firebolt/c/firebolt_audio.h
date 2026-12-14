@@ -33,8 +33,9 @@ extern "C" {
 // Forward declaration for client handle
 typedef void* firebolt_client_handle_t;
 
-// Include common version info
+// Include common headers
 #include "firebolt/c/firebolt_version.h"
+#include "firebolt/c/firebolt_subscription.h"
 
 // ============================================================================
 // Error Handling
@@ -99,9 +100,9 @@ void firebolt_audio_get_volume(firebolt_audio_handle_t handle, uint64_t* result_
 
 void firebolt_audio_get_mute(firebolt_audio_handle_t handle, bool* result_storage, firebolt_callback_t callback, void* user_data, uint32_t timeout_ms);
 
-uint64_t firebolt_audio_on_volume_changed(firebolt_audio_handle_t handle, uint64_t* event_storage, firebolt_event_callback_t callback, void* user_data);
+firebolt_subscription_handle_t firebolt_audio_on_volume_changed(firebolt_audio_handle_t handle, uint64_t* event_storage, firebolt_event_callback_t callback, void* user_data);
 
-uint64_t firebolt_audio_on_mute_changed(firebolt_audio_handle_t handle, bool* event_storage, firebolt_event_callback_t callback, void* user_data);
+firebolt_subscription_handle_t firebolt_audio_on_mute_changed(firebolt_audio_handle_t handle, bool* event_storage, firebolt_event_callback_t callback, void* user_data);
 
 #ifdef __cplusplus
 }

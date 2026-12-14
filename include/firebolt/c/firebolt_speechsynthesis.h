@@ -33,8 +33,9 @@ extern "C" {
 // Forward declaration for client handle
 typedef void* firebolt_client_handle_t;
 
-// Include common version info
+// Include common headers
 #include "firebolt/c/firebolt_version.h"
+#include "firebolt/c/firebolt_subscription.h"
 
 // ============================================================================
 // Error Handling
@@ -156,7 +157,7 @@ typedef struct {
     const char* event;
 } firebolt_speechsynthesis_utterance_event_t;
 
-uint64_t firebolt_speechsynthesis_on_utterance_event(firebolt_speechsynthesis_handle_t handle, firebolt_speechsynthesis_utterance_event_t* event_storage, firebolt_event_callback_t callback, void* user_data);
+firebolt_subscription_handle_t firebolt_speechsynthesis_on_utterance_event(firebolt_speechsynthesis_handle_t handle, firebolt_speechsynthesis_utterance_event_t* event_storage, firebolt_event_callback_t callback, void* user_data);
 
 #ifdef __cplusplus
 }

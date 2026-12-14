@@ -110,9 +110,25 @@ def parse_c_header(header_path: Path) -> dict:
                 "callback_type": callback_type,
             })
     
-    # Pattern for event subscriptions: uint64_t on_event(handle, event_storage, event_callback, user_data);
-    event_pattern = r'uint64_t\s+(on_\w+)\s*\(\s*\w+_handle_t\s+\w+\s*,\s*([^*]+)\*\s+(\w+)\s*,\s*(\w+_event_callback_t)\s+\w+\s*,\s*void\*\s+\w+\s*\)\s*;'
+    # Pattern for event subscriptions: firebolt_subscription_handle_t firebolt_module_on_event(handle, event_storage, event_callback, user_data);
+    # Handle type is more complex (e.g., firebolt_accessibility_handle_t), use \S+_handle_t
+    event_pattern = r'firebolt_subscription_handle_t\s+(\w+_on_\w+)\s*\(\s*\S+_handle_t\s+\w+\s*,\s*([^*]+)\*\s+(\w+)\s*,\s*(\w+_event_callback_t)\s+\w+\s*,\s*void\*\s+\w+\s*\)\s*;'
+    # Also try the old uint64_t pattern for backward compatibility during transition
+    event_pattern_old = r'uint64_t\s+(\w+_on_\w+)\s*\(\s*\S+_handle_t\s+\w+\s*,\s*([^*]+)\*\s+(\w+)\s*,\s*(\w+_event_callback_t)\s+\w+\s*,\s*void\*\s+\w+\s*\)\s*;'
+    
     for match in re.finditer(event_pattern, content):
+        func_name = match.group(1)
+        event_type = match.group(2).strip()
+        callback_type = match.group(4)
+        functions.append({
+            "name": func_name,
+            "is_event": True,
+            "event_type": event_type,
+            "callback_type": callback_type,
+        })
+    
+    # Try old pattern for compatibility
+    for match in re.finditer(event_pattern_old, content):
         func_name = match.group(1)
         event_type = match.group(2).strip()
         callback_type = match.group(4)
