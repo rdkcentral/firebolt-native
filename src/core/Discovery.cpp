@@ -122,6 +122,13 @@ firebolt::core::discovery::Discovery::Discovery(core::FireboltClient& client)
 {
 }
 
+FireboltOperation<void> firebolt::core::discovery::Discovery::Watched(const WatchedParams& params)
+{
+    FireboltObject request;
+    params.write(request);
+    return m_client.Send<void>("discovery.watched", request);
+}
+
 IDiscovery& GetDiscoveryHandle(core::FireboltClient& client)
 {
     return static_cast<IDiscovery&>(client.GetInterface<Discovery>());

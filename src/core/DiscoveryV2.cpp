@@ -31,6 +31,11 @@ firebolt::core::discovery::DiscoveryV2::DiscoveryV2(core::FireboltClient& client
 {
 }
 
+FireboltOperation<void> firebolt::core::discovery::DiscoveryV2::Watched(const WatchedParams& params)
+{
+    return Discovery::Watched(params);
+}
+
 FireboltOperation<void> firebolt::core::discovery::DiscoveryV2::WatchedV2(const WatchedParamsV2& params)
 {
     FireboltObject request;

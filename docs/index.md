@@ -26,8 +26,21 @@ target_include_directories(your_target PRIVATE
 # Link against pre-built libraries
 target_link_libraries(your_target PRIVATE
     /path/to/firebolt-native/build/src/common/${CMAKE_SHARED_LIBRARY_PREFIX}firebolt-common${CMAKE_SHARED_LIBRARY_SUFFIX}
-    /path/to/firebolt-native/build/src/core/client/${CMAKE_SHARED_LIBRARY_PREFIX}firebolt-core-client${CMAKE_SHARED_LIBRARY_SUFFIX}
+    /path/to/firebolt-native/build/src/core/${CMAKE_SHARED_LIBRARY_PREFIX}firebolt-core${CMAKE_SHARED_LIBRARY_SUFFIX}
     /path/to/firebolt-native/build/transports/websocket/${CMAKE_SHARED_LIBRARY_PREFIX}firebolt-core-transport${CMAKE_SHARED_LIBRARY_SUFFIX}
+)
+```
+
+## Extension APIs Setup
+
+For extension modules (NRDP, Larboard), link against the extension library:
+
+```cmake
+# In your project's CMakeLists.txt
+# Add extension library
+target_link_libraries(your_target PRIVATE
+    ...core libraries...
+    /path/to/firebolt-native/build/src/extension/${CMAKE_SHARED_LIBRARY_PREFIX}firebolt-extensions${CMAKE_SHARED_LIBRARY_SUFFIX}
 )
 ```
 
@@ -81,21 +94,36 @@ FireboltClient client(transport);
 
 ## Get Module Interface
 
+### Core APIs
+
 Once you have a client instance, get the interface for the module you want to use:
 
 ```cpp
 #include "firebolt/core/Device.h"
 #include "firebolt/core/Metrics.h"
-#include "firebolt/extension/NRDP/nrdp.h"
 
 using namespace firebolt::core::device;
 using namespace firebolt::core::metrics;
-using namespace firebolt::extension::nrdp;
 
 // Get interfaces
-auto& device = DeviceInterface(client);
-auto& metrics = MetricsInterface(client);
-auto& nrdp = NRDPInterface(client);
+auto& device = GetDeviceHandle(client);
+auto& metrics = GetMetricsHandle(client);
+```
+
+### Extension APIs
+
+For extension modules, use the handle function pattern:
+
+```cpp
+#include "firebolt/extension/NRDP/nrdp.h"
+#include "firebolt/extension/Larboard/larboard.h"
+
+using namespace firebolt::extension::nrdp;
+using namespace firebolt::extension::larboard;
+
+// Get extension interfaces
+auto& nrdp = GetNRDPHandle(client);
+auto& larboard = GetLarboardHandle(client);
 ```
 
 ## API Usage Patterns

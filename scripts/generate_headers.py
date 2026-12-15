@@ -2289,12 +2289,13 @@ def generate_interface(module: Dict[str, Any], module_lower: str, module_types: 
         code_lines.append(f"    virtual FireboltOperation<{result_type}> Get{prop_name.capitalize()}() = 0;")
         code_lines.append("")
     
-    # Generate methods for actions assigned to this version
-    for action in interface_actions:
+    # Generate methods for actions
+    for action in module.get("actions", []):
         if not filter_api_by_platform(action, module.get("platform", "both")):
             continue
         action_name = action["name"]
         action_version = get_action_version(action, baseline)
+        
         result_def = action.get("result")
         if result_def is None:
             result_def = {"type": "void"}
@@ -2306,17 +2307,23 @@ def generate_interface(module: Dict[str, Any], module_lower: str, module_types: 
             result_type = map_result_type(result_def, module_types)
         params = action.get("params", [])
         
-        # Use versioned request model name
-        action_version_for_model = get_action_version(action, baseline)
+        # Filter parameters to only include those with version <= current interface version
+        filtered_params = [p for p in params if parse_version_tag(p, baseline) <= version]
+        
+        # Skip if no parameters match this version (unless it's the action's own version or baseline)
+        if not filtered_params and action_version != version and version != baseline:
+            continue
+        
+        # Use versioned request model name based on interface version
         request_model_name = get_request_model_name(action_name)
-        versioned_request_model_name = get_versioned_type_name(request_model_name, action_version_for_model)
+        versioned_request_model_name = get_versioned_type_name(request_model_name, version)
         
-        param_str = generate_params(params, module_types, versioned_request_model_name)
+        param_str = generate_params(filtered_params, module_types, versioned_request_model_name)
         
-        # Add version suffix to method name if action version > baseline
+        # Add version suffix to method name if interface version > baseline
         method_name = action_name.capitalize()
-        if action_version > baseline:
-            method_name = f"{method_name}{action_version}"
+        if version > baseline:
+            method_name = f"{method_name}{version}"
         
         code_lines.append(f"    virtual FireboltOperation<{result_type}> {method_name}({param_str}) = 0;")
         code_lines.append("")
@@ -2510,7 +2517,7 @@ def generate_implementation(module: Dict[str, Any], module_lower: str, module_ty
     if parent_version:
         # Inherit from parent implementation class (which already inherits from its interface)
         parent_class_name = get_versioned_type_name(module_name, parent_version, baseline)
-        code_lines = [f"class {versioned_class_name} : virtual public {parent_class_name}, virtual public {parent_interface_name} {{"]
+        code_lines = [f"class {versioned_class_name} : public {parent_class_name}, virtual public {parent_interface_name} {{"];
     else:
         # Baseline version inherits from interface
         code_lines = [f"class {versioned_class_name} : public {parent_interface_name} {{"]
@@ -2540,12 +2547,13 @@ def generate_implementation(module: Dict[str, Any], module_lower: str, module_ty
         code_lines.append(f"    FireboltOperation<{result_type}> Get{prop_name.capitalize()}() override;")
         code_lines.append("")
     
-    # Generate method declarations for actions assigned to this version
-    for action in impl_actions:
+    # Generate method declarations for actions
+    for action in module.get("actions", []):
         if not filter_api_by_platform(action, module.get("platform", "both")):
             continue
         action_name = action["name"]
         action_version = get_action_version(action, baseline)
+        
         result_def = action.get("result")
         if result_def is None:
             result_def = {"type": "void"}
@@ -2557,27 +2565,51 @@ def generate_implementation(module: Dict[str, Any], module_lower: str, module_ty
             result_type = map_result_type(result_def, module_types)
         params = action.get("params", [])
         
-        # Use versioned request model name
-        action_version_for_model = get_action_version(action, baseline)
-        request_model_name = get_request_model_name(action_name)
-        versioned_request_model_name = get_versioned_type_name(request_model_name, action_version_for_model)
-        
-        param_str = generate_params(params, module_types, versioned_request_model_name)
-        
-        # Add version suffix to method name if action version > baseline
-        method_name = action_name.capitalize()
-        if action_version > baseline:
-            method_name = f"{method_name}{action_version}"
-        
-        # Add version suffix to method name if action version > baseline
-        method_name = action_name.capitalize()
-        if action_version > baseline:
-            method_name = f"{method_name}{action_version}"
+        # Filter parameters to only include those with version <= current implementation version
+        filtered_params = [p for p in params if parse_version_tag(p, baseline) <= version]
         
         # Use override only if the method is inherited from parent interface
-        # (i.e., action is in parent version's bucket)
-        parent_has_method = action_name in [a["name"] for a in actions_by_version.get(parent_version, [])]
+        parent_has_method = action_name in [a["name"] for a in module.get("actions", []) if get_action_version(a, baseline) <= parent_version] if parent_version else False
         override_keyword = "override" if parent_has_method else ""
+        
+        # Skip if no parameters match this version and action version != current version
+        # But if parent has the method, we need to add an override (delegation)
+        # Also, if there are baseline parameters, V2 should also override V1's method
+        has_baseline_params = any(parse_version_tag(p, baseline) == baseline for p in params)
+        if not filtered_params and action_version != version and version != baseline and not parent_has_method:
+            continue
+        
+        # Use versioned request model name based on implementation version
+        request_model_name = get_request_model_name(action_name)
+        versioned_request_model_name = get_versioned_type_name(request_model_name, version)
+        
+        param_str = generate_params(filtered_params, module_types, versioned_request_model_name)
+        
+        # Add version suffix to method name if implementation version > baseline
+        # When V2 has baseline params, add both V1 override and V2 new method
+        if version > baseline and has_baseline_params:
+            # Override V1 method with V1 params
+            v1_params = [p for p in params if parse_version_tag(p, baseline) == baseline]
+            v1_request_model_name = get_versioned_type_name(request_model_name, baseline)
+            v1_param_str = generate_params(v1_params, module_types, v1_request_model_name)
+            code_lines.append(f"    FireboltOperation<{result_type}> {action_name.capitalize()}({v1_param_str}) override;")
+            code_lines.append("")
+            # Add V2 method with V2 params (with version suffix)
+            v2_method_name = f"{action_name.capitalize()}{version}"
+            code_lines.append(f"    FireboltOperation<{result_type}> {v2_method_name}({param_str});")
+            code_lines.append("")
+            continue
+
+        if version > baseline and has_baseline_params:
+            # V2 needs to override the V1 method with V1 params
+            v1_params = [p for p in params if parse_version_tag(p, baseline) == baseline]
+            v1_request_model_name = get_versioned_type_name(request_model_name, baseline)
+            v1_param_str = generate_params(v1_params, module_types, v1_request_model_name)
+            code_lines.append(f"    FireboltOperation<{result_type}> {action_name.capitalize()}({v1_param_str}) override;")
+            code_lines.append("")
+
+        method_name = action_name.capitalize()
+
         
         code_lines.append(f"    FireboltOperation<{result_type}> {method_name}({param_str}) {override_keyword};")
         code_lines.append("")
@@ -2667,12 +2699,13 @@ def generate_implementation_cpp(module: Dict[str, Any], module_lower: str, modul
         code_lines.append("}")
         code_lines.append("")
     
-    # Generate method implementations for actions assigned to this version
-    for action in impl_actions:
+    # Generate method implementations for actions
+    for action in module.get("actions", []):
         if not filter_api_by_platform(action, module.get("platform", "both")):
             continue
         action_name = action["name"]
         action_version = get_action_version(action, baseline)
+        
         result_def = action.get("result")
         if result_def is None:
             result_def = {"type": "void"}
@@ -2684,29 +2717,49 @@ def generate_implementation_cpp(module: Dict[str, Any], module_lower: str, modul
             result_type = map_result_type(result_def, module_types)
         params = action.get("params", [])
         
-        # Use versioned request model name
-        action_version_for_model = get_action_version(action, baseline)
+        # Filter parameters to only include those with version <= current implementation version
+        filtered_params = [p for p in params if parse_version_tag(p, baseline) <= version]
+        
+        # Skip if no parameters match this version (unless it's the action's own version or baseline)
+        if not filtered_params and action_version != version and version != baseline:
+            continue
+        
+        # Use versioned request model name based on implementation version
         request_model_name = get_request_model_name(action_name)
-        versioned_request_model_name = get_versioned_type_name(request_model_name, action_version_for_model)
+        versioned_request_model_name = get_versioned_type_name(request_model_name, version)
         
-        param_str = generate_params(params, module_types, versioned_request_model_name, include_defaults=False)
+        param_str = generate_params(filtered_params, module_types, versioned_request_model_name, include_defaults=False)
         
-        # Add version suffix to method name if action version > baseline
+        # Add version suffix to method name if implementation version > baseline
         method_name = action_name.capitalize()
-        if action_version > baseline:
-            method_name = f"{method_name}{action_version}"
+        if version > baseline:
+            method_name = f"{method_name}{version}"
         
         jsonrpc_method = f"{module_lower}.{action_name}"
+        
+        # Check if this method is already implemented in parent
+        parent_has_method = action_name in [a["name"] for a in module.get("actions", []) if get_action_version(a, baseline) <= parent_version] if parent_version else False
+        
+        if parent_has_method and not filtered_params:
+            # Parent already implements this with no new parameters - override with delegation
+            parent_class_name = get_versioned_type_name(module_name, parent_version, baseline)
+            code_lines.append(f"FireboltOperation<{result_type}> {namespace}{versioned_class_name}::{method_name}({param_str})")
+            code_lines.append("{")
+            code_lines.append(f"    return {parent_class_name}::{method_name}(params);")
+            code_lines.append("}")
+            code_lines.append("")
+            continue
+        
         code_lines.append(f"FireboltOperation<{result_type}> {namespace}{versioned_class_name}::{method_name}({param_str})")
         code_lines.append("{")
-        if len(params) > 1 and versioned_request_model_name:
+        if len(filtered_params) > 1 and versioned_request_model_name:
             # Multiple parameters - use request object directly
             code_lines.append(f"    FireboltObject request;")
             code_lines.append(f"    params.write(request);")
             code_lines.append(f"    return m_client.Send<{result_type}>(\"{jsonrpc_method}\", request);")
-        elif params:
+        elif filtered_params:
             # Single parameter - check if it's an object type
-            param = params[0]
+            param = filtered_params[0]
             param_name = param["name"]
             param_type_def = get_param_type_def(param)
             primitive = param_type_def.get("type", "string")

@@ -215,12 +215,34 @@ description: "${sanitizedDescription}"
   markdown += `## Setup\n\n`;
   // Skip setup section for Shared module
   if (moduleName !== 'Shared') {
+    // Determine module's max version
+    const baseline = frontmatter.baseline || 'V1';
+    const maxVersion = getModuleMaxVersion(frontmatter, baseline);
+    const isVersioned = maxVersion > baseline;
+
     // Don't link to core/index - the sidebar provides navigation
     markdown += `See the Core APIs documentation for CMake setup, transport initialization, and client instantiation.\n\n`;
     const headerPath = moduleType === 'extension' ? `extension/${moduleName}/${moduleNameLower}.h` : `core/${moduleName}.h`;
     markdown += `\`\`\`cpp\n#include "firebolt/${headerPath}"\n\n`;
     markdown += `using namespace firebolt::${moduleType === 'extension' ? 'extension' : 'core'}::${moduleNameLower};\nusing firebolt::common::FireboltResult;\n\n`;
-    markdown += `auto& ${moduleNameLower} = ${moduleName}Interface(client);\n\`\`\`\n\n`;
+
+    // For versioned modules, show version selection
+    if (isVersioned) {
+      markdown += `### Version Selection\n\n`;
+      markdown += `This module has multiple API versions. Choose the version that matches your needs:\n\n`;
+      markdown += `#### V1 API (Baseline)\n`;
+      markdown += `\`\`\`cpp\n`;
+      markdown += `auto& ${moduleNameLower} = ${getHandleName(moduleName, baseline, baseline)}(client);\n`;
+      markdown += `\`\`\`\n\n`;
+      markdown += `#### V2 API (Enhanced)\n`;
+      markdown += `\`\`\`cpp\n`;
+      markdown += `auto& ${moduleNameLower}V2 = ${getHandleName(moduleName, maxVersion, baseline)}(client);\n`;
+      markdown += `\`\`\`\n\n`;
+      markdown += `Use V2 if you need V2-specific features. V2 includes all V1 features via inheritance.\n\n`;
+    } else {
+      // Single version - use baseline handle
+      markdown += `auto& ${moduleNameLower} = ${getHandleName(moduleName, baseline, baseline)}(client);\n\`\`\`\n\n`;
+    }
   }
 
   // Add version and platform info (normalize version to 9.0)
@@ -240,6 +262,11 @@ description: "${sanitizedDescription}"
   const hasActions = frontmatter.actions.length > 0;
   const hasEvents = frontmatter.events.length > 0;
   const hasTypes = frontmatter.types && frontmatter.types.length > 0;
+
+  // Determine if module has multiple versions
+  const baseline = frontmatter.baseline || 'V1';
+  const maxVersion = getModuleMaxVersion(frontmatter, baseline);
+  const isVersioned = maxVersion > baseline;
 
   // Helper function to sanitize text for Vue/VitePress
   function sanitizeText(text) {
@@ -541,6 +568,91 @@ description: "${sanitizedDescription}"
     return sanitizeIdentifier(stripEventPrefix(eventName)) + "Payload";
   }
 
+  // Helper to parse version tag from an item (action, parameter, or type)
+  // Mirrors Python's parse_version_tag() function
+  function parseVersionTag(item, baseline = 'V1') {
+    if (!item) return baseline;
+    return item.version || baseline;
+  }
+
+  // Helper to determine action version by checking its own version tag
+  // and the max version of its parameters
+  // Mirrors Python's get_action_version() function
+  function getActionVersion(action, baseline = 'V1') {
+    if (action.version) return action.version;
+    
+    const params = action.params || [];
+    let maxVersion = baseline;
+    
+    for (const param of params) {
+      const paramVersion = parseVersionTag(param, baseline);
+      if (paramVersion > maxVersion) {
+        maxVersion = paramVersion;
+      }
+    }
+    
+    return maxVersion;
+  }
+
+  // Helper to get versioned type name (e.g., WatchedParams -> WatchedParamsV2)
+  // Mirrors Python's get_versioned_type_name() function
+  function getVersionedTypeName(baseName, version, baseline = 'V1') {
+    if (version === baseline) return baseName;
+    return `${baseName}${version}`;
+  }
+
+  // Helper to determine module's max version by checking all actions, parameters, and types
+  function getModuleMaxVersion(frontmatter, baseline = 'V1') {
+    let maxVersion = baseline;
+    
+    // Check actions
+    for (const action of frontmatter.actions || []) {
+      const actionVersion = getActionVersion(action, baseline);
+      if (actionVersion > maxVersion) {
+        maxVersion = actionVersion;
+      }
+    }
+    
+    // Check types
+    for (const type of frontmatter.types || []) {
+      const typeVersion = parseVersionTag(type, baseline);
+      if (typeVersion > maxVersion) {
+        maxVersion = typeVersion;
+      }
+    }
+    
+    return maxVersion;
+  }
+
+  // Helper to get handle function name for a specific version
+  function getHandleName(moduleName, version, baseline = 'V1') {
+    if (version === baseline) {
+      return `Get${moduleName}Handle`;
+    }
+    return `Get${moduleName}${version}Handle`;
+  }
+
+  // Helper to filter items by version
+  function filterByVersion(items, targetVersion, baseline = 'V1') {
+    if (!items) return [];
+    // For baseline, include items with no version tag or version == baseline
+    // For higher versions, include items with version == targetVersion
+    return items.filter(item => {
+      const itemVersion = parseVersionTag(item, baseline);
+      if (targetVersion === baseline) {
+        return itemVersion === baseline;
+      }
+      return itemVersion === targetVersion;
+    });
+  }
+
+  // Helper to check if an item has a specific version
+  function hasVersion(item, targetVersion, baseline = 'V1') {
+    if (!item) return false;
+    const itemVersion = parseVersionTag(item, baseline);
+    return itemVersion === targetVersion;
+  }
+
   // Helper function to format return type (for display - keeps markdown links)
   function formatReturnType(result, propertyName = null, actionName = null) {
     if (!result) return 'void';
@@ -806,268 +918,443 @@ description: "${sanitizedDescription}"
   // Process Methods (combining properties, actions, and events)
   // Skip for Shared module
   if (moduleName !== 'Shared' && (hasProperties || hasActions || hasEvents)) {
-    markdown += `## Methods\n\n`;
-
-    // Process properties
-    if (hasProperties) {
-      frontmatter.properties.forEach(prop => {
-        const displayName = prop.name.charAt(0).toUpperCase() + prop.name.slice(1).toLowerCase();
-        markdown += `### ${displayName}\n\n`;
-        // Replace newlines in description with spaces and sanitize special chars
-        const cleanDescription = sanitizeText((prop.description || '').replace(/\n/g, ' '));
-        markdown += `${cleanDescription}\n\n`;
-        if (prop.result) {
-          const returnType = formatReturnType(prop.result);
-          const returnValue = getReturnVarName(returnType);
-          // Fallback for any remaining [object Object]
-          const displayType = returnType === '[object Object]' ? 'object' : returnType;
-          // Don't wrap in backticks if it's a link (contains markdown link syntax)
-          if (displayType.includes('[') && displayType.includes('](')) {
-            markdown += `**Returns:** ${displayType}\n\n`;
-          } else {
-            markdown += `**Returns:** \`${displayType}\`\n\n`;
-          }
-        }
-        // Generate C++ usage example
-        const propCppType = mapResultType(prop.result, frontmatter.types || []); // For code generation (converts enums to std::string)
-        const propReturnValue = getReturnVarName(propCppType);
-        const propMethodName = toPropertyMethod(prop.name);
-        
-        const propCall = `${moduleNameLower}.${propMethodName}()`;
-        const propAsyncSuccess = propCppType === 'void'
-          ? '    // Property value retrieved successfully\n'
-          : `    const auto ${propReturnValue} = result.Value();\n    // Use ${propReturnValue}\n`;
-        const propSyncSuccess = propCppType === 'void'
-          ? '  // Property value retrieved successfully\n'
-          : `  const auto ${propReturnValue} = result.Value();\n  // Use ${propReturnValue}\n`;
-        
-        markdown += `**Async usage:**\n\n`;
-        markdown += `\`\`\`cpp\n${propCall}.Then([](const firebolt::common::FireboltResult<${propCppType}>& result) {\n  if (result.IsSuccess()) {\n${propAsyncSuccess}  }\n});\n\`\`\`\n\n`;
-        markdown += `**Sync usage:**\n\n`;
-        markdown += `\`\`\`cpp\nauto result = ${propCall}.Get(std::chrono::milliseconds(5000));\nif (result.IsSuccess()) {\n${propSyncSuccess}}\n\`\`\`\n\n`;
-        if (prop.examples && prop.examples.length > 0) {
-          markdown += `**Example Response:**\n\n`;
-          prop.examples.forEach(example => {
-            markdown += `${example.description || ''}:\n\n`;
-            if (example.result !== undefined) {
-              markdown += `\`\`\`json\n${JSON.stringify(example.result, null, 2)}\n\`\`\`\n\n`;
+    // For versioned modules, generate separate V1 and V2 sections
+    if (isVersioned) {
+      // V1 Methods section
+      markdown += `## V1 Methods\n\n`;
+      
+      // Process V1 properties
+      const v1Properties = filterByVersion(frontmatter.properties, baseline, baseline);
+      if (v1Properties.length > 0) {
+        v1Properties.forEach(prop => {
+          const displayName = prop.name.charAt(0).toUpperCase() + prop.name.slice(1).toLowerCase();
+          markdown += `### ${displayName}\n\n`;
+          const cleanDescription = sanitizeText((prop.description || '').replace(/\n/g, ' '));
+          markdown += `${cleanDescription}\n\n`;
+          if (prop.result) {
+            const returnType = formatReturnType(prop.result);
+            const displayType = returnType === '[object Object]' ? 'object' : returnType;
+            if (displayType.includes('[') && displayType.includes('](')) {
+              markdown += `**Returns:** ${displayType}\n\n`;
+            } else {
+              markdown += `**Returns:** \`${displayType}\`\n\n`;
             }
-          });
-        }
-      });
-    }
+          }
+          const propCppType = mapResultType(prop.result, frontmatter.types || []);
+          const propReturnValue = getReturnVarName(propCppType);
+          const propMethodName = toPropertyMethod(prop.name);
+          const propCall = `${moduleNameLower}.${propMethodName}()`;
+          const propAsyncSuccess = propCppType === 'void'
+            ? '    // Property value retrieved successfully\n'
+            : `    const auto ${propReturnValue} = result.Value();\n    // Use ${propReturnValue}\n`;
+          const propSyncSuccess = propCppType === 'void'
+            ? '  // Property value retrieved successfully\n'
+            : `  const auto ${propReturnValue} = result.Value();\n  // Use ${propReturnValue}\n`;
+          markdown += `**Async usage:**\n\n`;
+          markdown += `\`\`\`cpp\n${propCall}.Then([](const firebolt::common::FireboltResult<${propCppType}>& result) {\n  if (result.IsSuccess()) {\n${propAsyncSuccess}  }\n});\n\`\`\`\n\n`;
+          markdown += `**Sync usage:**\n\n`;
+          markdown += `\`\`\`cpp\nauto result = ${propCall}.Get(std::chrono::milliseconds(5000));\nif (result.IsSuccess()) {\n${propSyncSuccess}}\n\`\`\`\n\n`;
+        });
+      }
 
-    // Process actions
-    if (hasActions) {
-      frontmatter.actions.forEach(action => {
-        const displayName = action.name.charAt(0).toUpperCase() + action.name.slice(1).toLowerCase();
-        markdown += `### ${displayName}\n\n`;
-        // Replace newlines in description with spaces and sanitize special chars
-        const cleanDescription = sanitizeText((action.description || '').replace(/\n/g, ' '));
-        markdown += `${cleanDescription}\n\n`;
-        if (action.params && action.params.length > 0) {
-          markdown += `**Parameters:**\n\n`;
-          
-          // Determine parameter pattern based on new header structure
-          const hasOptionalParams = action.params.some(p => p.required === false);
-          const hasMultipleParams = action.params.length > 1;
-          
-          if (action.params.length === 1) {
-            // Single parameter (required or optional)
-            const param = action.params[0];
-            const paramType = formatReturnType(param, param.name);
+      // Process V1 actions
+      // Include all actions, but filter out V2-only parameters
+      const v1Actions = frontmatter.actions || [];
+      if (v1Actions.length > 0) {
+        v1Actions.forEach(action => {
+          const displayName = toTypeCase(action.name);
+          markdown += `### ${displayName}\n\n`;
+          const cleanDescription = sanitizeText((action.description || '').replace(/\n/g, ' '));
+          markdown += `${cleanDescription}\n\n`;
+          if (action.params && action.params.length > 0) {
+            markdown += `**Parameters:**\n\n`;
+            markdown += `| Parameter | Type | Description |\n`;
+            markdown += `|-----------|------|-------------|\n`;
+            // Filter out V2-only parameters from V1 section
+            const v1Params = action.params.filter(param => parseVersionTag(param, baseline) === baseline);
             
-            // Check if this is an inline object with properties
-            const isInlineObject = paramType === 'object' || paramType === '[object Object]' || 
-                                   (param.type === 'object' && param.properties && param.properties.length > 0);
-            
-            let displayType;
-            let paramsTypeName;
-            
-            if (isInlineObject && param.properties && param.properties.length > 0) {
-              // Generate request model type name matching header generator: {ActionName}Params{ParamName}
-              const actionNameCapitalized = action.name.charAt(0).toUpperCase() + action.name.slice(1);
-              const paramNameCapitalized = param.name.charAt(0).toUpperCase() + param.name.slice(1);
-              paramsTypeName = `${actionNameCapitalized}Params${paramNameCapitalized}`;
-              displayType = `[${paramsTypeName}](#type-${paramsTypeName.toLowerCase()})`;
-              
-              // Collect this inline type for documentation
-              const inlineTypeKey = `${action.name}_${param.name}`;
-              inlineTypes.set(inlineTypeKey, {
-                name: paramsTypeName,
-                kind: 'object',
-                properties: param.properties
+            // If there are multiple parameters, use a single Params type deeplink
+            if (v1Params.length > 1) {
+              const paramsTypeName = `${toTypeCase(action.name)}Params`;
+              markdown += `| params | [${paramsTypeName}](#type-${paramsTypeName.toLowerCase()}) | Request parameters object |\n`;
+            } else {
+              // Single parameter - show it directly
+              v1Params.forEach(param => {
+                const paramType = formatReturnType(param, param.name);
+                const displayType = paramType === 'object' || paramType === '[object Object]' ? 'FireboltObject' : paramType;
+                const cleanParamDescription = sanitizeText((param.description || '').replace(/\n/g, ' '));
+                markdown += `| ${param.name} | ${displayType} | ${cleanParamDescription} |\n`;
               });
-            } else {
-              displayType = paramType === 'object' ? 'FireboltObject' : paramType;
             }
-            
-            const cleanParamDescription = sanitizeText((param.description || '').replace(/\n/g, ' '));
-            markdown += `| Parameter | Type | Description |\n`;
-            markdown += `|-----------|------|-------------|\n`;
-            markdown += `| ${param.name} | ${displayType} | ${cleanParamDescription} |\n`;
-          } else {
-            // Multiple parameters - show as object
-            const paramsTypeName = `${toTypeCase(action.name)}Params`;
-            markdown += `| Parameter | Type | Description |\n`;
-            markdown += `|-----------|------|-------------|\n`;
-            markdown += `| params | [${paramsTypeName}](#type-${paramsTypeName.toLowerCase()}) | Request parameters object |\n`;
+            markdown += `\n`;
           }
-          markdown += `\n`;
-        }
-        if (action.result) {
-          const returnType = formatReturnType(action.result, null, action.name);
-          const displayType = returnType === '[object Object]' ? 'object' : returnType;
-          // Don't wrap in backticks if it's a link (contains markdown link syntax)
-          if (displayType.includes('[') && displayType.includes('](')) {
-            markdown += `**Returns:** ${displayType}\n\n`;
-          } else {
-            markdown += `**Returns:** \`${displayType}\`\n\n`;
+          if (action.result) {
+            const returnType = formatReturnType(action.result, null, action.name);
+            const displayType = returnType === '[object Object]' ? 'object' : returnType;
+            if (displayType.includes('[') && displayType.includes('](')) {
+              markdown += `**Returns:** ${displayType}\n\n`;
+            } else {
+              markdown += `**Returns:** \`${displayType}\`\n\n`;
+            }
           }
-        }
-        // Generate C++ usage example
-        const actionMethodName = toPascalCase(action.name);
-        // Use named result model for inline object results
-        const actionCppType = action.result && action.result.type === 'object' &&
-                              action.result.properties && action.result.properties.length > 0
-                              ? getResultModelName(action.name)
-                              : mapResultType(action.result, frontmatter.types || []);
-        const actionReturnVar = getReturnVarName(actionCppType);
-        
-        // Generate parameter code
-        let paramCode = '';
-        if (action.params && action.params.length > 0) {
-          const hasOptionalParams = action.params.some(p => p.required === false);
-          const hasMultipleParams = action.params.length > 1;
-          
-          if (action.params.length === 1) {
-            // Single parameter (required or optional) - use as direct argument
-            const param = action.params[0];
+          const actionMethodName = toTypeCase(action.name);
+          const actionCppType = action.result && action.result.type === 'object' &&
+                                action.result.properties && action.result.properties.length > 0
+                                ? getResultModelName(action.name)
+                                : mapResultType(action.result, frontmatter.types || []);
+          const actionReturnVar = getReturnVarName(actionCppType);
+          let paramCode = '';
+          // Use only V1 parameters for code examples
+          const v1Params = action.params ? action.params.filter(param => parseVersionTag(param, baseline) === baseline) : [];
+          if (v1Params.length > 0) {
+            const param = v1Params[0];
             const paramName = param.name;
-            
-            // Check if this is an inline object with properties
-            const isInlineObject = (param.type === 'object' && param.properties && param.properties.length > 0);
-            
-            let paramType;
-            let paramsTypeName;
-            
-            if (isInlineObject) {
-              // Generate request model type name matching header generator: {ActionName}Params{ParamName}
-              const actionNameCapitalized = action.name.charAt(0).toUpperCase() + action.name.slice(1);
-              const paramNameCapitalized = param.name.charAt(0).toUpperCase() + param.name.slice(1);
-              paramsTypeName = `${actionNameCapitalized}Params${paramNameCapitalized}`;
-              paramType = paramsTypeName;
-            } else {
-              paramType = getCppType(param, param.name);
-            }
-            
-            // Use example value if available
+            const paramType = getCppType(param, param.name);
             let paramValue = '/* value */';
             if (action.examples && action.examples.length > 0 && action.examples[0].params) {
               const exampleValue = action.examples[0].params[paramName];
               if (exampleValue !== undefined) {
-                if (Array.isArray(exampleValue)) {
-                  // Handle array values - serialize as C++ initializer list
-                  const items = exampleValue.map(item => {
-                    if (typeof item === 'string') {
-                      return `"${item}"`;
-                    }
-                    return String(item);
-                  });
-                  if (paramType.startsWith('std::vector')) {
-                    paramValue = `{${items.join(', ')}}`;
-                  } else {
-                    paramValue = `{${items.join(', ')}}`;
-                  }
-                } else if (typeof exampleValue === 'string') {
-                  // Check if this is an enum parameter
-                  const enumType = (frontmatter.types || []).find(type => 
-                    type.kind === 'enum' && sanitizeIdentifier(type.name) === paramType
-                  );
-                  if (enumType) {
-                    // Emit enum value: EnumType::Value
-                    paramValue = `${paramType}::${sanitizeIdentifier(exampleValue)}`;
-                  } else {
-                    paramValue = `"${exampleValue}"`;
-                  }
-                } else if (paramType === 'FireboltObject' && typeof exampleValue === 'object') {
-                  paramValue = `/* JSON object */`;
+                if (typeof exampleValue === 'string') {
+                  paramValue = `"${exampleValue}"`;
                 } else {
                   paramValue = String(exampleValue);
                 }
               }
             }
-            // For optional parameters, show default value
             if (!param.required) {
               paramValue = 'std::nullopt';
             }
             paramCode = `${paramValue}`;
-          } else {
-            // Multiple parameters - use object
-            const paramsTypeName = `${toTypeCase(action.name)}Params`;
-            paramCode = `/* ${paramsTypeName} object */`;
           }
-        }
-        
-        const actionCall = `${moduleNameLower}.${actionMethodName}(${paramCode})`;
-        const asyncSuccess = actionCppType === 'void'
-          ? '    // Action completed successfully\n'
-          : `    auto value = result.Value();\n    // Use value\n`;
-        const syncSuccess = actionCppType === 'void'
-          ? '  // Action completed successfully\n'
-          : `  auto value = result.Value();\n  // Use value\n`;
-        
-        markdown += `**Async usage:**\n\n`;
-        markdown += `\`\`\`cpp\n${actionCall}.Then([](const firebolt::common::FireboltResult<${actionCppType}>& result) {\n  if (result.IsSuccess()) {\n${asyncSuccess}  }\n});\n\`\`\`\n\n`;
-        
-        markdown += `**Sync usage:**\n\n`;
-        markdown += `\`\`\`cpp\nauto result = ${actionCall}.Get(std::chrono::milliseconds(5000));\nif (result.IsSuccess()) {\n${syncSuccess}}\n\`\`\`\n\n`;
-      });
-    }
+          const actionCall = `${moduleNameLower}.${actionMethodName}(${paramCode})`;
+          const asyncSuccess = actionCppType === 'void'
+            ? '    // Action completed successfully\n'
+            : `    auto value = result.Value();\n    // Use value\n`;
+          const syncSuccess = actionCppType === 'void'
+            ? '  // Action completed successfully\n'
+            : `  auto value = result.Value();\n  // Use value\n`;
+          markdown += `**Async usage:**\n\n`;
+          markdown += `\`\`\`cpp\n${actionCall}.Then([](const firebolt::common::FireboltResult<${actionCppType}>& result) {\n  if (result.IsSuccess()) {\n${asyncSuccess}  }\n});\n\`\`\`\n\n`;
+          markdown += `**Sync usage:**\n\n`;
+          markdown += `\`\`\`cpp\nauto result = ${actionCall}.Get(std::chrono::milliseconds(5000));\nif (result.IsSuccess()) {\n${syncSuccess}}\n\`\`\`\n\n`;
+        });
+      }
 
-    // Process events (only explicit events from the spec)
-    if (hasEvents) {
-      frontmatter.events.forEach(event => {
-        const displayName = event.name.charAt(0).toUpperCase() + event.name.slice(1).toLowerCase();
-        markdown += `### ${displayName}\n\n`;
-        // Replace newlines in description with spaces and sanitize special chars
-        const cleanDescription = sanitizeText((event.description || '').replace(/\n/g, ' '));
-        markdown += `${cleanDescription}\n\n`;
-        // Always show data and cancelled parameters for events
-        markdown += `**Parameters:**\n\n`;
-        markdown += `| Parameter | Type | Description |\n`;
-        markdown += `|-----------|------|-------------|\n`;
-        // Add data parameter
-        let dataType = 'void';
-        if (event.result) {
-          const typeName = getPayloadModelName(event.name);
-          dataType = formatReturnType(event.payload, null, null);
-        } else if (event.payload) {
-          const typeName = getPayloadModelName(event.name);
-          dataType = formatReturnType(event.payload, null, null);
-        }
-        let displayDataType = dataType === '[object Object]' ? 'object' : dataType;
-        // If this is an inline object payload, link to the payload type
-        if (event.payload && event.payload.type === 'object' && event.payload.properties) {
-          const payloadTypeName = getPayloadModelName(event.name);
-          displayDataType = `[${payloadTypeName}](#type-${payloadTypeName.toLowerCase()})`;
-        }
-        markdown += `| data | ${displayDataType} | Event payload data |\n`;
-        // Add cancelled parameter
-        markdown += `| cancelled | bool | True if the listener was cancelled by the platform |\n`;
-        markdown += `\n`;
-        // Use named payload model for inline object payloads
-        const payload = event.payload || event.result;
-        const codeDataType = payload && payload.type === 'object' &&
-                              payload.properties && payload.properties.length > 0
-                              ? getPayloadModelName(event.name)
-                              : getCppType(payload);
-        // Generate C++ usage example
-        markdown += `**Async usage:**\n\n`;
-        markdown += `\`\`\`cpp\nauto subscription = ${moduleNameLower}.${toEventMethod(event.name)}([](const ${codeDataType}& data, bool cancelled) {\n  if (!cancelled) {\n    // Handle event\n  }\n});\n\`\`\`\n\n`;
-        markdown += `**Sync usage:**\n\n`;
-        markdown += `\`\`\`cpp\nauto subscription = ${moduleNameLower}.${toEventMethod(event.name)}([](const ${codeDataType}& data, bool cancelled) {\n  if (!cancelled) {\n    // Handle event\n  }\n});\n\`\`\`\n\n`;
-      });
+      // Process V1 events
+      const v1Events = filterByVersion(frontmatter.events, baseline, baseline);
+      if (v1Events.length > 0) {
+        v1Events.forEach(event => {
+          const displayName = event.name.charAt(0).toUpperCase() + event.name.slice(1).toLowerCase();
+          markdown += `### ${displayName}\n\n`;
+          const cleanDescription = sanitizeText((event.description || '').replace(/\n/g, ' '));
+          markdown += `${cleanDescription}\n\n`;
+          markdown += `**Parameters:**\n\n`;
+          markdown += `| Parameter | Type | Description |\n`;
+          markdown += `|-----------|------|-------------|\n`;
+          let dataType = 'void';
+          if (event.result || event.payload) {
+            dataType = formatReturnType(event.payload || event.result, null, null);
+          }
+          let displayDataType = dataType === '[object Object]' ? 'object' : dataType;
+          markdown += `| data | ${displayDataType} | Event payload data |\n`;
+          markdown += `| cancelled | bool | True if the listener was cancelled by the platform |\n`;
+          markdown += `\n`;
+          const payload = event.payload || event.result;
+          const codeDataType = payload && payload.type === 'object' &&
+                                payload.properties && payload.properties.length > 0
+                                ? getPayloadModelName(event.name)
+                                : getCppType(payload);
+          markdown += `**Async usage:**\n\n`;
+          markdown += `\`\`\`cpp\nauto subscription = ${moduleNameLower}.${toEventMethod(event.name)}([](const ${codeDataType}& data, bool cancelled) {\n  if (!cancelled) {\n    // Handle event\n  }\n});\n\`\`\`\n\n`;
+          markdown += `**Sync usage:**\n\n`;
+          markdown += `\`\`\`cpp\nauto subscription = ${moduleNameLower}.${toEventMethod(event.name)}([](const ${codeDataType}& data, bool cancelled) {\n  if (!cancelled) {\n    // Handle event\n  }\n});\n\`\`\`\n\n`;
+        });
+      }
+
+      // V2 Methods section
+      markdown += `## V2 Methods\n\n`;
+      markdown += `*V2 includes all V1 features via inheritance. This section shows V2-specific additions.*\n\n`;
+      
+      // Process V2 properties
+      const v2Properties = filterByVersion(frontmatter.properties, maxVersion, baseline);
+      if (v2Properties.length > 0) {
+        v2Properties.forEach(prop => {
+          const displayName = prop.name.charAt(0).toUpperCase() + prop.name.slice(1).toLowerCase();
+          markdown += `### ${displayName} [V2 only]\n\n`;
+          const cleanDescription = sanitizeText((prop.description || '').replace(/\n/g, ' '));
+          markdown += `${cleanDescription}\n\n`;
+          if (prop.result) {
+            const returnType = formatReturnType(prop.result);
+            const displayType = returnType === '[object Object]' ? 'object' : returnType;
+            if (displayType.includes('[') && displayType.includes('](')) {
+              markdown += `**Returns:** ${displayType}\n\n`;
+            } else {
+              markdown += `**Returns:** \`${displayType}\`\n\n`;
+            }
+          }
+          const propCppType = mapResultType(prop.result, frontmatter.types || []);
+          const propReturnValue = getReturnVarName(propCppType);
+          const propMethodName = toPropertyMethod(prop.name);
+          const propCall = `${moduleNameLower}V2.${propMethodName}()`;
+          const propAsyncSuccess = propCppType === 'void'
+            ? '    // Property value retrieved successfully\n'
+            : `    const auto ${propReturnValue} = result.Value();\n    // Use ${propReturnValue}\n`;
+          const propSyncSuccess = propCppType === 'void'
+            ? '  // Property value retrieved successfully\n'
+            : `  const auto ${propReturnValue} = result.Value();\n  // Use ${propReturnValue}\n`;
+          markdown += `**Async usage:**\n\n`;
+          markdown += `\`\`\`cpp\n${propCall}.Then([](const firebolt::common::FireboltResult<${propCppType}>& result) {\n  if (result.IsSuccess()) {\n${propAsyncSuccess}  }\n});\n\`\`\`\n\n`;
+          markdown += `**Sync usage:**\n\n`;
+          markdown += `\`\`\`cpp\nauto result = ${propCall}.Get(std::chrono::milliseconds(5000));\nif (result.IsSuccess()) {\n${propSyncSuccess}}\n\`\`\`\n\n`;
+        });
+      }
+
+      // Process V2 actions
+      const v2Actions = filterByVersion(frontmatter.actions, maxVersion, baseline);
+      if (v2Actions.length > 0) {
+        v2Actions.forEach(action => {
+          const displayName = toTypeCase(action.name);
+          const actionVersion = parseVersionTag(action, baseline);
+          const badge = actionVersion === maxVersion ? ' [V2 only]' : '';
+          // For V2 actions, use versioned action name (e.g., WatchedV2)
+          const versionedActionName = actionVersion === maxVersion ? `${displayName}V2` : displayName;
+          markdown += `### ${versionedActionName}${badge}\n\n`;
+          const cleanDescription = sanitizeText((action.description || '').replace(/\n/g, ' '));
+          markdown += `${cleanDescription}\n\n`;
+          if (action.params && action.params.length > 0) {
+            markdown += `**Parameters:**\n\n`;
+            markdown += `| Parameter | Type | Description |\n`;
+            markdown += `|-----------|------|-------------|\n`;
+            
+            // If there are multiple parameters, use a single Params type deeplink
+            if (action.params.length > 1) {
+              const paramsTypeName = actionVersion === maxVersion ? `${toTypeCase(action.name)}ParamsV2` : `${toTypeCase(action.name)}Params`;
+              markdown += `| params | [${paramsTypeName}](#type-${paramsTypeName.toLowerCase()}) | Request parameters object |\n`;
+            } else {
+              // Single parameter - show it directly
+              action.params.forEach(param => {
+                const paramType = formatReturnType(param, param.name);
+                const paramVersion = parseVersionTag(param, baseline);
+                const paramBadge = paramVersion === maxVersion ? ' [V2 only]' : '';
+                // For V2 parameters, use versioned type name if it references a type
+                let displayType = paramType;
+                if (paramVersion === maxVersion && param.$ref && param.$ref.startsWith('#/types/')) {
+                  const typeName = param.$ref.replace('#/types/', '');
+                  const versionedTypeName = getVersionedTypeName(toTypeCase(typeName), maxVersion, baseline);
+                  displayType = `[${versionedTypeName}](#type-${versionedTypeName.toLowerCase()})`;
+                } else if (paramType === 'object' || paramType === '[object Object]') {
+                  displayType = 'FireboltObject';
+                }
+                const cleanParamDescription = sanitizeText((param.description || '').replace(/\n/g, ' '));
+                markdown += `| ${param.name}${paramBadge} | ${displayType} | ${cleanParamDescription} |\n`;
+              });
+            }
+            markdown += `\n`;
+          }
+          if (action.result) {
+            const returnType = formatReturnType(action.result, null, action.name);
+            const displayType = returnType === '[object Object]' ? 'object' : returnType;
+            if (displayType.includes('[') && displayType.includes('](')) {
+              markdown += `**Returns:** ${displayType}\n\n`;
+            } else {
+              markdown += `**Returns:** \`${displayType}\`\n\n`;
+            }
+          }
+          const actionMethodName = toTypeCase(action.name);
+          const actionCppType = action.result && action.result.type === 'object' &&
+                                action.result.properties && action.result.properties.length > 0
+                                ? getResultModelName(action.name)
+                                : mapResultType(action.result, frontmatter.types || []);
+          const actionReturnVar = getReturnVarName(actionCppType);
+          let paramCode = '/* params */';
+          const actionCall = `${moduleNameLower}V2.${actionMethodName}(${paramCode})`;
+          const asyncSuccess = actionCppType === 'void'
+            ? '    // Action completed successfully\n'
+            : `    auto value = result.Value();\n    // Use value\n`;
+          const syncSuccess = actionCppType === 'void'
+            ? '  // Action completed successfully\n'
+            : `  auto value = result.Value();\n  // Use value\n`;
+          markdown += `**Async usage:**\n\n`;
+          markdown += `\`\`\`cpp\n${actionCall}.Then([](const firebolt::common::FireboltResult<${actionCppType}>& result) {\n  if (result.IsSuccess()) {\n${asyncSuccess}  }\n});\n\`\`\`\n\n`;
+          markdown += `**Sync usage:**\n\n`;
+          markdown += `\`\`\`cpp\nauto result = ${actionCall}.Get(std::chrono::milliseconds(5000));\nif (result.IsSuccess()) {\n${syncSuccess}}\n\`\`\`\n\n`;
+        });
+      }
+
+      // Process V2 events
+      const v2Events = filterByVersion(frontmatter.events, maxVersion, baseline);
+      if (v2Events.length > 0) {
+        v2Events.forEach(event => {
+          const displayName = event.name.charAt(0).toUpperCase() + event.name.slice(1).toLowerCase();
+          markdown += `### ${displayName} [V2 only]\n\n`;
+          const cleanDescription = sanitizeText((event.description || '').replace(/\n/g, ' '));
+          markdown += `${cleanDescription}\n\n`;
+          markdown += `**Parameters:**\n\n`;
+          markdown += `| Parameter | Type | Description |\n`;
+          markdown += `|-----------|------|-------------|\n`;
+          let dataType = 'void';
+          if (event.result || event.payload) {
+            dataType = formatReturnType(event.payload || event.result, null, null);
+          }
+          let displayDataType = dataType === '[object Object]' ? 'object' : dataType;
+          markdown += `| data | ${displayDataType} | Event payload data |\n`;
+          markdown += `| cancelled | bool | True if the listener was cancelled by the platform |\n`;
+          markdown += `\n`;
+          const payload = event.payload || event.result;
+          const codeDataType = payload && payload.type === 'object' &&
+                                payload.properties && payload.properties.length > 0
+                                ? getPayloadModelName(event.name)
+                                : getCppType(payload);
+          markdown += `**Async usage:**\n\n`;
+          markdown += `\`\`\`cpp\nauto subscription = ${moduleNameLower}V2.${toEventMethod(event.name)}([](const ${codeDataType}& data, bool cancelled) {\n  if (!cancelled) {\n    // Handle event\n  }\n});\n\`\`\`\n\n`;
+          markdown += `**Sync usage:**\n\n`;
+          markdown += `\`\`\`cpp\nauto subscription = ${moduleNameLower}V2.${toEventMethod(event.name)}([](const ${codeDataType}& data, bool cancelled) {\n  if (!cancelled) {\n    // Handle event\n  }\n});\n\`\`\`\n\n`;
+        });
+      }
+    } else {
+      // Single version - generate single Methods section
+      markdown += `## Methods\n\n`;
+
+      // Process properties
+      if (hasProperties) {
+        frontmatter.properties.forEach(prop => {
+          const displayName = prop.name.charAt(0).toUpperCase() + prop.name.slice(1).toLowerCase();
+          markdown += `### ${displayName}\n\n`;
+          const cleanDescription = sanitizeText((prop.description || '').replace(/\n/g, ' '));
+          markdown += `${cleanDescription}\n\n`;
+          if (prop.result) {
+            const returnType = formatReturnType(prop.result);
+            const displayType = returnType === '[object Object]' ? 'object' : returnType;
+            if (displayType.includes('[') && displayType.includes('](')) {
+              markdown += `**Returns:** ${displayType}\n\n`;
+            } else {
+              markdown += `**Returns:** \`${displayType}\`\n\n`;
+            }
+          }
+          const propCppType = mapResultType(prop.result, frontmatter.types || []);
+          const propReturnValue = getReturnVarName(propCppType);
+          const propMethodName = toPropertyMethod(prop.name);
+          const propCall = `${moduleNameLower}.${propMethodName}()`;
+          const propAsyncSuccess = propCppType === 'void'
+            ? '    // Property value retrieved successfully\n'
+            : `    const auto ${propReturnValue} = result.Value();\n    // Use ${propReturnValue}\n`;
+          const propSyncSuccess = propCppType === 'void'
+            ? '  // Property value retrieved successfully\n'
+            : `  const auto ${propReturnValue} = result.Value();\n  // Use ${propReturnValue}\n`;
+          markdown += `**Async usage:**\n\n`;
+          markdown += `\`\`\`cpp\n${propCall}.Then([](const firebolt::common::FireboltResult<${propCppType}>& result) {\n  if (result.IsSuccess()) {\n${propAsyncSuccess}  }\n});\n\`\`\`\n\n`;
+          markdown += `**Sync usage:**\n\n`;
+          markdown += `\`\`\`cpp\nauto result = ${propCall}.Get(std::chrono::milliseconds(5000));\nif (result.IsSuccess()) {\n${propSyncSuccess}}\n\`\`\`\n\n`;
+          if (prop.examples && prop.examples.length > 0) {
+            markdown += `**Example Response:**\n\n`;
+            prop.examples.forEach(example => {
+              markdown += `${example.description || ''}:\n\n`;
+              if (example.result !== undefined) {
+                markdown += `\`\`\`json\n${JSON.stringify(example.result, null, 2)}\n\`\`\`\n\n`;
+              }
+            });
+          }
+        });
+      }
+
+      // Process actions
+      if (hasActions) {
+        frontmatter.actions.forEach(action => {
+          const displayName = action.name.charAt(0).toUpperCase() + action.name.slice(1).toLowerCase();
+          markdown += `### ${displayName}\n\n`;
+          const cleanDescription = sanitizeText((action.description || '').replace(/\n/g, ' '));
+          markdown += `${cleanDescription}\n\n`;
+          if (action.params && action.params.length > 0) {
+            markdown += `**Parameters:**\n\n`;
+            markdown += `| Parameter | Type | Description |\n`;
+            markdown += `|-----------|------|-------------|\n`;
+            action.params.forEach(param => {
+              const paramType = formatReturnType(param, param.name);
+              const displayType = paramType === 'object' || paramType === '[object Object]' ? 'FireboltObject' : paramType;
+              const cleanParamDescription = sanitizeText((param.description || '').replace(/\n/g, ' '));
+              markdown += `| ${param.name} | ${displayType} | ${cleanParamDescription} |\n`;
+            });
+            markdown += `\n`;
+          }
+          if (action.result) {
+            const returnType = formatReturnType(action.result, null, action.name);
+            const displayType = returnType === '[object Object]' ? 'object' : returnType;
+            if (displayType.includes('[') && displayType.includes('](')) {
+              markdown += `**Returns:** ${displayType}\n\n`;
+            } else {
+              markdown += `**Returns:** \`${displayType}\`\n\n`;
+            }
+          }
+          const actionMethodName = toPascalCase(action.name);
+          const actionCppType = action.result && action.result.type === 'object' &&
+                                action.result.properties && action.result.properties.length > 0
+                                ? getResultModelName(action.name)
+                                : mapResultType(action.result, frontmatter.types || []);
+          const actionReturnVar = getReturnVarName(actionCppType);
+          let paramCode = '';
+          if (action.params && action.params.length > 0) {
+            const param = action.params[0];
+            const paramName = param.name;
+            const paramType = getCppType(param, param.name);
+            let paramValue = '/* value */';
+            if (action.examples && action.examples.length > 0 && action.examples[0].params) {
+              const exampleValue = action.examples[0].params[paramName];
+              if (exampleValue !== undefined) {
+                if (typeof exampleValue === 'string') {
+                  paramValue = `"${exampleValue}"`;
+                } else {
+                  paramValue = String(exampleValue);
+                }
+              }
+            }
+            if (!param.required) {
+              paramValue = 'std::nullopt';
+            }
+            paramCode = `${paramValue}`;
+          }
+          const actionCall = `${moduleNameLower}.${actionMethodName}(${paramCode})`;
+          const asyncSuccess = actionCppType === 'void'
+            ? '    // Action completed successfully\n'
+            : `    auto value = result.Value();\n    // Use value\n`;
+          const syncSuccess = actionCppType === 'void'
+            ? '  // Action completed successfully\n'
+            : `  auto value = result.Value();\n  // Use value\n`;
+          markdown += `**Async usage:**\n\n`;
+          markdown += `\`\`\`cpp\n${actionCall}.Then([](const firebolt::common::FireboltResult<${actionCppType}>& result) {\n  if (result.IsSuccess()) {\n${asyncSuccess}  }\n});\n\`\`\`\n\n`;
+          markdown += `**Sync usage:**\n\n`;
+          markdown += `\`\`\`cpp\nauto result = ${actionCall}.Get(std::chrono::milliseconds(5000));\nif (result.IsSuccess()) {\n${syncSuccess}}\n\`\`\`\n\n`;
+        });
+      }
+
+      // Process events
+      if (hasEvents) {
+        frontmatter.events.forEach(event => {
+          const displayName = event.name.charAt(0).toUpperCase() + event.name.slice(1).toLowerCase();
+          markdown += `### ${displayName}\n\n`;
+          const cleanDescription = sanitizeText((event.description || '').replace(/\n/g, ' '));
+          markdown += `${cleanDescription}\n\n`;
+          markdown += `**Parameters:**\n\n`;
+          markdown += `| Parameter | Type | Description |\n`;
+          markdown += `|-----------|------|-------------|\n`;
+          let dataType = 'void';
+          if (event.result || event.payload) {
+            dataType = formatReturnType(event.payload || event.result, null, null);
+          }
+          let displayDataType = dataType === '[object Object]' ? 'object' : dataType;
+          markdown += `| data | ${displayDataType} | Event payload data |\n`;
+          markdown += `| cancelled | bool | True if the listener was cancelled by the platform |\n`;
+          markdown += `\n`;
+          const payload = event.payload || event.result;
+          const codeDataType = payload && payload.type === 'object' &&
+                                payload.properties && payload.properties.length > 0
+                                ? getPayloadModelName(event.name)
+                                : getCppType(payload);
+          markdown += `**Async usage:**\n\n`;
+          markdown += `\`\`\`cpp\nauto subscription = ${moduleNameLower}.${toEventMethod(event.name)}([](const ${codeDataType}& data, bool cancelled) {\n  if (!cancelled) {\n    // Handle event\n  }\n});\n\`\`\`\n\n`;
+          markdown += `**Sync usage:**\n\n`;
+          markdown += `\`\`\`cpp\nauto subscription = ${moduleNameLower}.${toEventMethod(event.name)}([](const ${codeDataType}& data, bool cancelled) {\n  if (!cancelled) {\n    // Handle event\n  }\n});\n\`\`\`\n\n`;
+        });
+      }
     }
 
     // Note: Auto-generating property change events is disabled because
@@ -1090,17 +1377,39 @@ description: "${sanitizedDescription}"
           const paramsTypeName = `${toTypeCase(action.name)}Params`;
           
           if (!inlineTypes.has(paramsTypeName)) {
+            // For baseline Params type, filter out V2-only parameters
+            const baselineParams = action.params.filter(param => parseVersionTag(param, baseline) === baseline);
             inlineTypes.set(paramsTypeName, {
               name: paramsTypeName,
               kind: 'object',
               description: `Request parameters for ${action.name}`,
-              properties: action.params.map(param => ({
+              properties: baselineParams.map(param => ({
                 name: param.name,
                 type: param.type,
                 required: param.required !== false,
                 description: param.description || ''
               }))
             });
+          }
+
+          // For versioned modules, also create V2 parameter type
+          const actionVersion = parseVersionTag(action, baseline);
+          if (actionVersion === maxVersion && maxVersion > baseline) {
+            const paramsTypeNameV2 = `${toTypeCase(action.name)}ParamsV2`;
+            
+            if (!inlineTypes.has(paramsTypeNameV2)) {
+              inlineTypes.set(paramsTypeNameV2, {
+                name: paramsTypeNameV2,
+                kind: 'object',
+                description: `Request parameters for ${action.name} (V2)`,
+                properties: action.params.map(param => ({
+                  name: param.name,
+                  type: param.type,
+                  required: param.required !== false,
+                  description: param.description || ''
+                }))
+              });
+            }
           }
         }
       }
@@ -1194,8 +1503,11 @@ description: "${sanitizedDescription}"
     });
 
     typesToInclude.forEach(type => {
+      // Add version badge for V2 types
+      const typeVersion = parseVersionTag(type, baseline);
+      const typeBadge = typeVersion === maxVersion && maxVersion > baseline ? ' [V2 only]' : '';
       // Add anchor for deeplinking (prefix with 'type-' to avoid conflicts)
-      markdown += `### ${type.name} {#type-${type.name.toLowerCase()}}\n\n`;
+      markdown += `### ${type.name}${typeBadge} {#type-${type.name.toLowerCase()}}\n\n`;
       // Replace newlines in type description with spaces and sanitize special chars
       const cleanTypeDescription = sanitizeText((type.description || '').replace(/\n/g, ' '));
       markdown += `${cleanTypeDescription}\n\n`;

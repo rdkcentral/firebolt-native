@@ -75,6 +75,8 @@ class IDiscovery {
 public:
     virtual ~IDiscovery() = default;
 
+    virtual FireboltOperation<void> Watched(const WatchedParams& params) = 0;
+
 };
 class IDiscoveryV2 : public IDiscovery {
 public:
@@ -89,16 +91,20 @@ class Discovery : public IDiscovery {
 public:
     explicit Discovery(core::FireboltClient& client);
 
+    FireboltOperation<void> Watched(const WatchedParams& params) ;
+
 protected:
     core::FireboltClient& m_client;
 
 private:
 };
-class DiscoveryV2 : virtual public Discovery, virtual public IDiscoveryV2 {
+class DiscoveryV2 : public Discovery, virtual public IDiscoveryV2 {
 public:
     explicit DiscoveryV2(core::FireboltClient& client);
 
-    FireboltOperation<void> WatchedV2(const WatchedParamsV2& params) ;
+    FireboltOperation<void> Watched(const WatchedParams& params) override;
+
+    FireboltOperation<void> WatchedV2(const WatchedParamsV2& params);
 
 protected:
 
