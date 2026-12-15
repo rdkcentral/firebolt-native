@@ -2510,7 +2510,7 @@ def generate_implementation(module: Dict[str, Any], module_lower: str, module_ty
     if parent_version:
         # Inherit from parent implementation class (which already inherits from its interface)
         parent_class_name = get_versioned_type_name(module_name, parent_version, baseline)
-        code_lines = [f"class {versioned_class_name} : public {parent_class_name}, public {parent_interface_name} {{"]
+        code_lines = [f"class {versioned_class_name} : virtual public {parent_class_name}, virtual public {parent_interface_name} {{"]
     else:
         # Baseline version inherits from interface
         code_lines = [f"class {versioned_class_name} : public {parent_interface_name} {{"]

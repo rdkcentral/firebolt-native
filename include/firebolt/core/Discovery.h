@@ -94,7 +94,7 @@ protected:
 
 private:
 };
-class DiscoveryV2 : public Discovery, public IDiscoveryV2 {
+class DiscoveryV2 : virtual public Discovery, virtual public IDiscoveryV2 {
 public:
     explicit DiscoveryV2(core::FireboltClient& client);
 
