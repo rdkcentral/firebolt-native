@@ -19,16 +19,18 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
+#include <firebolt/common/operations/BoolOperation.h>
+#include <firebolt/common/operations/UInt64Operation.h>
 
 namespace firebolt {
 namespace core {
@@ -37,7 +39,8 @@ namespace speechsynthesis {
 using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
+using common::BoolOperation;
+using common::UInt64Operation;
 
 // Primitive type definition
 using FireboltString = std::string;
@@ -57,7 +60,7 @@ enum class UtteranceEvent {
 std::string UtteranceEventToString(UtteranceEvent value);
 UtteranceEvent UtteranceEventFromString(const std::string& str);
 
-struct Voice : public FireboltModel<Voice> {
+struct Voice {
     std::string name;
     std::string lang;
     bool defaultValue;
@@ -67,7 +70,7 @@ struct Voice : public FireboltModel<Voice> {
     void read(const FireboltObject& object);
 };
 
-struct SpeakParams : public FireboltModel<SpeakParams> {
+struct SpeakParams {
     std::string text;
     std::optional<std::string> lang;
     std::optional<std::string> voice;
@@ -80,21 +83,21 @@ struct SpeakParams : public FireboltModel<SpeakParams> {
 
     void read(const FireboltObject& object);
 };
-struct CancelParams : public FireboltModel<CancelParams> {
+struct CancelParams {
     uint64_t utteranceId;
 
     void write(FireboltObject& object) const;
 
     void read(const FireboltObject& object);
 };
-struct PauseParams : public FireboltModel<PauseParams> {
+struct PauseParams {
     uint64_t utteranceId;
 
     void write(FireboltObject& object) const;
 
     void read(const FireboltObject& object);
 };
-struct ResumeParams : public FireboltModel<ResumeParams> {
+struct ResumeParams {
     uint64_t utteranceId;
 
     void write(FireboltObject& object) const;
@@ -102,7 +105,7 @@ struct ResumeParams : public FireboltModel<ResumeParams> {
     void read(const FireboltObject& object);
 };
 
-struct UtteranceEventPayload : public FireboltModel<UtteranceEventPayload> {
+struct UtteranceEventPayload {
     uint64_t utteranceId;
     UtteranceEvent event;
 
@@ -116,17 +119,17 @@ class ISpeechSynthesis {
 public:
     virtual ~ISpeechSynthesis() = default;
 
-    virtual FireboltOperation<std::vector<Voice>> Voices() = 0;
+    virtual FireboltOperation Voices() = 0;
 
-    virtual FireboltOperation<uint64_t> Speak(const SpeakParams& params) = 0;
+    virtual UInt64Operation Speak(const SpeakParams& params) = 0;
 
-    virtual FireboltOperation<void> Cancel(uint64_t utteranceId) = 0;
+    virtual BoolOperation Cancel(uint64_t utteranceId) = 0;
 
-    virtual FireboltOperation<void> Pause(uint64_t utteranceId) = 0;
+    virtual BoolOperation Pause(uint64_t utteranceId) = 0;
 
-    virtual FireboltOperation<void> Resume(uint64_t utteranceId) = 0;
+    virtual BoolOperation Resume(uint64_t utteranceId) = 0;
 
-    virtual FireboltSubscription OnUtteranceEvent(std::function<void(const UtteranceEventPayload&, bool cancelled)> listener) = 0;
+    virtual FireboltSubscription OnUtteranceEvent(std::function<void(const std::string&, bool cancelled)> listener) = 0;
 
 };
 
@@ -135,22 +138,23 @@ class SpeechSynthesis : public ISpeechSynthesis {
 public:
     explicit SpeechSynthesis(core::FireboltClient& client);
 
-    FireboltOperation<std::vector<Voice>> Voices() ;
+    ~SpeechSynthesis();
 
-    FireboltOperation<uint64_t> Speak(const SpeakParams& params) ;
+    FireboltOperation Voices();
 
-    FireboltOperation<void> Cancel(uint64_t utteranceId) ;
+    UInt64Operation Speak(const SpeakParams& params);
 
-    FireboltOperation<void> Pause(uint64_t utteranceId) ;
+    BoolOperation Cancel(uint64_t utteranceId);
 
-    FireboltOperation<void> Resume(uint64_t utteranceId) ;
+    BoolOperation Pause(uint64_t utteranceId);
 
-    FireboltSubscription OnUtteranceEvent(std::function<void(const UtteranceEventPayload&, bool cancelled)> listener) override;
+    BoolOperation Resume(uint64_t utteranceId);
 
-protected:
-    core::FireboltClient& m_client;
+    FireboltSubscription OnUtteranceEvent(std::function<void(const std::string&, bool cancelled)> listener) override;
 
 private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 

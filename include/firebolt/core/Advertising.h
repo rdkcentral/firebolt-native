@@ -23,9 +23,10 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <memory>
+#include <chrono>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
@@ -37,7 +38,6 @@ namespace advertising {
 using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
 
 // Primitive type definition
 using FireboltString = std::string;
@@ -59,14 +59,33 @@ enum class Lmt {
 std::string LmtToString(Lmt value);
 Lmt LmtFromString(const std::string& str);
 
-struct AdvertisingId : public FireboltModel<AdvertisingId> {
+struct AdvertisingId {
     std::string ifa;
     IfaType ifa_type;
     Lmt lmt;
 
     void write(FireboltObject& object) const;
-
     void read(const FireboltObject& object);
+};
+
+// Custom operation for AdvertisingId
+class AdvertisingIdOperation {
+public:
+    explicit AdvertisingIdOperation(FireboltOperation op);
+    ~AdvertisingIdOperation();
+
+    AdvertisingIdOperation(const AdvertisingIdOperation&) = delete;
+    AdvertisingIdOperation& operator=(const AdvertisingIdOperation&) = delete;
+
+    AdvertisingIdOperation(AdvertisingIdOperation&&) noexcept = default;
+    AdvertisingIdOperation& operator=(AdvertisingIdOperation&&) noexcept = default;
+
+    AdvertisingId Get(std::chrono::milliseconds timeout = std::chrono::milliseconds(5000));
+    void Then(std::function<void(const AdvertisingId&)> callback);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 
@@ -74,21 +93,20 @@ class IAdvertising {
 public:
     virtual ~IAdvertising() = default;
 
-    virtual FireboltOperation<AdvertisingId> Advertisingid() = 0;
+    virtual AdvertisingIdOperation Advertisingid() = 0;
 
 };
-
 
 class Advertising : public IAdvertising {
 public:
     explicit Advertising(core::FireboltClient& client);
+    ~Advertising() = default;
 
-    FireboltOperation<AdvertisingId> Advertisingid() ;
-
-protected:
-    core::FireboltClient& m_client;
+    AdvertisingIdOperation Advertisingid();
 
 private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 

@@ -19,16 +19,19 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
+#include <firebolt/common/operations/StringOperation.h>
+#include <firebolt/common/subscriptions/StringArraySubscription.h>
+#include <firebolt/common/subscriptions/StringSubscription.h>
 
 namespace firebolt {
 namespace core {
@@ -37,30 +40,30 @@ namespace localization {
 using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
+using common::StringOperation;
 
 // Primitive type definition
 using FireboltString = std::string;
-
-
+using common::StringArraySubscription;
+using common::StringSubscription;
 
 class ILocalization {
 public:
     virtual ~ILocalization() = default;
 
-    virtual FireboltOperation<std::string> GetCountry() = 0;
+    virtual StringOperation GetCountry() = 0;
 
-    virtual FireboltOperation<std::vector<std::string>> GetPreferredaudiolanguages() = 0;
+    virtual FireboltOperation GetPreferredaudiolanguages() = 0;
 
-    virtual FireboltOperation<std::string> GetPresentationlanguage() = 0;
+    virtual StringOperation GetPresentationlanguage() = 0;
 
-    virtual FireboltOperation<std::string> GetTimezone() = 0;
+    virtual StringOperation GetTimezone() = 0;
 
-    virtual FireboltSubscription OnCountryChanged(std::function<void(const std::string&, bool cancelled)> listener) = 0;
+    virtual StringSubscription OnCountryChanged(std::function<void(const std::string&, bool)> listener) = 0;
 
-    virtual FireboltSubscription OnPreferredAudioLanguagesChanged(std::function<void(const std::vector<std::string>&, bool cancelled)> listener) = 0;
+    virtual StringArraySubscription OnPreferredAudioLanguagesChanged(std::function<void(const std::vector<std::string>&, bool)> listener) = 0;
 
-    virtual FireboltSubscription OnPresentationLanguageChanged(std::function<void(const std::string&, bool cancelled)> listener) = 0;
+    virtual StringSubscription OnPresentationLanguageChanged(std::function<void(const std::string&, bool)> listener) = 0;
 
     virtual FireboltSubscription OnTimeZoneChanged(std::function<void(const std::string&, bool cancelled)> listener) = 0;
 
@@ -71,26 +74,27 @@ class Localization : public ILocalization {
 public:
     explicit Localization(core::FireboltClient& client);
 
-    FireboltOperation<std::string> GetCountry() override;
+    ~Localization();
 
-    FireboltOperation<std::vector<std::string>> GetPreferredaudiolanguages() override;
+    StringOperation GetCountry() override;
 
-    FireboltOperation<std::string> GetPresentationlanguage() override;
+    FireboltOperation GetPreferredaudiolanguages() override;
 
-    FireboltOperation<std::string> GetTimezone() override;
+    StringOperation GetPresentationlanguage() override;
 
-    FireboltSubscription OnCountryChanged(std::function<void(const std::string&, bool cancelled)> listener) override;
+    StringOperation GetTimezone() override;
 
-    FireboltSubscription OnPreferredAudioLanguagesChanged(std::function<void(const std::vector<std::string>&, bool cancelled)> listener) override;
+    StringSubscription OnCountryChanged(std::function<void(const std::string&, bool)> listener) override;
 
-    FireboltSubscription OnPresentationLanguageChanged(std::function<void(const std::string&, bool cancelled)> listener) override;
+    StringArraySubscription OnPreferredAudioLanguagesChanged(std::function<void(const std::vector<std::string>&, bool)> listener) override;
+
+    StringSubscription OnPresentationLanguageChanged(std::function<void(const std::string&, bool)> listener) override;
 
     FireboltSubscription OnTimeZoneChanged(std::function<void(const std::string&, bool cancelled)> listener) override;
 
-protected:
-    core::FireboltClient& m_client;
-
 private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 

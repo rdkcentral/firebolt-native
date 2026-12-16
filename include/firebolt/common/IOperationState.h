@@ -78,6 +78,12 @@ public:
     virtual std::string Get(std::chrono::milliseconds timeout) = 0;
 
     /**
+     * @brief Gets the response string if operation is completed
+     * @return Response JSON string, empty if not completed
+     */
+    virtual std::string GetResponse() const = 0;
+
+    /**
      * @brief Called by client when response is received
      * @param response JSON response string
      */

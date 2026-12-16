@@ -19,16 +19,17 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
+#include <firebolt/common/operations/StringOperation.h>
 
 namespace firebolt {
 namespace core {
@@ -37,7 +38,7 @@ namespace videooutput {
 using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
+using common::StringOperation;
 
 // Primitive type definition
 using FireboltString = std::string;
@@ -138,7 +139,7 @@ enum class FollowSourceFrameRate {
 std::string FollowSourceFrameRateToString(FollowSourceFrameRate value);
 FollowSourceFrameRate FollowSourceFrameRateFromString(const std::string& str);
 
-struct VideoResolution : public FireboltModel<VideoResolution> {
+struct VideoResolution {
     uint64_t width;
     uint64_t height;
 
@@ -147,34 +148,92 @@ struct VideoResolution : public FireboltModel<VideoResolution> {
     void read(const FireboltObject& object);
 };
 
+/**
+ * @brief Wrapper for a FireboltSubscription that provides typed VideoResolution event callbacks
+ *
+ * Wraps FireboltSubscription to provide type-safe event callbacks for VideoResolution event data.
+ * Internally parses JSON-RPC event payload and dispatches to typed callback.
+ */
+class VideoResolutionSubscription {
+public:
+    explicit VideoResolutionSubscription(FireboltSubscription subscription);
+    ~VideoResolutionSubscription();
+
+    // Disable copy
+    VideoResolutionSubscription(const VideoResolutionSubscription&) = delete;
+    VideoResolutionSubscription& operator=(const VideoResolutionSubscription&) = delete;
+
+    // Enable move
+    VideoResolutionSubscription(VideoResolutionSubscription&&) noexcept = default;
+    VideoResolutionSubscription& operator=(VideoResolutionSubscription&&) noexcept = default;
+
+    bool IsValid() const;
+    bool IsActive() const;
+    bool Unsubscribe();
+    void OnEvent(std::function<void(const VideoResolution&, bool)> callback);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
+};
+
+/**
+ * @brief Wrapper for a FireboltSubscription that provides typed HdrCapabilities event callbacks
+ *
+ * Wraps FireboltSubscription to provide type-safe event callbacks for HdrCapabilities event data.
+ * Internally parses JSON-RPC event payload and dispatches to typed callback.
+ */
+class HdrCapabilitiesSubscription {
+public:
+    explicit HdrCapabilitiesSubscription(FireboltSubscription subscription);
+    ~HdrCapabilitiesSubscription();
+
+    // Disable copy
+    HdrCapabilitiesSubscription(const HdrCapabilitiesSubscription&) = delete;
+    HdrCapabilitiesSubscription& operator=(const HdrCapabilitiesSubscription&) = delete;
+
+    // Enable move
+    HdrCapabilitiesSubscription(HdrCapabilitiesSubscription&&) noexcept = default;
+    HdrCapabilitiesSubscription& operator=(HdrCapabilitiesSubscription&&) noexcept = default;
+
+    bool IsValid() const;
+    bool IsActive() const;
+    bool Unsubscribe();
+    void OnEvent(std::function<void(const HdrCapabilities&, bool)> callback);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
+};
+
 
 class IVideoOutput {
 public:
     virtual ~IVideoOutput() = default;
 
-    virtual FireboltOperation<VideoResolution> GetResolution() = 0;
+    virtual FireboltOperation GetResolution() = 0;
 
-    virtual FireboltOperation<std::string> GetHdcp() = 0;
+    virtual StringOperation GetHdcp() = 0;
 
-    virtual FireboltOperation<std::string> GetCecstate() = 0;
+    virtual StringOperation GetCecstate() = 0;
 
-    virtual FireboltOperation<std::string> GetRefreshrate() = 0;
+    virtual StringOperation GetRefreshrate() = 0;
 
-    virtual FireboltOperation<std::string> GetColordepth() = 0;
+    virtual StringOperation GetColordepth() = 0;
 
-    virtual FireboltOperation<std::string> GetColorformat() = 0;
+    virtual StringOperation GetColorformat() = 0;
 
-    virtual FireboltOperation<std::string> GetColorimetry() = 0;
+    virtual StringOperation GetColorimetry() = 0;
 
-    virtual FireboltOperation<std::string> GetDynamicrange() = 0;
+    virtual StringOperation GetDynamicrange() = 0;
 
-    virtual FireboltOperation<std::string> GetQuantizationrange() = 0;
+    virtual StringOperation GetQuantizationrange() = 0;
 
-    virtual FireboltOperation<std::string> GetFollowsourceframerate() = 0;
+    virtual StringOperation GetFollowsourceframerate() = 0;
 
-    virtual FireboltSubscription OnResolutionChanged(std::function<void(const VideoResolution&, bool cancelled)> listener) = 0;
+    virtual VideoResolutionSubscription OnResolutionChanged(std::function<void(const VideoResolution&, bool)> listener) = 0;
 
-    virtual FireboltSubscription OnHdcpChanged(std::function<void(const HdcpType&, bool cancelled)> listener) = 0;
+    virtual HdrCapabilitiesSubscription OnHdcpChanged(std::function<void(const HdrCapabilities&, bool)> listener) = 0;
 
 };
 
@@ -183,34 +242,35 @@ class VideoOutput : public IVideoOutput {
 public:
     explicit VideoOutput(core::FireboltClient& client);
 
-    FireboltOperation<VideoResolution> GetResolution() override;
+    ~VideoOutput();
 
-    FireboltOperation<std::string> GetHdcp() override;
+    FireboltOperation GetResolution() override;
 
-    FireboltOperation<std::string> GetCecstate() override;
+    StringOperation GetHdcp() override;
 
-    FireboltOperation<std::string> GetRefreshrate() override;
+    StringOperation GetCecstate() override;
 
-    FireboltOperation<std::string> GetColordepth() override;
+    StringOperation GetRefreshrate() override;
 
-    FireboltOperation<std::string> GetColorformat() override;
+    StringOperation GetColordepth() override;
 
-    FireboltOperation<std::string> GetColorimetry() override;
+    StringOperation GetColorformat() override;
 
-    FireboltOperation<std::string> GetDynamicrange() override;
+    StringOperation GetColorimetry() override;
 
-    FireboltOperation<std::string> GetQuantizationrange() override;
+    StringOperation GetDynamicrange() override;
 
-    FireboltOperation<std::string> GetFollowsourceframerate() override;
+    StringOperation GetQuantizationrange() override;
 
-    FireboltSubscription OnResolutionChanged(std::function<void(const VideoResolution&, bool cancelled)> listener) override;
+    StringOperation GetFollowsourceframerate() override;
 
-    FireboltSubscription OnHdcpChanged(std::function<void(const HdcpType&, bool cancelled)> listener) override;
+    VideoResolutionSubscription OnResolutionChanged(std::function<void(const VideoResolution&, bool)> listener) override;
 
-protected:
-    core::FireboltClient& m_client;
+    HdrCapabilitiesSubscription OnHdcpChanged(std::function<void(const HdrCapabilities&, bool)> listener) override;
 
 private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 

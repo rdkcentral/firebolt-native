@@ -19,6 +19,8 @@
 #include "firebolt/core/Shared.h"
 
 #include <firebolt/common/FireboltObject.h>
+#include <mutex>
+#include <unordered_map>
 
 namespace firebolt {
 namespace core {
@@ -42,17 +44,32 @@ AgePolicy AgePolicyFromString(const std::string& str) {
     return AgePolicy::App_adult;  // default
 }
 
+struct Shared::Impl {
+    core::FireboltClient* client;
 
-
+    explicit Impl(core::FireboltClient* c) : client(c) {}
+};
 
 firebolt::core::shared::Shared::Shared(core::FireboltClient& client)
-    : m_client(client)
+    : m_impl(std::make_unique<Impl>(&client))
 {
 }
 
+firebolt::core::shared::Shared::~Shared() = default;
+
 IShared& GetSharedHandle(core::FireboltClient& client)
 {
-    return static_cast<IShared&>(client.GetInterface<Shared>());
+    // Module manages its own instances, keyed by client pointer
+    static std::unordered_map<FireboltClient*, std::unique_ptr<Shared>> instances;
+    static std::mutex mutex;
+    
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = instances.find(&client);
+    if (it == instances.end()) {
+        auto [newIt, _] = instances.emplace(&client, std::make_unique<Shared>(client));
+        it = newIt;
+    }
+    return *it->second;
 }
 
 

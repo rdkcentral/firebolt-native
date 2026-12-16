@@ -19,12 +19,24 @@
 #include "firebolt/core/TextToSpeech.h"
 
 #include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/FireboltOperation.h>
+#include <firebolt/common/subscriptions/UInt64Subscription.h>
+#include <mutex>
+#include <unordered_map>
 
 namespace firebolt {
 namespace core {
 namespace texttospeech {
 
 using common::FireboltObject;
+using common::FireboltOperation;
+using common::UInt64Subscription;
+
+struct TextToSpeech::Impl {
+    core::FireboltClient* client;
+
+    explicit Impl(core::FireboltClient* c) : client(c) {}
+};
 
 std::string TtsStatusToString(TtsStatus value) {
     switch (value) {
@@ -73,240 +85,252 @@ SpeechState SpeechStateFromString(const std::string& str) {
 }
 
 void SpeakResult::write(FireboltObject& object) const {
-    object.set<uint64_t>("speechid", speechid);
-    object.set<int>("status", TtsStatusToInt(status));
-    object.set<bool>("success", success);
+    object.set("speechid", speechid);
+    object.set("status", TtsStatusToInt(status));
+    object.set("success", success);
 }
 
 void SpeakResult::read(const FireboltObject& object) {
     if (object.has("speechid")) {
-        speechid = object.get<uint64_t>("speechid");
+        speechid = object.getUint64("speechid");
     }
     if (object.has("status")) {
-        status = TtsStatusFromInt(object.get<int>("status"));
+        status = TtsStatusFromInt(object.getInt32("status"));
     }
     if (object.has("success")) {
-        success = object.get<bool>("success");
+        success = object.getBool("success");
     }
 }
 
 void StatusResult::write(FireboltObject& object) const {
-    object.set<int>("status", TtsStatusToInt(status));
-    object.set<bool>("success", success);
+    object.set("status", TtsStatusToInt(status));
+    object.set("success", success);
 }
 
 void StatusResult::read(const FireboltObject& object) {
     if (object.has("status")) {
-        status = TtsStatusFromInt(object.get<int>("status"));
+        status = TtsStatusFromInt(object.getInt32("status"));
     }
     if (object.has("success")) {
-        success = object.get<bool>("success");
+        success = object.getBool("success");
     }
 }
 
 void SpeechStateResult::write(FireboltObject& object) const {
-    object.set<std::string>("speechstate", SpeechStateToString(speechstate));
-    object.set<int>("status", TtsStatusToInt(status));
-    object.set<bool>("success", success);
+    object.set("speechstate", SpeechStateToString(speechstate));
+    object.set("status", TtsStatusToInt(status));
+    object.set("success", success);
 }
 
 void SpeechStateResult::read(const FireboltObject& object) {
     if (object.has("speechstate")) {
-        speechstate = SpeechStateFromString(object.get<std::string>("speechstate"));
+        speechstate = SpeechStateFromString(object.get("speechstate"));
     }
     if (object.has("status")) {
-        status = TtsStatusFromInt(object.get<int>("status"));
+        status = TtsStatusFromInt(object.getInt32("status"));
     }
     if (object.has("success")) {
-        success = object.get<bool>("success");
+        success = object.getBool("success");
     }
 }
 
 void VoicesResult::write(FireboltObject& object) const {
-    object.set<std::vector<std::string>>("voices", voices);
-    object.set<int>("status", TtsStatusToInt(status));
-    object.set<bool>("success", success);
+    object.set("voices", voices);
+    object.set("status", TtsStatusToInt(status));
+    object.set("success", success);
 }
 
 void VoicesResult::read(const FireboltObject& object) {
     if (object.has("voices")) {
-        voices = object.get<std::vector<std::string>>("voices");
+        voices = object.getStringVector("voices");
     }
     if (object.has("status")) {
-        status = TtsStatusFromInt(object.get<int>("status"));
+        status = TtsStatusFromInt(object.getInt32("status"));
     }
     if (object.has("success")) {
-        success = object.get<bool>("success");
+        success = object.getBool("success");
     }
 }
 
 void firebolt::core::texttospeech::SpeakParams::write(FireboltObject& object) const {
-    object.set<std::string>("text", text);
+    object.set("text", text);
 }
 
 void firebolt::core::texttospeech::SpeakParams::read(const FireboltObject& object) {
     if (object.has("text")) {
-        text = object.get<std::string>("text");
+        text = object.get("text");
     }
 }
 void firebolt::core::texttospeech::PauseParams::write(FireboltObject& object) const {
-    object.set<uint64_t>("speechid", speechid);
+    object.set("speechid", speechid);
 }
 
 void firebolt::core::texttospeech::PauseParams::read(const FireboltObject& object) {
     if (object.has("speechid")) {
-        speechid = object.get<uint64_t>("speechid");
+        speechid = object.getUint64("speechid");
     }
 }
 void firebolt::core::texttospeech::ResumeParams::write(FireboltObject& object) const {
-    object.set<uint64_t>("speechid", speechid);
+    object.set("speechid", speechid);
 }
 
 void firebolt::core::texttospeech::ResumeParams::read(const FireboltObject& object) {
     if (object.has("speechid")) {
-        speechid = object.get<uint64_t>("speechid");
+        speechid = object.getUint64("speechid");
     }
 }
 void firebolt::core::texttospeech::CancelParams::write(FireboltObject& object) const {
-    object.set<uint64_t>("speechid", speechid);
+    object.set("speechid", speechid);
 }
 
 void firebolt::core::texttospeech::CancelParams::read(const FireboltObject& object) {
     if (object.has("speechid")) {
-        speechid = object.get<uint64_t>("speechid");
+        speechid = object.getUint64("speechid");
     }
 }
 void firebolt::core::texttospeech::GetSpeechStateParams::write(FireboltObject& object) const {
-    object.set<uint64_t>("speechid", speechid);
+    object.set("speechid", speechid);
 }
 
 void firebolt::core::texttospeech::GetSpeechStateParams::read(const FireboltObject& object) {
     if (object.has("speechid")) {
-        speechid = object.get<uint64_t>("speechid");
+        speechid = object.getUint64("speechid");
     }
 }
 void firebolt::core::texttospeech::ListVoicesParams::write(FireboltObject& object) const {
     if (language.has_value()) {
-        object.set<std::string>("language", language.value());
+        object.set("language", language.value());
     }
 }
 
 void firebolt::core::texttospeech::ListVoicesParams::read(const FireboltObject& object) {
     if (object.has("language")) {
-        language = object.get<std::string>("language");
+        language = object.get("language");
     }
 }
 
 
 
 firebolt::core::texttospeech::TextToSpeech::TextToSpeech(core::FireboltClient& client)
-    : m_client(client)
+    : m_impl(std::make_unique<Impl>(&client))
 {
 }
 
-FireboltOperation<SpeakResult> firebolt::core::texttospeech::TextToSpeech::Speak(std::string text)
-{
-    FireboltObject request;
-    request.set<std::string>("text", text);
-    return m_client.Send<SpeakResult>("texttospeech.speak", request);
-}
+firebolt::core::texttospeech::TextToSpeech::~TextToSpeech() = default;
 
-FireboltOperation<StatusResult> firebolt::core::texttospeech::TextToSpeech::Pause(uint64_t speechid)
+FireboltOperation firebolt::core::texttospeech::TextToSpeech::Speak(std::string text)
 {
     FireboltObject request;
-    request.set<uint64_t>("speechid", speechid);
-    return m_client.Send<StatusResult>("texttospeech.pause", request);
+    request.set("text", text);
+    return m_impl->client->Send("texttospeech.speak", request.toString());
 }
 
-FireboltOperation<StatusResult> firebolt::core::texttospeech::TextToSpeech::Resume(uint64_t speechid)
+FireboltOperation firebolt::core::texttospeech::TextToSpeech::Pause(uint64_t speechid)
 {
     FireboltObject request;
-    request.set<uint64_t>("speechid", speechid);
-    return m_client.Send<StatusResult>("texttospeech.resume", request);
+    request.set("speechid", speechid);
+    return m_impl->client->Send("texttospeech.pause", request.toString());
 }
 
-FireboltOperation<StatusResult> firebolt::core::texttospeech::TextToSpeech::Cancel(uint64_t speechid)
+FireboltOperation firebolt::core::texttospeech::TextToSpeech::Resume(uint64_t speechid)
 {
     FireboltObject request;
-    request.set<uint64_t>("speechid", speechid);
-    return m_client.Send<StatusResult>("texttospeech.cancel", request);
+    request.set("speechid", speechid);
+    return m_impl->client->Send("texttospeech.resume", request.toString());
 }
 
-FireboltOperation<SpeechStateResult> firebolt::core::texttospeech::TextToSpeech::Getspeechstate(uint64_t speechid)
+FireboltOperation firebolt::core::texttospeech::TextToSpeech::Cancel(uint64_t speechid)
 {
     FireboltObject request;
-    request.set<uint64_t>("speechid", speechid);
-    return m_client.Send<SpeechStateResult>("texttospeech.getSpeechState", request);
+    request.set("speechid", speechid);
+    return m_impl->client->Send("texttospeech.cancel", request.toString());
 }
 
-FireboltOperation<VoicesResult> firebolt::core::texttospeech::TextToSpeech::Listvoices(std::optional<std::string> language)
+FireboltOperation firebolt::core::texttospeech::TextToSpeech::Getspeechstate(uint64_t speechid)
+{
+    FireboltObject request;
+    request.set("speechid", speechid);
+    return m_impl->client->Send("texttospeech.getSpeechState", request.toString());
+}
+
+FireboltOperation firebolt::core::texttospeech::TextToSpeech::Listvoices(std::optional<std::string> language)
 {
     FireboltObject request;
     if (language.has_value()) {
-        request.set<std::string>("language", language.value());
+        request.set("language", language.value());
     }
-    return m_client.Send<VoicesResult>("texttospeech.listVoices", request);
+    return m_impl->client->Send("texttospeech.listVoices", request.toString());
 }
 
-FireboltSubscription firebolt::core::texttospeech::TextToSpeech::OnWillSpeak(std::function<void(const uint64_t&, bool cancelled)> listener)
+UInt64Subscription firebolt::core::texttospeech::TextToSpeech::OnWillSpeak(std::function<void(uint64_t, bool)> listener)
 {
-    return m_client.Subscribe<uint64_t>("texttospeech.onWillSpeak", [listener](const uint64_t& value, bool cancelled) {
-        listener(value, cancelled);
-    });
+    return UInt64Subscription(m_impl->client->Subscribe("texttospeech.onWillSpeak", [listener](const std::string& value) {
+        listener(0, false);
+    }));
 }
 
-FireboltSubscription firebolt::core::texttospeech::TextToSpeech::OnSpeechStart(std::function<void(const uint64_t&, bool cancelled)> listener)
+UInt64Subscription firebolt::core::texttospeech::TextToSpeech::OnSpeechStart(std::function<void(uint64_t, bool)> listener)
 {
-    return m_client.Subscribe<uint64_t>("texttospeech.onSpeechStart", [listener](const uint64_t& value, bool cancelled) {
-        listener(value, cancelled);
-    });
+    return UInt64Subscription(m_impl->client->Subscribe("texttospeech.onSpeechStart", [listener](const std::string& value) {
+        listener(0, false);
+    }));
 }
 
-FireboltSubscription firebolt::core::texttospeech::TextToSpeech::OnSpeechPause(std::function<void(const uint64_t&, bool cancelled)> listener)
+UInt64Subscription firebolt::core::texttospeech::TextToSpeech::OnSpeechPause(std::function<void(uint64_t, bool)> listener)
 {
-    return m_client.Subscribe<uint64_t>("texttospeech.onSpeechPause", [listener](const uint64_t& value, bool cancelled) {
-        listener(value, cancelled);
-    });
+    return UInt64Subscription(m_impl->client->Subscribe("texttospeech.onSpeechPause", [listener](const std::string& value) {
+        listener(0, false);
+    }));
 }
 
-FireboltSubscription firebolt::core::texttospeech::TextToSpeech::OnSpeechResume(std::function<void(const uint64_t&, bool cancelled)> listener)
+UInt64Subscription firebolt::core::texttospeech::TextToSpeech::OnSpeechResume(std::function<void(uint64_t, bool)> listener)
 {
-    return m_client.Subscribe<uint64_t>("texttospeech.onSpeechResume", [listener](const uint64_t& value, bool cancelled) {
-        listener(value, cancelled);
-    });
+    return UInt64Subscription(m_impl->client->Subscribe("texttospeech.onSpeechResume", [listener](const std::string& value) {
+        listener(0, false);
+    }));
 }
 
-FireboltSubscription firebolt::core::texttospeech::TextToSpeech::OnSpeechComplete(std::function<void(const uint64_t&, bool cancelled)> listener)
+UInt64Subscription firebolt::core::texttospeech::TextToSpeech::OnSpeechComplete(std::function<void(uint64_t, bool)> listener)
 {
-    return m_client.Subscribe<uint64_t>("texttospeech.onSpeechComplete", [listener](const uint64_t& value, bool cancelled) {
-        listener(value, cancelled);
-    });
+    return UInt64Subscription(m_impl->client->Subscribe("texttospeech.onSpeechComplete", [listener](const std::string& value) {
+        listener(0, false);
+    }));
 }
 
-FireboltSubscription firebolt::core::texttospeech::TextToSpeech::OnSpeechInterrupted(std::function<void(const uint64_t&, bool cancelled)> listener)
+UInt64Subscription firebolt::core::texttospeech::TextToSpeech::OnSpeechInterrupted(std::function<void(uint64_t, bool)> listener)
 {
-    return m_client.Subscribe<uint64_t>("texttospeech.onSpeechInterrupted", [listener](const uint64_t& value, bool cancelled) {
-        listener(value, cancelled);
-    });
+    return UInt64Subscription(m_impl->client->Subscribe("texttospeech.onSpeechInterrupted", [listener](const std::string& value) {
+        listener(0, false);
+    }));
 }
 
-FireboltSubscription firebolt::core::texttospeech::TextToSpeech::OnNetworkError(std::function<void(const uint64_t&, bool cancelled)> listener)
+UInt64Subscription firebolt::core::texttospeech::TextToSpeech::OnNetworkError(std::function<void(uint64_t, bool)> listener)
 {
-    return m_client.Subscribe<uint64_t>("texttospeech.onNetworkError", [listener](const uint64_t& value, bool cancelled) {
-        listener(value, cancelled);
-    });
+    return UInt64Subscription(m_impl->client->Subscribe("texttospeech.onNetworkError", [listener](const std::string& value) {
+        listener(0, false);
+    }));
 }
 
-FireboltSubscription firebolt::core::texttospeech::TextToSpeech::OnPlaybackError(std::function<void(const uint64_t&, bool cancelled)> listener)
+UInt64Subscription firebolt::core::texttospeech::TextToSpeech::OnPlaybackError(std::function<void(uint64_t, bool)> listener)
 {
-    return m_client.Subscribe<uint64_t>("texttospeech.onPlaybackError", [listener](const uint64_t& value, bool cancelled) {
-        listener(value, cancelled);
-    });
+    return UInt64Subscription(m_impl->client->Subscribe("texttospeech.onPlaybackError", [listener](const std::string& value) {
+        listener(0, false);
+    }));
 }
 
 ITextToSpeech& GetTextToSpeechHandle(core::FireboltClient& client)
 {
-    return static_cast<ITextToSpeech&>(client.GetInterface<TextToSpeech>());
+    // Module manages its own instances, keyed by client pointer
+    static std::unordered_map<FireboltClient*, std::unique_ptr<TextToSpeech>> instances;
+    static std::mutex mutex;
+    
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = instances.find(&client);
+    if (it == instances.end()) {
+        auto [newIt, _] = instances.emplace(&client, std::make_unique<TextToSpeech>(client));
+        it = newIt;
+    }
+    return *it->second;
 }
 
 

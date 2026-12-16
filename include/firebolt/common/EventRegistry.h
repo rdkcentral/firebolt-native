@@ -18,15 +18,10 @@
 
 #pragma once
 
-#include <atomic>
-#include <condition_variable>
 #include <cstdint>
 #include <functional>
 #include <memory>
-#include <mutex>
 #include <string>
-#include <unordered_map>
-#include <vector>
 
 namespace firebolt {
 namespace common {
@@ -84,6 +79,10 @@ public:
     // Disable copy
     EventRegistry(const EventRegistry&) = delete;
     EventRegistry& operator=(const EventRegistry&) = delete;
+
+    // Enable move
+    EventRegistry(EventRegistry&&) noexcept = default;
+    EventRegistry& operator=(EventRegistry&&) noexcept = default;
 
     /**
      * @brief Adds a listener to an event
@@ -145,9 +144,8 @@ public:
     uint64_t GetGatewayRequestId(const std::string& event) const;
 
 private:
-    mutable std::mutex m_mutex;
-    std::unordered_map<std::string, SharedSubscription> m_subscriptions;
-    uint64_t m_nextHandleId;
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 } // namespace common

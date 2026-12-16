@@ -21,9 +21,10 @@
 #include <functional>
 #include <string>
 #include <utility>
+#include <memory>
+#include <chrono>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
@@ -38,26 +39,37 @@ namespace lifecycle
 using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
 
 // Primitive type definition
 using FireboltString = std::string;
 
-class LifecycleState final
-    : public FireboltModel<LifecycleState>
+class LifecycleState
 {
 public:
     FireboltString state;
 
-    void write(FireboltObject& object) const
-    {
-        object.set("state", state);
-    }
+    void write(FireboltObject& object) const;
+    void read(const FireboltObject& object);
+};
 
-    void read(const FireboltObject& object)
-    {
-        state = object.get<std::string>("state");
-    }
+// Custom operation for LifecycleState
+class LifecycleStateOperation {
+public:
+    explicit LifecycleStateOperation(FireboltOperation op);
+    ~LifecycleStateOperation();
+
+    LifecycleStateOperation(const LifecycleStateOperation&) = delete;
+    LifecycleStateOperation& operator=(const LifecycleStateOperation&) = delete;
+
+    LifecycleStateOperation(LifecycleStateOperation&&) noexcept = default;
+    LifecycleStateOperation& operator=(LifecycleStateOperation&&) noexcept = default;
+
+    LifecycleState Get(std::chrono::milliseconds timeout = std::chrono::milliseconds(5000));
+    void Then(std::function<void(const LifecycleState&)> callback);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 class ILifecycle
@@ -65,48 +77,37 @@ class ILifecycle
 public:
     virtual ~ILifecycle() = default;
 
-    virtual FireboltOperation<LifecycleState>
-    GetLifecycleState() = 0;
-
-    virtual FireboltSubscription
-    OnStateChanged(
-        std::function<void(const LifecycleState&, bool cancelled)> listener) = 0;
+    virtual LifecycleStateOperation GetLifecycleState() = 0;
+    virtual FireboltSubscription OnStateChanged(std::function<void(const LifecycleState&)> listener) = 0;
 };
 
 class Lifecycle final : public ILifecycle
 {
 public:
-    explicit Lifecycle(core::FireboltClient& client)
-        : m_client(client)
-    {
-    }
+    explicit Lifecycle(core::FireboltClient& client);
+    ~Lifecycle() = default;
 
-    FireboltOperation<LifecycleState>
-    GetLifecycleState() override
-    {
-        return m_client.Send<LifecycleState>(
-            "lifecycle.state",
-            FireboltObject{});
-    }
+    // Disable copy
+    Lifecycle(const Lifecycle&) = delete;
+    Lifecycle& operator=(const Lifecycle&) = delete;
 
-    FireboltSubscription
-    OnStateChanged(
-        std::function<void(const LifecycleState&, bool cancelled)> listener) override
-    {
-        return m_client.Subscribe<LifecycleState>(
-            "lifecycle.onStateChanged",
-            [listener](const LifecycleState& value, bool cancelled) {
-                listener(value, cancelled);
-            });
-    }
+    // Enable move
+    Lifecycle(Lifecycle&&) noexcept = default;
+    Lifecycle& operator=(Lifecycle&&) noexcept = default;
+
+    LifecycleStateOperation GetLifecycleState() override;
+    FireboltSubscription OnStateChanged(std::function<void(const LifecycleState&)> listener) override;
 
 private:
-    core::FireboltClient& m_client;
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 inline ILifecycle& LifecycleInterface(core::FireboltClient& client)
 {
-    return client.GetInterface<Lifecycle>();
+    // Implementation in Lifecycle.cpp to manage instances
+    extern ILifecycle& LifecycleInterfaceImpl(core::FireboltClient& client);
+    return LifecycleInterfaceImpl(client);
 }
 
 } // namespace lifecycle

@@ -19,13 +19,13 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
@@ -38,7 +38,6 @@ namespace metrics {
 using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
 
 // Primitive type definition
 using FireboltString = std::string;
@@ -54,7 +53,7 @@ enum class ErrorType {
 std::string ErrorTypeToString(ErrorType value);
 ErrorType ErrorTypeFromString(const std::string& str);
 
-struct StartContentParams : public FireboltModel<StartContentParams> {
+struct StartContentParams {
     std::string entityId;
     shared::AgePolicy agePolicy;
 
@@ -62,7 +61,7 @@ struct StartContentParams : public FireboltModel<StartContentParams> {
 
     void read(const FireboltObject& object);
 };
-struct StopContentParams : public FireboltModel<StopContentParams> {
+struct StopContentParams {
     std::string entityId;
     shared::AgePolicy agePolicy;
 
@@ -70,7 +69,7 @@ struct StopContentParams : public FireboltModel<StopContentParams> {
 
     void read(const FireboltObject& object);
 };
-struct PageParams : public FireboltModel<PageParams> {
+struct PageParams {
     std::string pageId;
     std::optional<shared::AgePolicy> agePolicy;
 
@@ -78,7 +77,7 @@ struct PageParams : public FireboltModel<PageParams> {
 
     void read(const FireboltObject& object);
 };
-struct ErrorParams : public FireboltModel<ErrorParams> {
+struct ErrorParams {
     ErrorType type;
     std::string code;
     std::string description;
@@ -90,7 +89,7 @@ struct ErrorParams : public FireboltModel<ErrorParams> {
 
     void read(const FireboltObject& object);
 };
-struct MediaLoadStartParams : public FireboltModel<MediaLoadStartParams> {
+struct MediaLoadStartParams {
     std::string entityId;
     std::optional<shared::AgePolicy> agePolicy;
 
@@ -98,7 +97,7 @@ struct MediaLoadStartParams : public FireboltModel<MediaLoadStartParams> {
 
     void read(const FireboltObject& object);
 };
-struct MediaPlayParams : public FireboltModel<MediaPlayParams> {
+struct MediaPlayParams {
     std::string entityId;
     std::optional<shared::AgePolicy> agePolicy;
 
@@ -106,7 +105,7 @@ struct MediaPlayParams : public FireboltModel<MediaPlayParams> {
 
     void read(const FireboltObject& object);
 };
-struct MediaPlayingParams : public FireboltModel<MediaPlayingParams> {
+struct MediaPlayingParams {
     std::string entityId;
     std::optional<shared::AgePolicy> agePolicy;
 
@@ -114,7 +113,7 @@ struct MediaPlayingParams : public FireboltModel<MediaPlayingParams> {
 
     void read(const FireboltObject& object);
 };
-struct MediaPauseParams : public FireboltModel<MediaPauseParams> {
+struct MediaPauseParams {
     std::string entityId;
     std::optional<shared::AgePolicy> agePolicy;
 
@@ -122,7 +121,7 @@ struct MediaPauseParams : public FireboltModel<MediaPauseParams> {
 
     void read(const FireboltObject& object);
 };
-struct MediaWaitingParams : public FireboltModel<MediaWaitingParams> {
+struct MediaWaitingParams {
     std::string entityId;
     std::optional<shared::AgePolicy> agePolicy;
 
@@ -130,7 +129,7 @@ struct MediaWaitingParams : public FireboltModel<MediaWaitingParams> {
 
     void read(const FireboltObject& object);
 };
-struct MediaSeekingParams : public FireboltModel<MediaSeekingParams> {
+struct MediaSeekingParams {
     std::string entityId;
     double target;
     std::optional<shared::AgePolicy> agePolicy;
@@ -139,7 +138,7 @@ struct MediaSeekingParams : public FireboltModel<MediaSeekingParams> {
 
     void read(const FireboltObject& object);
 };
-struct MediaSeekedParams : public FireboltModel<MediaSeekedParams> {
+struct MediaSeekedParams {
     std::string entityId;
     double position;
     std::optional<shared::AgePolicy> agePolicy;
@@ -148,7 +147,7 @@ struct MediaSeekedParams : public FireboltModel<MediaSeekedParams> {
 
     void read(const FireboltObject& object);
 };
-struct MediaRateChangedParams : public FireboltModel<MediaRateChangedParams> {
+struct MediaRateChangedParams {
     std::string entityId;
     double rate;
     std::optional<shared::AgePolicy> agePolicy;
@@ -157,7 +156,7 @@ struct MediaRateChangedParams : public FireboltModel<MediaRateChangedParams> {
 
     void read(const FireboltObject& object);
 };
-struct MediaRenditionChangedParams : public FireboltModel<MediaRenditionChangedParams> {
+struct MediaRenditionChangedParams {
     std::string entityId;
     double bitrate;
     double width;
@@ -169,7 +168,7 @@ struct MediaRenditionChangedParams : public FireboltModel<MediaRenditionChangedP
 
     void read(const FireboltObject& object);
 };
-struct MediaEndedParams : public FireboltModel<MediaEndedParams> {
+struct MediaEndedParams {
     std::string entityId;
     std::optional<shared::AgePolicy> agePolicy;
 
@@ -177,7 +176,7 @@ struct MediaEndedParams : public FireboltModel<MediaEndedParams> {
 
     void read(const FireboltObject& object);
 };
-struct EventParams : public FireboltModel<EventParams> {
+struct EventParams {
     std::string schema;
     std::string data;
     std::optional<shared::AgePolicy> agePolicy;
@@ -194,7 +193,7 @@ struct AppInfoParamsBuild {
     void read(const FireboltObject& object);
 };
 
-struct AppInfoParams : public FireboltModel<AppInfoParams> {
+struct AppInfoParams {
     AppInfoParamsBuild build;
 
     void write(FireboltObject& object) const;
@@ -207,43 +206,43 @@ class IMetrics {
 public:
     virtual ~IMetrics() = default;
 
-    virtual FireboltOperation<void> Ready() = 0;
+    virtual FireboltOperation Ready() = 0;
 
-    virtual FireboltOperation<void> Signin() = 0;
+    virtual FireboltOperation Signin() = 0;
 
-    virtual FireboltOperation<void> Signout() = 0;
+    virtual FireboltOperation Signout() = 0;
 
-    virtual FireboltOperation<void> Startcontent(const StartContentParams& params) = 0;
+    virtual FireboltOperation Startcontent(const StartContentParams& params) = 0;
 
-    virtual FireboltOperation<void> Stopcontent(const StopContentParams& params) = 0;
+    virtual FireboltOperation Stopcontent(const StopContentParams& params) = 0;
 
-    virtual FireboltOperation<void> Page(const PageParams& params) = 0;
+    virtual FireboltOperation Page(const PageParams& params) = 0;
 
-    virtual FireboltOperation<void> Error(const ErrorParams& params) = 0;
+    virtual FireboltOperation Error(const ErrorParams& params) = 0;
 
-    virtual FireboltOperation<void> Medialoadstart(const MediaLoadStartParams& params) = 0;
+    virtual FireboltOperation Medialoadstart(const MediaLoadStartParams& params) = 0;
 
-    virtual FireboltOperation<void> Mediaplay(const MediaPlayParams& params) = 0;
+    virtual FireboltOperation Mediaplay(const MediaPlayParams& params) = 0;
 
-    virtual FireboltOperation<void> Mediaplaying(const MediaPlayingParams& params) = 0;
+    virtual FireboltOperation Mediaplaying(const MediaPlayingParams& params) = 0;
 
-    virtual FireboltOperation<void> Mediapause(const MediaPauseParams& params) = 0;
+    virtual FireboltOperation Mediapause(const MediaPauseParams& params) = 0;
 
-    virtual FireboltOperation<void> Mediawaiting(const MediaWaitingParams& params) = 0;
+    virtual FireboltOperation Mediawaiting(const MediaWaitingParams& params) = 0;
 
-    virtual FireboltOperation<void> Mediaseeking(const MediaSeekingParams& params) = 0;
+    virtual FireboltOperation Mediaseeking(const MediaSeekingParams& params) = 0;
 
-    virtual FireboltOperation<void> Mediaseeked(const MediaSeekedParams& params) = 0;
+    virtual FireboltOperation Mediaseeked(const MediaSeekedParams& params) = 0;
 
-    virtual FireboltOperation<void> Mediaratechanged(const MediaRateChangedParams& params) = 0;
+    virtual FireboltOperation Mediaratechanged(const MediaRateChangedParams& params) = 0;
 
-    virtual FireboltOperation<void> Mediarenditionchanged(const MediaRenditionChangedParams& params) = 0;
+    virtual FireboltOperation Mediarenditionchanged(const MediaRenditionChangedParams& params) = 0;
 
-    virtual FireboltOperation<void> Mediaended(const MediaEndedParams& params) = 0;
+    virtual FireboltOperation Mediaended(const MediaEndedParams& params) = 0;
 
-    virtual FireboltOperation<void> Event(const EventParams& params) = 0;
+    virtual FireboltOperation Event(const EventParams& params) = 0;
 
-    virtual FireboltOperation<void> Appinfo(AppInfoParamsBuild build) = 0;
+    virtual FireboltOperation Appinfo(AppInfoParamsBuild build) = 0;
 
 };
 
@@ -252,48 +251,49 @@ class Metrics : public IMetrics {
 public:
     explicit Metrics(core::FireboltClient& client);
 
-    FireboltOperation<void> Ready() ;
+    ~Metrics();
 
-    FireboltOperation<void> Signin() ;
+    FireboltOperation Ready();
 
-    FireboltOperation<void> Signout() ;
+    FireboltOperation Signin();
 
-    FireboltOperation<void> Startcontent(const StartContentParams& params) ;
+    FireboltOperation Signout();
 
-    FireboltOperation<void> Stopcontent(const StopContentParams& params) ;
+    FireboltOperation Startcontent(const StartContentParams& params);
 
-    FireboltOperation<void> Page(const PageParams& params) ;
+    FireboltOperation Stopcontent(const StopContentParams& params);
 
-    FireboltOperation<void> Error(const ErrorParams& params) ;
+    FireboltOperation Page(const PageParams& params);
 
-    FireboltOperation<void> Medialoadstart(const MediaLoadStartParams& params) ;
+    FireboltOperation Error(const ErrorParams& params);
 
-    FireboltOperation<void> Mediaplay(const MediaPlayParams& params) ;
+    FireboltOperation Medialoadstart(const MediaLoadStartParams& params);
 
-    FireboltOperation<void> Mediaplaying(const MediaPlayingParams& params) ;
+    FireboltOperation Mediaplay(const MediaPlayParams& params);
 
-    FireboltOperation<void> Mediapause(const MediaPauseParams& params) ;
+    FireboltOperation Mediaplaying(const MediaPlayingParams& params);
 
-    FireboltOperation<void> Mediawaiting(const MediaWaitingParams& params) ;
+    FireboltOperation Mediapause(const MediaPauseParams& params);
 
-    FireboltOperation<void> Mediaseeking(const MediaSeekingParams& params) ;
+    FireboltOperation Mediawaiting(const MediaWaitingParams& params);
 
-    FireboltOperation<void> Mediaseeked(const MediaSeekedParams& params) ;
+    FireboltOperation Mediaseeking(const MediaSeekingParams& params);
 
-    FireboltOperation<void> Mediaratechanged(const MediaRateChangedParams& params) ;
+    FireboltOperation Mediaseeked(const MediaSeekedParams& params);
 
-    FireboltOperation<void> Mediarenditionchanged(const MediaRenditionChangedParams& params) ;
+    FireboltOperation Mediaratechanged(const MediaRateChangedParams& params);
 
-    FireboltOperation<void> Mediaended(const MediaEndedParams& params) ;
+    FireboltOperation Mediarenditionchanged(const MediaRenditionChangedParams& params);
 
-    FireboltOperation<void> Event(const EventParams& params) ;
+    FireboltOperation Mediaended(const MediaEndedParams& params);
 
-    FireboltOperation<void> Appinfo(AppInfoParamsBuild build) ;
+    FireboltOperation Event(const EventParams& params);
 
-protected:
-    core::FireboltClient& m_client;
+    FireboltOperation Appinfo(AppInfoParamsBuild build);
 
 private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 

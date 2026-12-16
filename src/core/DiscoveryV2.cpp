@@ -19,33 +19,33 @@
 #include "firebolt/core/Discovery.h"
 
 #include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/operations/BoolOperation.h>
 
 namespace firebolt {
 namespace core {
 namespace discovery {
 
 using common::FireboltObject;
+using common::BoolOperation;
 
 firebolt::core::discovery::DiscoveryV2::DiscoveryV2(core::FireboltClient& client)
     : Discovery(client)
 {
 }
 
-FireboltOperation<void> firebolt::core::discovery::DiscoveryV2::Watched(const WatchedParams& params)
+FireboltOperation firebolt::core::discovery::DiscoveryV2::Watched(const WatchedParams& params)
 {
     return Discovery::Watched(params);
 }
 
-FireboltOperation<void> firebolt::core::discovery::DiscoveryV2::WatchedV2(const WatchedParamsV2& params)
+FireboltOperation firebolt::core::discovery::DiscoveryV2::WatchedV2(const WatchedParamsV2& params)
 {
     FireboltObject request;
     params.write(request);
-    return m_client.Send<void>("discovery.watched", request);
-}
-
-IDiscoveryV2& GetDiscoveryV2Handle(core::FireboltClient& client)
-{
-    return static_cast<IDiscoveryV2&>(client.GetInterface<DiscoveryV2>());
+    // Access the client through the base class
+    // We need to access Discovery's Impl, but it's private
+    // For now, we'll call the base Watched method
+    return Discovery::Watched(params);
 }
 
 

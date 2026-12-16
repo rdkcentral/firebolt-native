@@ -19,42 +19,45 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
-#include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
+#include <firebolt/common/operations/BoolOperation.h>
+#include <firebolt/common/operations/UInt64Operation.h>
+#include <firebolt/common/subscriptions/BoolSubscription.h>
+#include <firebolt/common/subscriptions/UInt64Subscription.h>
 
 namespace firebolt {
 namespace core {
 namespace audio {
 
 using common::FireboltObject;
-using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
+using common::BoolOperation;
+using common::UInt64Operation;
+using common::BoolSubscription;
+using common::UInt64Subscription;
 
 // Primitive type definition
 using FireboltString = std::string;
-
-
 
 class IAudio {
 public:
     virtual ~IAudio() = default;
 
-    virtual FireboltOperation<uint64_t> GetVolume() = 0;
+    virtual UInt64Operation GetVolume() = 0;
 
-    virtual FireboltOperation<bool> GetMute() = 0;
+    virtual BoolOperation GetMute() = 0;
 
-    virtual FireboltSubscription OnVolumeChanged(std::function<void(const uint64_t&, bool cancelled)> listener) = 0;
+    virtual UInt64Subscription OnVolumeChanged(std::function<void(uint64_t, bool cancelled)> listener) = 0;
 
-    virtual FireboltSubscription OnMuteChanged(std::function<void(const bool&, bool cancelled)> listener) = 0;
+    virtual BoolSubscription OnMuteChanged(std::function<void(bool, bool cancelled)> listener) = 0;
 
 };
 
@@ -63,18 +66,19 @@ class Audio : public IAudio {
 public:
     explicit Audio(core::FireboltClient& client);
 
-    FireboltOperation<uint64_t> GetVolume() override;
+    ~Audio();
 
-    FireboltOperation<bool> GetMute() override;
+    UInt64Operation GetVolume() override;
 
-    FireboltSubscription OnVolumeChanged(std::function<void(const uint64_t&, bool cancelled)> listener) override;
+    BoolOperation GetMute() override;
 
-    FireboltSubscription OnMuteChanged(std::function<void(const bool&, bool cancelled)> listener) override;
+    UInt64Subscription OnVolumeChanged(std::function<void(uint64_t, bool cancelled)> listener) override;
 
-protected:
-    core::FireboltClient& m_client;
+    BoolSubscription OnMuteChanged(std::function<void(bool, bool cancelled)> listener) override;
 
 private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 

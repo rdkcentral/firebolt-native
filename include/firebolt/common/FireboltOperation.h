@@ -20,31 +20,34 @@
 
 #include <functional>
 #include <chrono>
-#include "FireboltResult.h"
-#include "FireboltModel.h"
+#include <string>
+#include <memory>
 #include "IOperationState.h"
-#include "JsonRpcResult.h"
 
 namespace firebolt {
 namespace common {
 
 /**
- * @brief Callback type for operation results
- * @tparam T Type of the result value (model type)
+ * @brief Callback type for operation success
+ * Callback receives the JSON-RPC response as a string
  */
-template<typename T>
-using OperationCallback = std::function<void(const FireboltResult<T>&)>;
+using OperationCallback = std::function<void(const std::string&)>;
 
 /**
- * @brief Header-only wrapper for a pending Firebolt request
+ * @brief Callback type for operation errors
+ * Callback receives the error message string
+ */
+using OperationErrorCallback = std::function<void(const std::string&)>;
+
+/**
+ * @brief Wrapper for a pending Firebolt request
  *
- * Represents a pending request that will eventually complete with a typed
- * response model. Provides both callback-based async consumption and blocking
+ * Represents a pending request that will eventually complete with a JSON-RPC
+ * response string. Provides both callback-based async consumption and blocking
  * sync consumption with timeout.
  *
- * @tparam T Type of the response model (e.g., LifecycleState, DeviceInfo)
+ * Generated interfaces handle conversion from string to typed models.
  */
-template<typename T>
 class FireboltOperation {
 public:
     explicit FireboltOperation(std::shared_ptr<IOperationState> state)
@@ -78,6 +81,18 @@ public:
     }
 
     /**
+     * @brief Checks if the operation has an error
+     * @return true if error exists, false otherwise
+     */
+    bool HasError() const;
+
+    /**
+     * @brief Gets the error description if an error exists
+     * @return Error message string, empty if no error
+     */
+    std::string GetError() const;
+
+    /**
      * @brief Cancels the operation
      * @return true if cancellation succeeded, false otherwise
      */
@@ -86,41 +101,43 @@ public:
     }
 
     /**
-     * @brief Registers a callback for async consumption
-     * @param callback Function to call when operation completes with model T
+     * @brief Registers a callback for async success
+     * @param callback Function to call when operation completes successfully with JSON-RPC response string
      */
-    void Then(OperationCallback<T> callback) {
-        if (!m_state) {
-            return;
-        }
+    void Then(OperationCallback callback);
 
-        m_state->OnComplete([callback](const std::string& responseJson) {
-            callback(ParseJsonRpcResult<T>(responseJson));
-        });
-    }
+    /**
+     * @brief Registers a callback for async errors
+     * @param callback Function to call when operation fails with error message
+     */
+    void OnError(OperationErrorCallback callback);
 
     /**
      * @brief Blocks until operation completes or timeout expires
      * @param timeout Maximum time to wait
-     * @return Result containing model T
+     * @return JSON-RPC response string
      */
-    FireboltResult<T> Get(std::chrono::milliseconds timeout) {
+    std::string Get(std::chrono::milliseconds timeout) {
         if (!m_state) {
-            return FireboltResult<T>::Failure("Invalid operation state");
+            return "";
         }
 
         // Block on internal state until completion or timeout
         std::string responseJson = m_state->Get(timeout);
 
         if (responseJson.empty()) {
-            return FireboltResult<T>::Failure("Operation timed out or was cancelled");
+            return "";
         }
 
-        return ParseJsonRpcResult<T>(responseJson);
+        return responseJson;
     }
 
 private:
     std::shared_ptr<IOperationState> m_state;
+    OperationCallback m_successCallback;
+    OperationErrorCallback m_errorCallback;
+    
+    static std::string extractErrorMessage(const std::string& response);
 };
 
 } // namespace common

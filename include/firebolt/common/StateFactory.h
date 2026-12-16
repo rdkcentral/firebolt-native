@@ -19,7 +19,11 @@
 #pragma once
 
 #include "firebolt/common/IOperationState.h"
+#include "firebolt/common/ISubscriptionState.h"
+#include "firebolt/common/EventRegistry.h"
 #include <memory>
+#include <string>
+#include <functional>
 
 namespace firebolt {
 namespace common {
@@ -35,6 +39,12 @@ namespace common {
 class StateFactory {
 public:
     static std::shared_ptr<IOperationState> CreateOperationState(uint64_t requestId);
+
+    static std::shared_ptr<ISubscriptionState> CreateSubscriptionState(
+        std::shared_ptr<EventRegistry> registry,
+        const std::string& event,
+        uint64_t handleId,
+        std::function<void(const std::string&, uint64_t)> unsubscribeCallback);
 };
 
 } // namespace common

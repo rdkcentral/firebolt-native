@@ -19,25 +19,24 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
-#include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
+#include <firebolt/common/operations/BoolOperation.h>
 
 namespace firebolt {
 namespace core {
 namespace appsession {
 
 using common::FireboltObject;
-using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
+using common::BoolOperation;
 
 // Primitive type definition
 using FireboltString = std::string;
@@ -56,25 +55,24 @@ enum class RefreshRate {
 std::string RefreshRateToString(RefreshRate value);
 RefreshRate RefreshRateFromString(const std::string& str);
 
-struct SetOutputRefreshRateParams : public FireboltModel<SetOutputRefreshRateParams> {
+struct SetOutputRefreshRateParams {
     RefreshRate rate;
 
     void write(FireboltObject& object) const;
-
     void read(const FireboltObject& object);
 };
-struct SetAtmosLockParams : public FireboltModel<SetAtmosLockParams> {
+
+struct SetAtmosLockParams {
     bool atmosLock;
 
     void write(FireboltObject& object) const;
-
     void read(const FireboltObject& object);
 };
-struct SetLowLatencyModeParams : public FireboltModel<SetLowLatencyModeParams> {
+
+struct SetLowLatencyModeParams {
     bool lowLatencyMode;
 
     void write(FireboltObject& object) const;
-
     void read(const FireboltObject& object);
 };
 
@@ -83,11 +81,11 @@ class IAppSession {
 public:
     virtual ~IAppSession() = default;
 
-    virtual FireboltOperation<void> Setoutputrefreshrate(RefreshRate rate) = 0;
+    virtual BoolOperation Setoutputrefreshrate(RefreshRate rate) = 0;
 
-    virtual FireboltOperation<void> Setatmoslock(bool atmosLock) = 0;
+    virtual BoolOperation Setatmoslock(bool atmosLock) = 0;
 
-    virtual FireboltOperation<void> Setlowlatencymode(bool lowLatencyMode) = 0;
+    virtual BoolOperation Setlowlatencymode(bool lowLatencyMode) = 0;
 
 };
 
@@ -96,16 +94,17 @@ class AppSession : public IAppSession {
 public:
     explicit AppSession(core::FireboltClient& client);
 
-    FireboltOperation<void> Setoutputrefreshrate(RefreshRate rate) ;
+    ~AppSession();
 
-    FireboltOperation<void> Setatmoslock(bool atmosLock) ;
+    BoolOperation Setoutputrefreshrate(RefreshRate rate);
 
-    FireboltOperation<void> Setlowlatencymode(bool lowLatencyMode) ;
+    BoolOperation Setatmoslock(bool atmosLock);
 
-protected:
-    core::FireboltClient& m_client;
+    BoolOperation Setlowlatencymode(bool lowLatencyMode);
 
 private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 

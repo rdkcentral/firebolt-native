@@ -19,16 +19,18 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
+#include <firebolt/common/operations/BoolOperation.h>
+#include <firebolt/common/subscriptions/BoolSubscription.h>
 
 namespace firebolt {
 namespace core {
@@ -37,20 +39,19 @@ namespace presentation {
 using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
+using common::BoolOperation;
+using common::BoolSubscription;
 
 // Primitive type definition
 using FireboltString = std::string;
-
-
 
 class IPresentation {
 public:
     virtual ~IPresentation() = default;
 
-    virtual FireboltOperation<bool> GetFocused() = 0;
+    virtual BoolOperation GetFocused() = 0;
 
-    virtual FireboltSubscription OnFocusedChanged(std::function<void(const bool&, bool cancelled)> listener) = 0;
+    virtual BoolSubscription OnFocusedChanged(std::function<void(bool, bool cancelled)> listener) = 0;
 
 };
 
@@ -59,14 +60,15 @@ class Presentation : public IPresentation {
 public:
     explicit Presentation(core::FireboltClient& client);
 
-    FireboltOperation<bool> GetFocused() override;
+    ~Presentation();
 
-    FireboltSubscription OnFocusedChanged(std::function<void(const bool&, bool cancelled)> listener) override;
+    BoolOperation GetFocused() override;
 
-protected:
-    core::FireboltClient& m_client;
+    BoolSubscription OnFocusedChanged(std::function<void(bool, bool cancelled)> listener) override;
 
 private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 

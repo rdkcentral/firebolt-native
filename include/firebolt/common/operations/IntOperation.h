@@ -16,34 +16,37 @@
  * limitations under the License.
  */
 
-#include "firebolt/common/FireboltObject.h"
+#pragma once
+
+#include <memory>
+#include <functional>
+#include <chrono>
+#include <string>
+
+#include <firebolt/common/FireboltOperation.h>
 
 namespace firebolt {
 namespace common {
 
-FireboltObject::FireboltObject() : m_json(nlohmann::json::object()) {}
+class IntOperation {
+public:
+    explicit IntOperation(FireboltOperation op);
+    ~IntOperation();
 
-std::string FireboltObject::toString() const {
-    return m_json.dump();
-}
+    IntOperation(const IntOperation&) = delete;
+    IntOperation& operator=(const IntOperation&) = delete;
 
-void FireboltObject::fromString(const std::string& payload) {
-    m_json = nlohmann::json::parse(payload);
-}
+    IntOperation(IntOperation&&) noexcept = default;
+    IntOperation& operator=(IntOperation&&) noexcept = default;
 
-bool FireboltObject::has(const std::string& name) const {
-    return m_json.is_object() && m_json.contains(name);
-}
+    int32_t Get(std::chrono::milliseconds timeout = std::chrono::milliseconds(5000));
+    void Then(std::function<void(int32_t)> callback);
+    void OnError(std::function<void(const std::string&)> callback);
 
-FireboltObject FireboltObject::getObject(const std::string& name) const {
-    FireboltObject nested;
-    nested.m_json = m_json.at(name);
-    return nested;
-}
-
-void FireboltObject::setObject(const std::string& name, const FireboltObject& value) {
-    m_json[name] = value.m_json;
-}
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
+};
 
 } // namespace common
 } // namespace firebolt

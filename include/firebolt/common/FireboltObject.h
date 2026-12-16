@@ -20,7 +20,8 @@
 
 #include <string>
 #include <cstdint>
-#include <nlohmann/json.hpp>
+#include <vector>
+#include <memory>
 
 namespace firebolt {
 namespace common {
@@ -28,31 +29,46 @@ namespace common {
 /**
  * @brief JSON utility class that abstracts the JSON library from generated models
  *
- * Internally uses nlohmann::json but provides a type-safe interface that can
+ * Internally uses a JSON library implementation but provides a type-safe interface that can
  * be switched to a different JSON library implementation in the future.
+ * Uses Pimpl pattern to hide implementation details for ABI stability.
+ * No templates at library boundary for ABI compatibility.
  */
 class FireboltObject {
 public:
     FireboltObject();
-    ~FireboltObject() = default;
+    ~FireboltObject();
 
-    /**
-     * @brief Sets a field value in the object
-     * @tparam T Type of the value (string, int, bool, etc.)
-     * @param name Field name
-     * @param value Field value
-     */
-    template<typename T>
-    void set(const std::string& name, const T& value);
+    // Disable copy
+    FireboltObject(const FireboltObject&) = delete;
+    FireboltObject& operator=(const FireboltObject&) = delete;
 
-    /**
-     * @brief Gets a field value from the object
-     * @tparam T Type of the value (string, int, bool, etc.)
-     * @param name Field name
-     * @return Field value
-     */
-    template<typename T>
-    T get(const std::string& name) const;
+    // Enable move
+    FireboltObject(FireboltObject&&) noexcept;
+    FireboltObject& operator=(FireboltObject&&) noexcept;
+
+    // Set overloads
+    void set(const std::string& name, const std::string& value);
+    void set(const std::string& name, int32_t value);
+    void set(const std::string& name, uint32_t value);
+    void set(const std::string& name, int64_t value);
+    void set(const std::string& name, uint64_t value);
+    void set(const std::string& name, bool value);
+    void set(const std::string& name, double value);
+    void set(const std::string& name, const std::vector<std::string>& value);
+
+    // Get overloads
+    std::string get(const std::string& name) const;
+    int32_t getInt32(const std::string& name) const;
+    uint32_t getUint32(const std::string& name) const;
+    int64_t getInt64(const std::string& name) const;
+    uint64_t getUint64(const std::string& name) const;
+    bool getBool(const std::string& name) const;
+    double getDouble(const std::string& name) const;
+    std::vector<std::string> getStringVector(const std::string& name) const;
+
+    // Convenience method for int (maps to int32_t)
+    int getInt(const std::string& name) const;
 
     /**
      * @brief Converts the object to a JSON string
@@ -88,61 +104,9 @@ public:
     void setObject(const std::string& name, const FireboltObject& value);
 
 private:
-    nlohmann::json m_json;
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
-
-// Template implementations
-
-template<typename T>
-void FireboltObject::set(const std::string& name, const T& value) {
-    m_json[name] = value;
-}
-
-template<typename T>
-T FireboltObject::get(const std::string& name) const {
-    return m_json.at(name).get<T>();
-}
-
-// Specializations for common types
-template<>
-inline void FireboltObject::set<std::string>(const std::string& name, const std::string& value) {
-    m_json[name] = value;
-}
-
-template<>
-inline std::string FireboltObject::get<std::string>(const std::string& name) const {
-    return m_json.at(name).get<std::string>();
-}
-
-template<>
-inline void FireboltObject::set<int32_t>(const std::string& name, const int32_t& value) {
-    m_json[name] = value;
-}
-
-template<>
-inline int32_t FireboltObject::get<int32_t>(const std::string& name) const {
-    return m_json.at(name).get<int32_t>();
-}
-
-template<>
-inline void FireboltObject::set<uint64_t>(const std::string& name, const uint64_t& value) {
-    m_json[name] = value;
-}
-
-template<>
-inline uint64_t FireboltObject::get<uint64_t>(const std::string& name) const {
-    return m_json.at(name).get<uint64_t>();
-}
-
-template<>
-inline void FireboltObject::set<bool>(const std::string& name, const bool& value) {
-    m_json[name] = value;
-}
-
-template<>
-inline bool FireboltObject::get<bool>(const std::string& name) const {
-    return m_json.at(name).get<bool>();
-}
 
 } // namespace common
 } // namespace firebolt

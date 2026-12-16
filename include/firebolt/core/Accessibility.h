@@ -18,17 +18,19 @@
 
 #pragma once
 
+#include <chrono>
 #include <functional>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
+#include <memory>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
+#include <firebolt/common/subscriptions/BoolSubscription.h>
 
 namespace firebolt {
 namespace core {
@@ -37,28 +39,55 @@ namespace accessibility {
 using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
+using common::BoolSubscription;
 
 // Primitive type definition
 using FireboltString = std::string;
 
-struct ClosedCaptionsSettings : public FireboltModel<ClosedCaptionsSettings> {
+struct ClosedCaptionsSettings {
     bool enabled;
     std::vector<std::string> preferredLanguages;
 
     void write(FireboltObject& object) const;
-
     void read(const FireboltObject& object);
 };
 
-struct VoiceGuidanceSettings : public FireboltModel<VoiceGuidanceSettings> {
+struct VoiceGuidanceSettings {
     bool enabled;
     double rate;  // Constraints: minimum=0.1, maximum=10
     bool navigationHints;
 
     void write(FireboltObject& object) const;
-
     void read(const FireboltObject& object);
+};
+
+// Custom operation types for complex return types
+class ClosedCaptionsSettingsOperation {
+public:
+    explicit ClosedCaptionsSettingsOperation(FireboltOperation op);
+    ~ClosedCaptionsSettingsOperation();
+
+    ClosedCaptionsSettings Get(std::chrono::milliseconds timeout);
+    void Then(std::function<void(const ClosedCaptionsSettings&)> callback);
+    void OnError(std::function<void(const std::string&)> callback);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
+};
+
+class VoiceGuidanceSettingsOperation {
+public:
+    explicit VoiceGuidanceSettingsOperation(FireboltOperation op);
+    ~VoiceGuidanceSettingsOperation();
+
+    VoiceGuidanceSettings Get(std::chrono::milliseconds timeout);
+    void Then(std::function<void(const VoiceGuidanceSettings&)> callback);
+    void OnError(std::function<void(const std::string&)> callback);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 
@@ -66,49 +95,35 @@ class IAccessibility {
 public:
     virtual ~IAccessibility() = default;
 
-    virtual FireboltOperation<bool> GetAudiodescription() = 0;
+    virtual FireboltOperation GetAudiodescription() = 0;
+    virtual ClosedCaptionsSettingsOperation GetClosedcaptionssettings() = 0;
+    virtual FireboltOperation GetHighcontrastui() = 0;
+    virtual VoiceGuidanceSettingsOperation GetVoiceguidancesettings() = 0;
 
-    virtual FireboltOperation<ClosedCaptionsSettings> GetClosedcaptionssettings() = 0;
-
-    virtual FireboltOperation<bool> GetHighcontrastui() = 0;
-
-    virtual FireboltOperation<VoiceGuidanceSettings> GetVoiceguidancesettings() = 0;
-
-    virtual FireboltSubscription OnAudioDescriptionChanged(std::function<void(const bool&, bool cancelled)> listener) = 0;
-
-    virtual FireboltSubscription OnClosedCaptionsSettingsChanged(std::function<void(const ClosedCaptionsSettings&, bool cancelled)> listener) = 0;
-
-    virtual FireboltSubscription OnHighContrastUIChanged(std::function<void(const bool&, bool cancelled)> listener) = 0;
-
-    virtual FireboltSubscription OnVoiceGuidanceSettingsChanged(std::function<void(const VoiceGuidanceSettings&, bool cancelled)> listener) = 0;
-
+    virtual BoolSubscription OnAudioDescriptionChanged(std::function<void(bool, bool)> listener) = 0;
+    virtual FireboltSubscription OnClosedCaptionsSettingsChanged(std::function<void(const std::string&)> listener) = 0;
+    virtual BoolSubscription OnHighContrastUIChanged(std::function<void(bool, bool)> listener) = 0;
+    virtual FireboltSubscription OnVoiceGuidanceSettingsChanged(std::function<void(const std::string&)> listener) = 0;
 };
-
 
 class Accessibility : public IAccessibility {
 public:
     explicit Accessibility(core::FireboltClient& client);
+    ~Accessibility() = default;
 
-    FireboltOperation<bool> GetAudiodescription() override;
+    FireboltOperation GetAudiodescription() override;
+    ClosedCaptionsSettingsOperation GetClosedcaptionssettings() override;
+    FireboltOperation GetHighcontrastui() override;
+    VoiceGuidanceSettingsOperation GetVoiceguidancesettings() override;
 
-    FireboltOperation<ClosedCaptionsSettings> GetClosedcaptionssettings() override;
-
-    FireboltOperation<bool> GetHighcontrastui() override;
-
-    FireboltOperation<VoiceGuidanceSettings> GetVoiceguidancesettings() override;
-
-    FireboltSubscription OnAudioDescriptionChanged(std::function<void(const bool&, bool cancelled)> listener) override;
-
-    FireboltSubscription OnClosedCaptionsSettingsChanged(std::function<void(const ClosedCaptionsSettings&, bool cancelled)> listener) override;
-
-    FireboltSubscription OnHighContrastUIChanged(std::function<void(const bool&, bool cancelled)> listener) override;
-
-    FireboltSubscription OnVoiceGuidanceSettingsChanged(std::function<void(const VoiceGuidanceSettings&, bool cancelled)> listener) override;
-
-protected:
-    core::FireboltClient& m_client;
+    BoolSubscription OnAudioDescriptionChanged(std::function<void(bool, bool)> listener) override;
+    FireboltSubscription OnClosedCaptionsSettingsChanged(std::function<void(const std::string&)> listener) override;
+    BoolSubscription OnHighContrastUIChanged(std::function<void(bool, bool)> listener) override;
+    FireboltSubscription OnVoiceGuidanceSettingsChanged(std::function<void(const std::string&)> listener) override;
 
 private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 

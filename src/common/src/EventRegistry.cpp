@@ -19,6 +19,9 @@
 #include "firebolt/common/EventRegistry.h"
 #include <thread>
 #include <chrono>
+#include <unordered_map>
+#include <mutex>
+#include <atomic>
 
 namespace firebolt {
 namespace common {
@@ -27,8 +30,16 @@ namespace common {
 // Tracks event, handleId, and recursion depth for safe self-unsubscription
 thread_local ThreadCallbackInfo s_currentCallback = {"", 0, 0};
 
+struct EventRegistry::Impl {
+    mutable std::mutex mutex;
+    std::unordered_map<std::string, SharedSubscription> subscriptions;
+    uint64_t nextHandleId;
+
+    Impl() : nextHandleId(1) {}
+};
+
 EventRegistry::EventRegistry()
-    : m_nextHandleId(1) {
+    : m_impl(std::make_unique<Impl>()) {
 }
 
 EventRegistry::~EventRegistry() {
@@ -40,10 +51,10 @@ bool EventRegistry::AddListener(const std::string& event,
                                 uint64_t requestId,
                                 uint64_t& outHandleId,
                                 uint64_t& outGatewayRequestId) {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::mutex> lock(m_impl->mutex);
 
-    auto it = m_subscriptions.find(event);
-    if (it == m_subscriptions.end()) {
+    auto it = m_impl->subscriptions.find(event);
+    if (it == m_impl->subscriptions.end()) {
         // First listener for this event
         SharedSubscription subscription;
         subscription.listenerCount = 1;
@@ -51,11 +62,11 @@ bool EventRegistry::AddListener(const std::string& event,
         subscription.gatewayRequestId = requestId;
         auto active = std::make_shared<std::atomic<bool>>(true);
         auto inflight = std::make_shared<std::atomic<int>>(0);
-        subscription.callbacks.push_back({m_nextHandleId++, std::move(callback), active, inflight});
+        subscription.callbacks.push_back({m_impl->nextHandleId++, std::move(callback), active, inflight});
 
-        m_subscriptions[event] = subscription;
+        m_impl->subscriptions[event] = subscription;
 
-        outHandleId = m_nextHandleId - 1;
+        outHandleId = m_impl->nextHandleId - 1;
         outGatewayRequestId = subscription.gatewayRequestId;
         return true; // Gateway call needed
     } else {
@@ -64,9 +75,9 @@ bool EventRegistry::AddListener(const std::string& event,
         subscription.listenerCount++;
         auto active = std::make_shared<std::atomic<bool>>(true);
         auto inflight = std::make_shared<std::atomic<int>>(0);
-        subscription.callbacks.push_back({m_nextHandleId++, std::move(callback), active, inflight});
+        subscription.callbacks.push_back({m_impl->nextHandleId++, std::move(callback), active, inflight});
 
-        outHandleId = m_nextHandleId - 1;
+        outHandleId = m_impl->nextHandleId - 1;
         outGatewayRequestId = subscription.gatewayRequestId;
         return false; // No gateway call needed
     }
@@ -80,10 +91,10 @@ bool EventRegistry::RemoveListener(const std::string& event,
     int currentDepth = 0;
 
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
+        std::lock_guard<std::mutex> lock(m_impl->mutex);
 
-        auto it = m_subscriptions.find(event);
-        if (it == m_subscriptions.end()) {
+        auto it = m_impl->subscriptions.find(event);
+        if (it == m_impl->subscriptions.end()) {
             return false; // Event not found
         }
 
@@ -115,7 +126,7 @@ bool EventRegistry::RemoveListener(const std::string& event,
         // If this was the last listener, remove the subscription
         if (subscription.listenerCount == 0) {
             outGatewayRequestId = subscription.gatewayRequestId;
-            m_subscriptions.erase(it);
+            m_impl->subscriptions.erase(it);
         } else {
             // A local-only removal must not trigger a gateway unsubscribe.
             activeToWait.reset();
@@ -146,10 +157,10 @@ void EventRegistry::DeliverEvent(const std::string& event, const std::string& ev
     std::vector<std::pair<std::function<void(const std::string&)>, uint64_t>> callbackSnapshot;
     
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
+        std::lock_guard<std::mutex> lock(m_impl->mutex);
 
-        auto it = m_subscriptions.find(event);
-        if (it == m_subscriptions.end()) {
+        auto it = m_impl->subscriptions.find(event);
+        if (it == m_impl->subscriptions.end()) {
             return; // No listeners for this event
         }
 
@@ -170,10 +181,10 @@ void EventRegistry::DeliverEvent(const std::string& event, const std::string& ev
 
         // Recheck activity and increment counter under mutex immediately before delivery
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
+            std::lock_guard<std::mutex> lock(m_impl->mutex);
 
-            auto it = m_subscriptions.find(event);
-            if (it == m_subscriptions.end()) {
+            auto it = m_impl->subscriptions.find(event);
+            if (it == m_impl->subscriptions.end()) {
                 continue; // Event was removed
             }
 
@@ -220,17 +231,17 @@ void EventRegistry::CancelSubscription(const std::string& event) {
     SharedSubscription cancelledSubscription;
 
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
+        std::lock_guard<std::mutex> lock(m_impl->mutex);
 
-        auto it = m_subscriptions.find(event);
-        if (it == m_subscriptions.end()) {
+        auto it = m_impl->subscriptions.find(event);
+        if (it == m_impl->subscriptions.end()) {
             return; // Event not found
         }
 
         // Detach the subscription from the registry before invoking callbacks
         // This prevents new listeners from joining this subscription during cancellation
         cancelledSubscription = std::move(it->second);
-        m_subscriptions.erase(it);
+        m_impl->subscriptions.erase(it);
 
         // Deactivate all callbacks in the detached subscription
         for (auto& callbackHandle : cancelledSubscription.callbacks) {
@@ -276,15 +287,15 @@ void EventRegistry::CancelAll() {
     std::vector<SharedSubscription> cancelledSubscriptions;
 
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
+        std::lock_guard<std::mutex> lock(m_impl->mutex);
 
         // Detach all subscriptions from the registry before invoking callbacks
         // This prevents new listeners from joining during cancellation
-        cancelledSubscriptions.reserve(m_subscriptions.size());
-        for (auto& [event, subscription] : m_subscriptions) {
+        cancelledSubscriptions.reserve(m_impl->subscriptions.size());
+        for (auto& [event, subscription] : m_impl->subscriptions) {
             cancelledSubscriptions.push_back(std::move(subscription));
         }
-        m_subscriptions.clear();
+        m_impl->subscriptions.clear();
 
         // Collect and deactivate all callbacks from detached subscriptions
         for (auto& subscription : cancelledSubscriptions) {
@@ -325,10 +336,10 @@ void EventRegistry::CancelAll() {
 }
 
 bool EventRegistry::IsHandleActive(const std::string& event, uint64_t handleId) const {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::mutex> lock(m_impl->mutex);
 
-    auto it = m_subscriptions.find(event);
-    if (it == m_subscriptions.end()) {
+    auto it = m_impl->subscriptions.find(event);
+    if (it == m_impl->subscriptions.end()) {
         return false; // Event not found
     }
 
@@ -343,10 +354,10 @@ bool EventRegistry::IsHandleActive(const std::string& event, uint64_t handleId) 
 }
 
 uint64_t EventRegistry::GetGatewayRequestId(const std::string& event) const {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::mutex> lock(m_impl->mutex);
 
-    auto it = m_subscriptions.find(event);
-    if (it == m_subscriptions.end()) {
+    auto it = m_impl->subscriptions.find(event);
+    if (it == m_impl->subscriptions.end()) {
         return 0; // Event not found
     }
 

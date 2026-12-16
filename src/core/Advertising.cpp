@@ -19,6 +19,8 @@
 #include "firebolt/core/Advertising.h"
 
 #include <firebolt/common/FireboltObject.h>
+#include <mutex>
+#include <unordered_map>
 
 namespace firebolt {
 namespace core {
@@ -57,39 +59,83 @@ Lmt LmtFromString(const std::string& str) {
 }
 
 void AdvertisingId::write(FireboltObject& object) const {
-    object.set<std::string>("ifa", ifa);
-    object.set<std::string>("ifa_type", IfaTypeToString(ifa_type));
-    object.set<std::string>("lmt", LmtToString(lmt));
+    object.set("ifa", ifa);
+    object.set("ifa_type", IfaTypeToString(ifa_type));
+    object.set("lmt", LmtToString(lmt));
 }
 
 void AdvertisingId::read(const FireboltObject& object) {
     if (object.has("ifa")) {
-        ifa = object.get<std::string>("ifa");
+        ifa = object.get("ifa");
     }
     if (object.has("ifa_type")) {
-        ifa_type = IfaTypeFromString(object.get<std::string>("ifa_type"));
+        ifa_type = IfaTypeFromString(object.get("ifa_type"));
     }
     if (object.has("lmt")) {
-        lmt = LmtFromString(object.get<std::string>("lmt"));
+        lmt = LmtFromString(object.get("lmt"));
     }
 }
 
+// AdvertisingIdOperation implementation
+struct AdvertisingIdOperation::Impl {
+    FireboltOperation op;
 
+    explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
 
+    AdvertisingId parseAdvertisingId(const std::string& json) const {
+        AdvertisingId result;
+        FireboltObject obj;
+        obj.fromString(json);
+        result.read(obj);
+        return result;
+    }
+};
 
-firebolt::core::advertising::Advertising::Advertising(core::FireboltClient& client)
-    : m_client(client)
-{
+AdvertisingIdOperation::AdvertisingIdOperation(FireboltOperation op)
+    : m_impl(std::make_unique<Impl>(std::move(op))) {
 }
 
-FireboltOperation<AdvertisingId> firebolt::core::advertising::Advertising::Advertisingid()
-{
-    return m_client.Send<AdvertisingId>("advertising.advertisingId", FireboltObject{});
+AdvertisingIdOperation::~AdvertisingIdOperation() = default;
+
+AdvertisingId AdvertisingIdOperation::Get(std::chrono::milliseconds timeout) {
+    std::string json = m_impl->op.Get(timeout);
+    return m_impl->parseAdvertisingId(json);
+}
+
+void AdvertisingIdOperation::Then(std::function<void(const AdvertisingId&)> callback) {
+    m_impl->op.Then([callback, this](const std::string& json) {
+        AdvertisingId result = m_impl->parseAdvertisingId(json);
+        callback(result);
+    });
+}
+
+struct Advertising::Impl {
+    core::FireboltClient* client;
+
+    explicit Impl(core::FireboltClient* c) : client(c) {}
+};
+
+Advertising::Advertising(core::FireboltClient& client)
+    : m_impl(std::make_unique<Impl>(&client)) {
+}
+
+AdvertisingIdOperation Advertising::Advertisingid() {
+    return AdvertisingIdOperation(m_impl->client->Send("advertising.advertisingId", "{}"));
 }
 
 IAdvertising& GetAdvertisingHandle(core::FireboltClient& client)
 {
-    return static_cast<IAdvertising&>(client.GetInterface<Advertising>());
+    // Module manages its own instances, keyed by client pointer
+    static std::unordered_map<FireboltClient*, std::unique_ptr<Advertising>> instances;
+    static std::mutex mutex;
+    
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = instances.find(&client);
+    if (it == instances.end()) {
+        auto [newIt, _] = instances.emplace(&client, std::make_unique<Advertising>(client));
+        it = newIt;
+    }
+    return *it->second;
 }
 
 

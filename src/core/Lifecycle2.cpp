@@ -19,12 +19,20 @@
 #include "firebolt/core/Lifecycle2.h"
 
 #include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/FireboltOperation.h>
+#include <firebolt/common/operations/BoolOperation.h>
+#include <firebolt/common/operations/StringOperation.h>
+#include <mutex>
+#include <unordered_map>
 
 namespace firebolt {
 namespace core {
 namespace lifecycle2 {
 
 using common::FireboltObject;
+using common::FireboltOperation;
+using common::BoolOperation;
+using common::StringOperation;
 
 std::string LifecycleStateToString(LifecycleState value) {
     switch (value) {
@@ -67,58 +75,74 @@ CloseType CloseTypeFromString(const std::string& str) {
 }
 
 void StateChangedEvent::write(FireboltObject& object) const {
-    object.set<std::string>("oldState", LifecycleStateToString(oldState));
-    object.set<std::string>("newState", LifecycleStateToString(newState));
+    object.set("oldState", LifecycleStateToString(oldState));
+    object.set("newState", LifecycleStateToString(newState));
 }
 
 void StateChangedEvent::read(const FireboltObject& object) {
     if (object.has("oldState")) {
-        oldState = LifecycleStateFromString(object.get<std::string>("oldState"));
+        oldState = LifecycleStateFromString(object.get("oldState"));
     }
     if (object.has("newState")) {
-        newState = LifecycleStateFromString(object.get<std::string>("newState"));
+        newState = LifecycleStateFromString(object.get("newState"));
     }
 }
 
 void firebolt::core::lifecycle2::CloseParams::write(FireboltObject& object) const {
-    object.set<std::string>("type", CloseTypeToString(type));
+    object.set("type", CloseTypeToString(type));
 }
 
 void firebolt::core::lifecycle2::CloseParams::read(const FireboltObject& object) {
     if (object.has("type")) {
-        type = CloseTypeFromString(object.get<std::string>("type"));
+        type = CloseTypeFromString(object.get("type"));
     }
 }
 
+struct Lifecycle2::Impl {
+    core::FireboltClient* client;
 
+    explicit Impl(core::FireboltClient* c) : client(c) {}
+};
 
 firebolt::core::lifecycle2::Lifecycle2::Lifecycle2(core::FireboltClient& client)
-    : m_client(client)
+    : m_impl(std::make_unique<Impl>(&client))
 {
 }
 
-FireboltOperation<void> firebolt::core::lifecycle2::Lifecycle2::Close(CloseType type)
+firebolt::core::lifecycle2::Lifecycle2::~Lifecycle2() = default;
+
+BoolOperation firebolt::core::lifecycle2::Lifecycle2::Close(CloseType type)
 {
     FireboltObject request;
-    request.set<std::string>("type", CloseTypeToString(type));
-    return m_client.Send<void>("lifecycle2.close", request);
+    request.set("type", CloseTypeToString(type));
+    return BoolOperation(m_impl->client->Send("lifecycle2.close", request.toString()));
 }
 
-FireboltOperation<std::string> firebolt::core::lifecycle2::Lifecycle2::State()
+StringOperation firebolt::core::lifecycle2::Lifecycle2::State()
 {
-    return m_client.Send<std::string>("lifecycle2.state", FireboltObject{});
+    return StringOperation(m_impl->client->Send("lifecycle2.state", "{}"));
 }
 
-FireboltSubscription firebolt::core::lifecycle2::Lifecycle2::OnStateChanged(std::function<void(const StateChangedEvent&, bool cancelled)> listener)
+FireboltSubscription firebolt::core::lifecycle2::Lifecycle2::OnStateChanged(std::function<void(const std::string&, bool cancelled)> listener)
 {
-    return m_client.Subscribe<StateChangedEvent>("lifecycle2.onStateChanged", [listener](const StateChangedEvent& value, bool cancelled) {
-        listener(value, cancelled);
+    return m_impl->client->Subscribe("lifecycle2.onStateChanged", [listener](const std::string& value) {
+        listener(value, false);
     });
 }
 
 ILifecycle2& GetLifecycle2Handle(core::FireboltClient& client)
 {
-    return static_cast<ILifecycle2&>(client.GetInterface<Lifecycle2>());
+    // Module manages its own instances, keyed by client pointer
+    static std::unordered_map<FireboltClient*, std::unique_ptr<Lifecycle2>> instances;
+    static std::mutex mutex;
+    
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = instances.find(&client);
+    if (it == instances.end()) {
+        auto [newIt, _] = instances.emplace(&client, std::make_unique<Lifecycle2>(client));
+        it = newIt;
+    }
+    return *it->second;
 }
 
 

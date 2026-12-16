@@ -19,51 +19,70 @@
 #include "firebolt/core/Stats.h"
 
 #include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/FireboltOperation.h>
+#include <mutex>
+#include <unordered_map>
 
 namespace firebolt {
 namespace core {
 namespace stats {
 
 using common::FireboltObject;
+using common::FireboltOperation;
 
 void MemoryUsage::write(FireboltObject& object) const {
-    object.set<uint64_t>("userMemoryUsed", userMemoryUsed);
-    object.set<uint64_t>("userMemoryLimit", userMemoryLimit);
-    object.set<uint64_t>("gpuMemoryUsed", gpuMemoryUsed);
-    object.set<uint64_t>("gpuMemoryLimit", gpuMemoryLimit);
+    object.set("userMemoryUsed", userMemoryUsed);
+    object.set("userMemoryLimit", userMemoryLimit);
+    object.set("gpuMemoryUsed", gpuMemoryUsed);
+    object.set("gpuMemoryLimit", gpuMemoryLimit);
 }
 
 void MemoryUsage::read(const FireboltObject& object) {
     if (object.has("userMemoryUsed")) {
-        userMemoryUsed = object.get<uint64_t>("userMemoryUsed");
+        userMemoryUsed = object.getUint64("userMemoryUsed");
     }
     if (object.has("userMemoryLimit")) {
-        userMemoryLimit = object.get<uint64_t>("userMemoryLimit");
+        userMemoryLimit = object.getUint64("userMemoryLimit");
     }
     if (object.has("gpuMemoryUsed")) {
-        gpuMemoryUsed = object.get<uint64_t>("gpuMemoryUsed");
+        gpuMemoryUsed = object.getUint64("gpuMemoryUsed");
     }
     if (object.has("gpuMemoryLimit")) {
-        gpuMemoryLimit = object.get<uint64_t>("gpuMemoryLimit");
+        gpuMemoryLimit = object.getUint64("gpuMemoryLimit");
     }
 }
 
+struct Stats::Impl {
+    core::FireboltClient* client;
 
-
+    explicit Impl(core::FireboltClient* c) : client(c) {}
+};
 
 firebolt::core::stats::Stats::Stats(core::FireboltClient& client)
-    : m_client(client)
+    : m_impl(std::make_unique<Impl>(&client))
 {
 }
 
-FireboltOperation<MemoryUsage> firebolt::core::stats::Stats::GetMemoryusage()
+firebolt::core::stats::Stats::~Stats() = default;
+
+FireboltOperation firebolt::core::stats::Stats::GetMemoryusage()
 {
-    return m_client.Send<MemoryUsage>("stats.memoryUsage", FireboltObject{});
+    return m_impl->client->Send("stats.memoryUsage", "{}");
 }
 
 IStats& GetStatsHandle(core::FireboltClient& client)
 {
-    return static_cast<IStats&>(client.GetInterface<Stats>());
+    // Module manages its own instances, keyed by client pointer
+    static std::unordered_map<FireboltClient*, std::unique_ptr<Stats>> instances;
+    static std::mutex mutex;
+    
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = instances.find(&client);
+    if (it == instances.end()) {
+        auto [newIt, _] = instances.emplace(&client, std::make_unique<Stats>(client));
+        it = newIt;
+    }
+    return *it->second;
 }
 
 

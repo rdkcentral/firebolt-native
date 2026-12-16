@@ -27,197 +27,197 @@ namespace nrdp {
 using common::FireboltObject;
 
 void Interface::write(FireboltObject& object) const {
-    object.set<std::string>("name", name);
-    object.set<std::string>("type", type);
-    object.set<std::string>("protocol", protocol);
-    object.set<bool>("enabled", enabled);
-    object.set<bool>("connected", connected);
-    object.set<bool>("preferred", preferred);
+    object.set("name", name);
+    object.set("type", type);
+    object.set("protocol", protocol);
+    object.set("enabled", enabled);
+    object.set("connected", connected);
+    object.set("preferred", preferred);
 }
 
 void Interface::read(const FireboltObject& object) {
     if (object.has("name")) {
-        name = object.get<std::string>("name");
+        name = object.get("name");
     }
     if (object.has("type")) {
-        type = object.get<std::string>("type");
+        type = object.get("type");
     }
     if (object.has("protocol")) {
-        protocol = object.get<std::string>("protocol");
+        protocol = object.get("protocol");
     }
     if (object.has("enabled")) {
-        enabled = object.get<bool>("enabled");
+        enabled = object.getBool("enabled");
     }
     if (object.has("connected")) {
-        connected = object.get<bool>("connected");
+        connected = object.getBool("connected");
     }
     if (object.has("preferred")) {
-        preferred = object.get<bool>("preferred");
+        preferred = object.getBool("preferred");
     }
 }
 
 void InterfaceConfigParams::write(FireboltObject& object) const {
-    object.set<std::string>("interfaceName", interfaceName);
+    object.set("interfaceName", interfaceName);
 }
 
 void InterfaceConfigParams::read(const FireboltObject& object) {
     if (object.has("interfaceName")) {
-        interfaceName = object.get<std::string>("interfaceName");
+        interfaceName = object.get("interfaceName");
     }
 }
 void InterfaceStatisticsParams::write(FireboltObject& object) const {
-    object.set<std::string>("interfaceName", interfaceName);
+    object.set("interfaceName", interfaceName);
 }
 
 void InterfaceStatisticsParams::read(const FireboltObject& object) {
     if (object.has("interfaceName")) {
-        interfaceName = object.get<std::string>("interfaceName");
+        interfaceName = object.get("interfaceName");
     }
 }
 void InterfaceDetailsParams::write(FireboltObject& object) const {
-    object.set<std::string>("interfaceName", interfaceName);
+    object.set("interfaceName", interfaceName);
 }
 
 void InterfaceDetailsParams::read(const FireboltObject& object) {
     if (object.has("interfaceName")) {
-        interfaceName = object.get<std::string>("interfaceName");
+        interfaceName = object.get("interfaceName");
     }
 }
 
 void InterfaceConfigResult::write(FireboltObject& object) const {
-    object.set<std::string>("ipv4Address", ipv4Address);
-    object.set<std::vector<std::string>>("ipv4DNSAddresses", ipv4DNSAddresses);
-    object.set<std::vector<std::string>>("ipv6Addresses", ipv6Addresses);
-    object.set<std::vector<std::string>>("ipv6DNSAddresses", ipv6DNSAddresses);
+    object.set("ipv4Address", ipv4Address);
+    object.set("ipv4DNSAddresses", ipv4DNSAddresses);
+    object.set("ipv6Addresses", ipv6Addresses);
+    object.set("ipv6DNSAddresses", ipv6DNSAddresses);
 }
 
 void InterfaceConfigResult::read(const FireboltObject& object) {
     if (object.has("ipv4Address")) {
-        ipv4Address = object.get<std::string>("ipv4Address");
+        ipv4Address = object.get("ipv4Address");
     }
     if (object.has("ipv4DNSAddresses")) {
-        ipv4DNSAddresses = object.get<std::vector<std::string>>("ipv4DNSAddresses");
+        ipv4DNSAddresses = object.getStringVector("ipv4DNSAddresses");
     }
     if (object.has("ipv6Addresses")) {
-        ipv6Addresses = object.get<std::vector<std::string>>("ipv6Addresses");
+        ipv6Addresses = object.getStringVector("ipv6Addresses");
     }
     if (object.has("ipv6DNSAddresses")) {
-        ipv6DNSAddresses = object.get<std::vector<std::string>>("ipv6DNSAddresses");
+        ipv6DNSAddresses = object.getStringVector("ipv6DNSAddresses");
     }
 }
 void InterfaceStatisticsResultInterfaceStats::write(FireboltObject& object) const {
-    object.set<int64_t>("txPackets", txPackets);
-    object.set<int64_t>("txError", txError);
-    object.set<int64_t>("txDropped", txDropped);
-    object.set<int64_t>("txFifoErrors", txFifoErrors);
-    object.set<int64_t>("txCarrierErrors", txCarrierErrors);
-    object.set<int64_t>("rxPackets", rxPackets);
-    object.set<int64_t>("rxError", rxError);
-    object.set<int64_t>("rxDropped", rxDropped);
-    object.set<int64_t>("rxFifoErrors", rxFifoErrors);
-    object.set<int64_t>("rxFrameErrors", rxFrameErrors);
-    object.set<int64_t>("linkTxBitRate", linkTxBitRate);
-    object.set<int64_t>("linkRxBitRate", linkRxBitRate);
+    object.set("txPackets", txPackets);
+    object.set("txError", txError);
+    object.set("txDropped", txDropped);
+    object.set("txFifoErrors", txFifoErrors);
+    object.set("txCarrierErrors", txCarrierErrors);
+    object.set("rxPackets", rxPackets);
+    object.set("rxError", rxError);
+    object.set("rxDropped", rxDropped);
+    object.set("rxFifoErrors", rxFifoErrors);
+    object.set("rxFrameErrors", rxFrameErrors);
+    object.set("linkTxBitRate", linkTxBitRate);
+    object.set("linkRxBitRate", linkRxBitRate);
 }
 
 void InterfaceStatisticsResultInterfaceStats::read(const FireboltObject& object) {
     if (object.has("txPackets")) {
-        txPackets = object.get<int64_t>("txPackets");
+        txPackets = object.getInt64("txPackets");
     }
     if (object.has("txError")) {
-        txError = object.get<int64_t>("txError");
+        txError = object.getInt64("txError");
     }
     if (object.has("txDropped")) {
-        txDropped = object.get<int64_t>("txDropped");
+        txDropped = object.getInt64("txDropped");
     }
     if (object.has("txFifoErrors")) {
-        txFifoErrors = object.get<int64_t>("txFifoErrors");
+        txFifoErrors = object.getInt64("txFifoErrors");
     }
     if (object.has("txCarrierErrors")) {
-        txCarrierErrors = object.get<int64_t>("txCarrierErrors");
+        txCarrierErrors = object.getInt64("txCarrierErrors");
     }
     if (object.has("rxPackets")) {
-        rxPackets = object.get<int64_t>("rxPackets");
+        rxPackets = object.getInt64("rxPackets");
     }
     if (object.has("rxError")) {
-        rxError = object.get<int64_t>("rxError");
+        rxError = object.getInt64("rxError");
     }
     if (object.has("rxDropped")) {
-        rxDropped = object.get<int64_t>("rxDropped");
+        rxDropped = object.getInt64("rxDropped");
     }
     if (object.has("rxFifoErrors")) {
-        rxFifoErrors = object.get<int64_t>("rxFifoErrors");
+        rxFifoErrors = object.getInt64("rxFifoErrors");
     }
     if (object.has("rxFrameErrors")) {
-        rxFrameErrors = object.get<int64_t>("rxFrameErrors");
+        rxFrameErrors = object.getInt64("rxFrameErrors");
     }
     if (object.has("linkTxBitRate")) {
-        linkTxBitRate = object.get<int64_t>("linkTxBitRate");
+        linkTxBitRate = object.getInt64("linkTxBitRate");
     }
     if (object.has("linkRxBitRate")) {
-        linkRxBitRate = object.get<int64_t>("linkRxBitRate");
+        linkRxBitRate = object.getInt64("linkRxBitRate");
     }
 }
 
 void InterfaceStatisticsResultWirelessStats::write(FireboltObject& object) const {
-    object.set<int64_t>("wirelessFrequency", wirelessFrequency);
-    object.set<int64_t>("wirelessQuality", wirelessQuality);
-    object.set<std::string>("wirelessSignal", wirelessSignal);
-    object.set<int64_t>("wirelessTxBitrate", wirelessTxBitrate);
-    object.set<int64_t>("wirelessRxBitrate", wirelessRxBitrate);
-    object.set<int64_t>("wirelessInactiveTime", wirelessInactiveTime);
-    object.set<int64_t>("wirelessRxBytes", wirelessRxBytes);
-    object.set<int64_t>("wirelessRxPackets", wirelessRxPackets);
-    object.set<int64_t>("wirelessRxDropped", wirelessRxDropped);
-    object.set<int64_t>("wirelessTxBytes", wirelessTxBytes);
-    object.set<int64_t>("wirelessTxPackets", wirelessTxPackets);
-    object.set<int64_t>("wirelessTxRetries", wirelessTxRetries);
-    object.set<int64_t>("wirelessTxFailed", wirelessTxFailed);
-    object.set<int64_t>("wirelessExpectedThroughput", wirelessExpectedThroughput);
+    object.set("wirelessFrequency", wirelessFrequency);
+    object.set("wirelessQuality", wirelessQuality);
+    object.set("wirelessSignal", wirelessSignal);
+    object.set("wirelessTxBitrate", wirelessTxBitrate);
+    object.set("wirelessRxBitrate", wirelessRxBitrate);
+    object.set("wirelessInactiveTime", wirelessInactiveTime);
+    object.set("wirelessRxBytes", wirelessRxBytes);
+    object.set("wirelessRxPackets", wirelessRxPackets);
+    object.set("wirelessRxDropped", wirelessRxDropped);
+    object.set("wirelessTxBytes", wirelessTxBytes);
+    object.set("wirelessTxPackets", wirelessTxPackets);
+    object.set("wirelessTxRetries", wirelessTxRetries);
+    object.set("wirelessTxFailed", wirelessTxFailed);
+    object.set("wirelessExpectedThroughput", wirelessExpectedThroughput);
 }
 
 void InterfaceStatisticsResultWirelessStats::read(const FireboltObject& object) {
     if (object.has("wirelessFrequency")) {
-        wirelessFrequency = object.get<int64_t>("wirelessFrequency");
+        wirelessFrequency = object.getInt64("wirelessFrequency");
     }
     if (object.has("wirelessQuality")) {
-        wirelessQuality = object.get<int64_t>("wirelessQuality");
+        wirelessQuality = object.getInt64("wirelessQuality");
     }
     if (object.has("wirelessSignal")) {
-        wirelessSignal = object.get<std::string>("wirelessSignal");
+        wirelessSignal = object.get("wirelessSignal");
     }
     if (object.has("wirelessTxBitrate")) {
-        wirelessTxBitrate = object.get<int64_t>("wirelessTxBitrate");
+        wirelessTxBitrate = object.getInt64("wirelessTxBitrate");
     }
     if (object.has("wirelessRxBitrate")) {
-        wirelessRxBitrate = object.get<int64_t>("wirelessRxBitrate");
+        wirelessRxBitrate = object.getInt64("wirelessRxBitrate");
     }
     if (object.has("wirelessInactiveTime")) {
-        wirelessInactiveTime = object.get<int64_t>("wirelessInactiveTime");
+        wirelessInactiveTime = object.getInt64("wirelessInactiveTime");
     }
     if (object.has("wirelessRxBytes")) {
-        wirelessRxBytes = object.get<int64_t>("wirelessRxBytes");
+        wirelessRxBytes = object.getInt64("wirelessRxBytes");
     }
     if (object.has("wirelessRxPackets")) {
-        wirelessRxPackets = object.get<int64_t>("wirelessRxPackets");
+        wirelessRxPackets = object.getInt64("wirelessRxPackets");
     }
     if (object.has("wirelessRxDropped")) {
-        wirelessRxDropped = object.get<int64_t>("wirelessRxDropped");
+        wirelessRxDropped = object.getInt64("wirelessRxDropped");
     }
     if (object.has("wirelessTxBytes")) {
-        wirelessTxBytes = object.get<int64_t>("wirelessTxBytes");
+        wirelessTxBytes = object.getInt64("wirelessTxBytes");
     }
     if (object.has("wirelessTxPackets")) {
-        wirelessTxPackets = object.get<int64_t>("wirelessTxPackets");
+        wirelessTxPackets = object.getInt64("wirelessTxPackets");
     }
     if (object.has("wirelessTxRetries")) {
-        wirelessTxRetries = object.get<int64_t>("wirelessTxRetries");
+        wirelessTxRetries = object.getInt64("wirelessTxRetries");
     }
     if (object.has("wirelessTxFailed")) {
-        wirelessTxFailed = object.get<int64_t>("wirelessTxFailed");
+        wirelessTxFailed = object.getInt64("wirelessTxFailed");
     }
     if (object.has("wirelessExpectedThroughput")) {
-        wirelessExpectedThroughput = object.get<int64_t>("wirelessExpectedThroughput");
+        wirelessExpectedThroughput = object.getInt64("wirelessExpectedThroughput");
     }
 }
 
@@ -243,92 +243,92 @@ void InterfaceStatisticsResult::read(const FireboltObject& object) {
     }
 }
 void InterfaceDetailsResult::write(FireboltObject& object) const {
-    object.set<std::string>("name", name);
+    object.set("name", name);
     if (ssid.has_value()) {
-        object.set<std::string>("ssid", ssid.value());
+        object.set("ssid", ssid.value());
     }
     if (bssid.has_value()) {
-        object.set<std::string>("bssid", bssid.value());
+        object.set("bssid", bssid.value());
     }
 }
 
 void InterfaceDetailsResult::read(const FireboltObject& object) {
     if (object.has("name")) {
-        name = object.get<std::string>("name");
+        name = object.get("name");
     }
     if (object.has("ssid")) {
-        ssid = object.get<std::string>("ssid");
+        ssid = object.get("ssid");
     }
     if (object.has("bssid")) {
-        bssid = object.get<std::string>("bssid");
+        bssid = object.get("bssid");
     }
 }
 
 void InterfaceStatusChangedPayload::write(FireboltObject& object) const {
-    object.set<std::string>("name", name);
-    object.set<bool>("enabled", enabled);
-    object.set<bool>("connected", connected);
-    object.set<bool>("preferred", preferred);
+    object.set("name", name);
+    object.set("enabled", enabled);
+    object.set("connected", connected);
+    object.set("preferred", preferred);
 }
 
 void InterfaceStatusChangedPayload::read(const FireboltObject& object) {
     if (object.has("name")) {
-        name = object.get<std::string>("name");
+        name = object.get("name");
     }
     if (object.has("enabled")) {
-        enabled = object.get<bool>("enabled");
+        enabled = object.getBool("enabled");
     }
     if (object.has("connected")) {
-        connected = object.get<bool>("connected");
+        connected = object.getBool("connected");
     }
     if (object.has("preferred")) {
-        preferred = object.get<bool>("preferred");
+        preferred = object.getBool("preferred");
     }
 }
 void InterfaceConfigChangedPayload::write(FireboltObject& object) const {
-    object.set<std::string>("interfaceName", interfaceName);
-    object.set<std::string>("ipv4Address", ipv4Address);
-    object.set<std::vector<std::string>>("ipv4DNSAddresses", ipv4DNSAddresses);
-    object.set<std::vector<std::string>>("ipv6Addresses", ipv6Addresses);
-    object.set<std::vector<std::string>>("ipv6DNSAddresses", ipv6DNSAddresses);
+    object.set("interfaceName", interfaceName);
+    object.set("ipv4Address", ipv4Address);
+    object.set("ipv4DNSAddresses", ipv4DNSAddresses);
+    object.set("ipv6Addresses", ipv6Addresses);
+    object.set("ipv6DNSAddresses", ipv6DNSAddresses);
 }
 
 void InterfaceConfigChangedPayload::read(const FireboltObject& object) {
     if (object.has("interfaceName")) {
-        interfaceName = object.get<std::string>("interfaceName");
+        interfaceName = object.get("interfaceName");
     }
     if (object.has("ipv4Address")) {
-        ipv4Address = object.get<std::string>("ipv4Address");
+        ipv4Address = object.get("ipv4Address");
     }
     if (object.has("ipv4DNSAddresses")) {
-        ipv4DNSAddresses = object.get<std::vector<std::string>>("ipv4DNSAddresses");
+        ipv4DNSAddresses = object.getStringVector("ipv4DNSAddresses");
     }
     if (object.has("ipv6Addresses")) {
-        ipv6Addresses = object.get<std::vector<std::string>>("ipv6Addresses");
+        ipv6Addresses = object.getStringVector("ipv6Addresses");
     }
     if (object.has("ipv6DNSAddresses")) {
-        ipv6DNSAddresses = object.get<std::vector<std::string>>("ipv6DNSAddresses");
+        ipv6DNSAddresses = object.getStringVector("ipv6DNSAddresses");
     }
 }
 void InterfaceDetailsChangedPayload::write(FireboltObject& object) const {
-    object.set<std::string>("name", name);
+    object.set("name", name);
     if (ssid.has_value()) {
-        object.set<std::string>("ssid", ssid.value());
+        object.set("ssid", ssid.value());
     }
     if (bssid.has_value()) {
-        object.set<std::string>("bssid", bssid.value());
+        object.set("bssid", bssid.value());
     }
 }
 
 void InterfaceDetailsChangedPayload::read(const FireboltObject& object) {
     if (object.has("name")) {
-        name = object.get<std::string>("name");
+        name = object.get("name");
     }
     if (object.has("ssid")) {
-        ssid = object.get<std::string>("ssid");
+        ssid = object.get("ssid");
     }
     if (object.has("bssid")) {
-        bssid = object.get<std::string>("bssid");
+        bssid = object.get("bssid");
     }
 }
 
@@ -350,21 +350,21 @@ FireboltOperation<std::vector<Interface>> firebolt::extension::nrdp::NRDP::Inter
 FireboltOperation<InterfaceConfigResult> firebolt::extension::nrdp::NRDP::Interfaceconfig(std::string interfaceName)
 {
     FireboltObject request;
-    request.set<std::string>("interfaceName", interfaceName);
+    request.set("interfaceName", interfaceName);
     return m_client.Send<InterfaceConfigResult>("nrdp.interfaceConfig", request);
 }
 
 FireboltOperation<InterfaceStatisticsResult> firebolt::extension::nrdp::NRDP::Interfacestatistics(std::string interfaceName)
 {
     FireboltObject request;
-    request.set<std::string>("interfaceName", interfaceName);
+    request.set("interfaceName", interfaceName);
     return m_client.Send<InterfaceStatisticsResult>("nrdp.interfaceStatistics", request);
 }
 
 FireboltOperation<InterfaceDetailsResult> firebolt::extension::nrdp::NRDP::Interfacedetails(std::string interfaceName)
 {
     FireboltObject request;
-    request.set<std::string>("interfaceName", interfaceName);
+    request.set("interfaceName", interfaceName);
     return m_client.Send<InterfaceDetailsResult>("nrdp.interfaceDetails", request);
 }
 

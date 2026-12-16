@@ -19,16 +19,19 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
+#include <firebolt/common/operations/BoolOperation.h>
+#include <firebolt/common/subscriptions/BoolSubscription.h>
+#include <firebolt/common/subscriptions/StringArraySubscription.h>
 
 namespace firebolt {
 namespace core {
@@ -37,10 +40,12 @@ namespace audiooutput {
 using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
+using common::BoolOperation;
+using common::BoolSubscription;
 
 // Primitive type definition
 using FireboltString = std::string;
+using common::StringArraySubscription;
 
 enum class AudioPort {
     Speakers,  // Built-in speakers
@@ -58,13 +63,13 @@ class IAudioOutput {
 public:
     virtual ~IAudioOutput() = default;
 
-    virtual FireboltOperation<std::vector<AudioPort>> GetConnectedports() = 0;
+    virtual FireboltOperation GetConnectedports() = 0;
 
-    virtual FireboltOperation<bool> GetPassthrough() = 0;
+    virtual BoolOperation GetPassthrough() = 0;
 
-    virtual FireboltSubscription OnConnectedPortsChanged(std::function<void(const std::vector<AudioPort>&, bool cancelled)> listener) = 0;
+    virtual StringArraySubscription OnConnectedPortsChanged(std::function<void(const std::vector<std::string>&, bool)> listener) = 0;
 
-    virtual FireboltSubscription OnPassthroughChanged(std::function<void(const bool&, bool cancelled)> listener) = 0;
+    virtual BoolSubscription OnPassthroughChanged(std::function<void(bool, bool)> listener) = 0;
 
 };
 
@@ -73,18 +78,19 @@ class AudioOutput : public IAudioOutput {
 public:
     explicit AudioOutput(core::FireboltClient& client);
 
-    FireboltOperation<std::vector<AudioPort>> GetConnectedports() override;
+    ~AudioOutput();
 
-    FireboltOperation<bool> GetPassthrough() override;
+    FireboltOperation GetConnectedports() override;
 
-    FireboltSubscription OnConnectedPortsChanged(std::function<void(const std::vector<AudioPort>&, bool cancelled)> listener) override;
+    BoolOperation GetPassthrough() override;
 
-    FireboltSubscription OnPassthroughChanged(std::function<void(const bool&, bool cancelled)> listener) override;
+    StringArraySubscription OnConnectedPortsChanged(std::function<void(const std::vector<std::string>&, bool)> listener) override;
 
-protected:
-    core::FireboltClient& m_client;
+    BoolSubscription OnPassthroughChanged(std::function<void(bool, bool)> listener) override;
 
 private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 

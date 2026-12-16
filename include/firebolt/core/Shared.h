@@ -19,13 +19,13 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
@@ -37,7 +37,6 @@ namespace shared {
 using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
 
 // Primitive type definition
 using FireboltString = std::string;
@@ -63,10 +62,11 @@ class Shared : public IShared {
 public:
     explicit Shared(core::FireboltClient& client);
 
-protected:
-    core::FireboltClient& m_client;
+    ~Shared();
 
 private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 

@@ -19,16 +19,17 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
+#include <firebolt/common/subscriptions/UInt64Subscription.h>
 
 namespace firebolt {
 namespace core {
@@ -37,7 +38,7 @@ namespace texttospeech {
 using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
+using common::UInt64Subscription;
 
 // Primitive type definition
 using FireboltString = std::string;
@@ -62,7 +63,7 @@ enum class SpeechState {
 std::string SpeechStateToString(SpeechState value);
 SpeechState SpeechStateFromString(const std::string& str);
 
-struct SpeakResult : public FireboltModel<SpeakResult> {
+struct SpeakResult {
     uint64_t speechid;
     TtsStatus status;
     bool success;
@@ -72,7 +73,7 @@ struct SpeakResult : public FireboltModel<SpeakResult> {
     void read(const FireboltObject& object);
 };
 
-struct StatusResult : public FireboltModel<StatusResult> {
+struct StatusResult {
     TtsStatus status;
     bool success;
 
@@ -81,7 +82,7 @@ struct StatusResult : public FireboltModel<StatusResult> {
     void read(const FireboltObject& object);
 };
 
-struct SpeechStateResult : public FireboltModel<SpeechStateResult> {
+struct SpeechStateResult {
     SpeechState speechstate;
     TtsStatus status;
     bool success;
@@ -91,7 +92,7 @@ struct SpeechStateResult : public FireboltModel<SpeechStateResult> {
     void read(const FireboltObject& object);
 };
 
-struct VoicesResult : public FireboltModel<VoicesResult> {
+struct VoicesResult {
     std::vector<std::string> voices;
     TtsStatus status;
     bool success;
@@ -101,42 +102,42 @@ struct VoicesResult : public FireboltModel<VoicesResult> {
     void read(const FireboltObject& object);
 };
 
-struct SpeakParams : public FireboltModel<SpeakParams> {
+struct SpeakParams {
     std::string text;
 
     void write(FireboltObject& object) const;
 
     void read(const FireboltObject& object);
 };
-struct PauseParams : public FireboltModel<PauseParams> {
+struct PauseParams {
     uint64_t speechid;
 
     void write(FireboltObject& object) const;
 
     void read(const FireboltObject& object);
 };
-struct ResumeParams : public FireboltModel<ResumeParams> {
+struct ResumeParams {
     uint64_t speechid;
 
     void write(FireboltObject& object) const;
 
     void read(const FireboltObject& object);
 };
-struct CancelParams : public FireboltModel<CancelParams> {
+struct CancelParams {
     uint64_t speechid;
 
     void write(FireboltObject& object) const;
 
     void read(const FireboltObject& object);
 };
-struct GetSpeechStateParams : public FireboltModel<GetSpeechStateParams> {
+struct GetSpeechStateParams {
     uint64_t speechid;
 
     void write(FireboltObject& object) const;
 
     void read(const FireboltObject& object);
 };
-struct ListVoicesParams : public FireboltModel<ListVoicesParams> {
+struct ListVoicesParams {
     std::optional<std::string> language;
 
     void write(FireboltObject& object) const;
@@ -149,33 +150,33 @@ class ITextToSpeech {
 public:
     virtual ~ITextToSpeech() = default;
 
-    virtual FireboltOperation<SpeakResult> Speak(std::string text) = 0;
+    virtual FireboltOperation Speak(std::string text) = 0;
 
-    virtual FireboltOperation<StatusResult> Pause(uint64_t speechid) = 0;
+    virtual FireboltOperation Pause(uint64_t speechid) = 0;
 
-    virtual FireboltOperation<StatusResult> Resume(uint64_t speechid) = 0;
+    virtual FireboltOperation Resume(uint64_t speechid) = 0;
 
-    virtual FireboltOperation<StatusResult> Cancel(uint64_t speechid) = 0;
+    virtual FireboltOperation Cancel(uint64_t speechid) = 0;
 
-    virtual FireboltOperation<SpeechStateResult> Getspeechstate(uint64_t speechid) = 0;
+    virtual FireboltOperation Getspeechstate(uint64_t speechid) = 0;
 
-    virtual FireboltOperation<VoicesResult> Listvoices(std::optional<std::string> language = std::nullopt) = 0;
+    virtual FireboltOperation Listvoices(std::optional<std::string> language = std::nullopt) = 0;
 
-    virtual FireboltSubscription OnWillSpeak(std::function<void(const uint64_t&, bool cancelled)> listener) = 0;
+    virtual UInt64Subscription OnWillSpeak(std::function<void(uint64_t, bool)> listener) = 0;
 
-    virtual FireboltSubscription OnSpeechStart(std::function<void(const uint64_t&, bool cancelled)> listener) = 0;
+    virtual UInt64Subscription OnSpeechStart(std::function<void(uint64_t, bool)> listener) = 0;
 
-    virtual FireboltSubscription OnSpeechPause(std::function<void(const uint64_t&, bool cancelled)> listener) = 0;
+    virtual UInt64Subscription OnSpeechPause(std::function<void(uint64_t, bool)> listener) = 0;
 
-    virtual FireboltSubscription OnSpeechResume(std::function<void(const uint64_t&, bool cancelled)> listener) = 0;
+    virtual UInt64Subscription OnSpeechResume(std::function<void(uint64_t, bool)> listener) = 0;
 
-    virtual FireboltSubscription OnSpeechComplete(std::function<void(const uint64_t&, bool cancelled)> listener) = 0;
+    virtual UInt64Subscription OnSpeechComplete(std::function<void(uint64_t, bool)> listener) = 0;
 
-    virtual FireboltSubscription OnSpeechInterrupted(std::function<void(const uint64_t&, bool cancelled)> listener) = 0;
+    virtual UInt64Subscription OnSpeechInterrupted(std::function<void(uint64_t, bool)> listener) = 0;
 
-    virtual FireboltSubscription OnNetworkError(std::function<void(const uint64_t&, bool cancelled)> listener) = 0;
+    virtual UInt64Subscription OnNetworkError(std::function<void(uint64_t, bool)> listener) = 0;
 
-    virtual FireboltSubscription OnPlaybackError(std::function<void(const uint64_t&, bool cancelled)> listener) = 0;
+    virtual UInt64Subscription OnPlaybackError(std::function<void(uint64_t, bool)> listener) = 0;
 
 };
 
@@ -184,38 +185,39 @@ class TextToSpeech : public ITextToSpeech {
 public:
     explicit TextToSpeech(core::FireboltClient& client);
 
-    FireboltOperation<SpeakResult> Speak(std::string text) ;
+    ~TextToSpeech();
 
-    FireboltOperation<StatusResult> Pause(uint64_t speechid) ;
+    FireboltOperation Speak(std::string text);
 
-    FireboltOperation<StatusResult> Resume(uint64_t speechid) ;
+    FireboltOperation Pause(uint64_t speechid);
 
-    FireboltOperation<StatusResult> Cancel(uint64_t speechid) ;
+    FireboltOperation Resume(uint64_t speechid);
 
-    FireboltOperation<SpeechStateResult> Getspeechstate(uint64_t speechid) ;
+    FireboltOperation Cancel(uint64_t speechid);
 
-    FireboltOperation<VoicesResult> Listvoices(std::optional<std::string> language = std::nullopt) ;
+    FireboltOperation Getspeechstate(uint64_t speechid);
 
-    FireboltSubscription OnWillSpeak(std::function<void(const uint64_t&, bool cancelled)> listener) override;
+    FireboltOperation Listvoices(std::optional<std::string> language = std::nullopt);
 
-    FireboltSubscription OnSpeechStart(std::function<void(const uint64_t&, bool cancelled)> listener) override;
+    UInt64Subscription OnWillSpeak(std::function<void(uint64_t, bool)> listener) override;
 
-    FireboltSubscription OnSpeechPause(std::function<void(const uint64_t&, bool cancelled)> listener) override;
+    UInt64Subscription OnSpeechStart(std::function<void(uint64_t, bool)> listener) override;
 
-    FireboltSubscription OnSpeechResume(std::function<void(const uint64_t&, bool cancelled)> listener) override;
+    UInt64Subscription OnSpeechPause(std::function<void(uint64_t, bool)> listener) override;
 
-    FireboltSubscription OnSpeechComplete(std::function<void(const uint64_t&, bool cancelled)> listener) override;
+    UInt64Subscription OnSpeechResume(std::function<void(uint64_t, bool)> listener) override;
 
-    FireboltSubscription OnSpeechInterrupted(std::function<void(const uint64_t&, bool cancelled)> listener) override;
+    UInt64Subscription OnSpeechComplete(std::function<void(uint64_t, bool)> listener) override;
 
-    FireboltSubscription OnNetworkError(std::function<void(const uint64_t&, bool cancelled)> listener) override;
+    UInt64Subscription OnSpeechInterrupted(std::function<void(uint64_t, bool)> listener) override;
 
-    FireboltSubscription OnPlaybackError(std::function<void(const uint64_t&, bool cancelled)> listener) override;
+    UInt64Subscription OnNetworkError(std::function<void(uint64_t, bool)> listener) override;
 
-protected:
-    core::FireboltClient& m_client;
+    UInt64Subscription OnPlaybackError(std::function<void(uint64_t, bool)> listener) override;
 
 private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 

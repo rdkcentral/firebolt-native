@@ -19,13 +19,13 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
@@ -37,12 +37,11 @@ namespace stats {
 using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
 
 // Primitive type definition
 using FireboltString = std::string;
 
-struct MemoryUsage : public FireboltModel<MemoryUsage> {
+struct MemoryUsage {
     uint64_t userMemoryUsed;
     uint64_t userMemoryLimit;
     uint64_t gpuMemoryUsed;
@@ -58,7 +57,7 @@ class IStats {
 public:
     virtual ~IStats() = default;
 
-    virtual FireboltOperation<MemoryUsage> GetMemoryusage() = 0;
+    virtual FireboltOperation GetMemoryusage() = 0;
 
 };
 
@@ -67,12 +66,13 @@ class Stats : public IStats {
 public:
     explicit Stats(core::FireboltClient& client);
 
-    FireboltOperation<MemoryUsage> GetMemoryusage() override;
+    ~Stats();
 
-protected:
-    core::FireboltClient& m_client;
+    FireboltOperation GetMemoryusage() override;
 
 private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 

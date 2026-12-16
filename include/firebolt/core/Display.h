@@ -18,17 +18,20 @@
 
 #pragma once
 
+#include <chrono>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
+#include <firebolt/common/operations/BoolOperation.h>
+#include <firebolt/common/operations/StringOperation.h>
 
 namespace firebolt {
 namespace core {
@@ -37,7 +40,8 @@ namespace display {
 using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
+using common::BoolOperation;
+using common::StringOperation;
 
 // Primitive type definition
 using FireboltString = std::string;
@@ -62,22 +66,49 @@ enum class VideoResolution {
 std::string VideoResolutionToString(VideoResolution value);
 VideoResolution VideoResolutionFromString(const std::string& str);
 
-struct PhysicalSize : public FireboltModel<PhysicalSize> {
+struct PhysicalSize {
     uint64_t width;
     uint64_t height;
 
     void write(FireboltObject& object) const;
-
     void read(const FireboltObject& object);
 };
 
-struct Resolution : public FireboltModel<Resolution> {
+struct Resolution {
     uint64_t width;
     uint64_t height;
 
     void write(FireboltObject& object) const;
-
     void read(const FireboltObject& object);
+};
+
+// Custom operation types for complex return types
+class PhysicalSizeOperation {
+public:
+    explicit PhysicalSizeOperation(FireboltOperation op);
+    ~PhysicalSizeOperation();
+
+    PhysicalSize Get(std::chrono::milliseconds timeout);
+    void Then(std::function<void(const PhysicalSize&)> callback);
+    void OnError(std::function<void(const std::string&)> callback);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
+};
+
+class MaxResolutionOperation {
+public:
+    explicit MaxResolutionOperation(FireboltOperation op);
+    ~MaxResolutionOperation();
+
+    Resolution Get(std::chrono::milliseconds timeout);
+    void Then(std::function<void(const Resolution&)> callback);
+    void OnError(std::function<void(const std::string&)> callback);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 
@@ -85,13 +116,13 @@ class IDisplay {
 public:
     virtual ~IDisplay() = default;
 
-    virtual FireboltOperation<PhysicalSize> Size() = 0;
+    virtual PhysicalSizeOperation Size() = 0;
 
-    virtual FireboltOperation<Resolution> Maxresolution() = 0;
+    virtual MaxResolutionOperation Maxresolution() = 0;
 
-    virtual FireboltOperation<std::string> Edid() = 0;
+    virtual StringOperation Edid() = 0;
 
-    virtual FireboltOperation<bool> Connected() = 0;
+    virtual BoolOperation Connected() = 0;
 
 };
 
@@ -100,18 +131,19 @@ class Display : public IDisplay {
 public:
     explicit Display(core::FireboltClient& client);
 
-    FireboltOperation<PhysicalSize> Size() ;
+    ~Display();
 
-    FireboltOperation<Resolution> Maxresolution() ;
+    PhysicalSizeOperation Size();
 
-    FireboltOperation<std::string> Edid() ;
+    MaxResolutionOperation Maxresolution();
 
-    FireboltOperation<bool> Connected() ;
+    StringOperation Edid();
 
-protected:
-    core::FireboltClient& m_client;
+    BoolOperation Connected();
 
 private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 

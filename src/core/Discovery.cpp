@@ -19,6 +19,8 @@
 #include "firebolt/core/Discovery.h"
 
 #include <firebolt/common/FireboltObject.h>
+#include <mutex>
+#include <unordered_map>
 
 namespace firebolt {
 namespace core {
@@ -41,99 +43,126 @@ EntityType EntityTypeFromString(const std::string& str) {
 }
 
 void firebolt::core::discovery::WatchedParams::write(FireboltObject& object) const {
-    object.set<std::string>("entityId", entityId);
+    object.set("entityId", entityId);
     if (progress.has_value()) {
-        object.set<double>("progress", progress.value());
+        object.set("progress", progress.value());
     }
     if (completed.has_value()) {
-        object.set<bool>("completed", completed.value());
+        object.set("completed", completed.value());
     }
     if (watchedOn.has_value()) {
-        object.set<std::string>("watchedOn", watchedOn.value());
+        object.set("watchedOn", watchedOn.value());
     }
     if (agePolicy.has_value()) {
-        object.set<std::string>("agePolicy", shared::AgePolicyToString(agePolicy.value()));
+        object.set("agePolicy", shared::AgePolicyToString(agePolicy.value()));
     }
 }
 
 void firebolt::core::discovery::WatchedParams::read(const FireboltObject& object) {
     if (object.has("entityId")) {
-        entityId = object.get<std::string>("entityId");
+        entityId = object.get("entityId");
     }
     if (object.has("progress")) {
-        progress = object.get<double>("progress");
+        progress = object.getDouble("progress");
     }
     if (object.has("completed")) {
-        completed = object.get<bool>("completed");
+        completed = object.getBool("completed");
     }
     if (object.has("watchedOn")) {
-        watchedOn = object.get<std::string>("watchedOn");
+        watchedOn = object.get("watchedOn");
     }
     if (object.has("agePolicy")) {
-        agePolicy = shared::AgePolicyFromString(object.get<std::string>("agePolicy"));
+        agePolicy = shared::AgePolicyFromString(object.get("agePolicy"));
     }
 }
+
 void firebolt::core::discovery::WatchedParamsV2::write(FireboltObject& object) const {
     firebolt::core::discovery::WatchedParams::write(object);
-    object.set<std::string>("entityId", entityId);
+    object.set("entityId", entityId);
     if (entityType.has_value()) {
-        object.set<std::string>("entityType", EntityTypeToString(entityType.value()));
+        object.set("entityType", EntityTypeToString(entityType.value()));
     }
     if (progress.has_value()) {
-        object.set<double>("progress", progress.value());
+        object.set("progress", progress.value());
     }
     if (completed.has_value()) {
-        object.set<bool>("completed", completed.value());
+        object.set("completed", completed.value());
     }
     if (watchedOn.has_value()) {
-        object.set<std::string>("watchedOn", watchedOn.value());
+        object.set("watchedOn", watchedOn.value());
     }
     if (agePolicy.has_value()) {
-        object.set<std::string>("agePolicy", shared::AgePolicyToString(agePolicy.value()));
+        object.set("agePolicy", shared::AgePolicyToString(agePolicy.value()));
     }
 }
 
 void firebolt::core::discovery::WatchedParamsV2::read(const FireboltObject& object) {
     firebolt::core::discovery::WatchedParams::read(object);
     if (object.has("entityId")) {
-        entityId = object.get<std::string>("entityId");
+        entityId = object.get("entityId");
     }
     if (object.has("entityType")) {
-        entityType = EntityTypeFromString(object.get<std::string>("entityType"));
+        entityType = EntityTypeFromString(object.get("entityType"));
     }
     if (object.has("progress")) {
-        progress = object.get<double>("progress");
+        progress = object.getDouble("progress");
     }
     if (object.has("completed")) {
-        completed = object.get<bool>("completed");
+        completed = object.getBool("completed");
     }
     if (object.has("watchedOn")) {
-        watchedOn = object.get<std::string>("watchedOn");
+        watchedOn = object.get("watchedOn");
     }
     if (object.has("agePolicy")) {
-        agePolicy = shared::AgePolicyFromString(object.get<std::string>("agePolicy"));
+        agePolicy = shared::AgePolicyFromString(object.get("agePolicy"));
     }
 }
 
+struct Discovery::Impl {
+    core::FireboltClient* client;
 
+    explicit Impl(core::FireboltClient* c) : client(c) {}
+};
 
 firebolt::core::discovery::Discovery::Discovery(core::FireboltClient& client)
-    : m_client(client)
-{
+    : m_impl(std::make_unique<Impl>(&client)) {
 }
 
-FireboltOperation<void> firebolt::core::discovery::Discovery::Watched(const WatchedParams& params)
-{
+firebolt::core::discovery::Discovery::~Discovery() = default;
+
+FireboltOperation firebolt::core::discovery::Discovery::Watched(const WatchedParams& params) {
     FireboltObject request;
     params.write(request);
-    return m_client.Send<void>("discovery.watched", request);
+    return m_impl->client->Send("discovery.watched", request.toString());
 }
 
-IDiscovery& GetDiscoveryHandle(core::FireboltClient& client)
-{
-    return static_cast<IDiscovery&>(client.GetInterface<Discovery>());
+IDiscovery& GetDiscoveryHandle(core::FireboltClient& client) {
+    // Module manages its own instances, keyed by client pointer
+    static std::unordered_map<FireboltClient*, std::unique_ptr<Discovery>> instances;
+    static std::mutex mutex;
+    
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = instances.find(&client);
+    if (it == instances.end()) {
+        auto [newIt, _] = instances.emplace(&client, std::make_unique<Discovery>(client));
+        it = newIt;
+    }
+    return *it->second;
 }
 
+IDiscoveryV2& GetDiscoveryV2Handle(core::FireboltClient& client) {
+    // Module manages its own instances, keyed by client pointer
+    static std::unordered_map<FireboltClient*, std::unique_ptr<DiscoveryV2>> instances;
+    static std::mutex mutex;
+    
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = instances.find(&client);
+    if (it == instances.end()) {
+        auto [newIt, _] = instances.emplace(&client, std::make_unique<DiscoveryV2>(client));
+        it = newIt;
+    }
+    return *it->second;
+}
 
 } // namespace discovery
 } // namespace core

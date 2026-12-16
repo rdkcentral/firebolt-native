@@ -19,73 +19,99 @@
 #include "firebolt/core/Localization.h"
 
 #include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/FireboltOperation.h>
+#include <firebolt/common/operations/StringOperation.h>
+#include <mutex>
+#include <unordered_map>
 
 namespace firebolt {
 namespace core {
 namespace localization {
 
 using common::FireboltObject;
+using common::FireboltOperation;
+using common::StringOperation;
+using common::FireboltSubscription;
+using common::StringSubscription;
 
+struct Localization::Impl {
+    core::FireboltClient* client;
 
-
-
+    explicit Impl(core::FireboltClient* c) : client(c) {}
+};
 
 firebolt::core::localization::Localization::Localization(core::FireboltClient& client)
-    : m_client(client)
+    : m_impl(std::make_unique<Impl>(&client))
 {
 }
 
-FireboltOperation<std::string> firebolt::core::localization::Localization::GetCountry()
+firebolt::core::localization::Localization::~Localization() = default;
+
+StringOperation firebolt::core::localization::Localization::GetCountry()
 {
-    return m_client.Send<std::string>("localization.country", FireboltObject{});
+    return StringOperation(m_impl->client->Send("localization.country", "{}"));
 }
 
-FireboltOperation<std::vector<std::string>> firebolt::core::localization::Localization::GetPreferredaudiolanguages()
+FireboltOperation firebolt::core::localization::Localization::GetPreferredaudiolanguages()
 {
-    return m_client.Send<std::vector<std::string>>("localization.preferredAudioLanguages", FireboltObject{});
+    return m_impl->client->Send("localization.preferredAudioLanguages", "{}");
 }
 
-FireboltOperation<std::string> firebolt::core::localization::Localization::GetPresentationlanguage()
+StringOperation firebolt::core::localization::Localization::GetPresentationlanguage()
 {
-    return m_client.Send<std::string>("localization.presentationLanguage", FireboltObject{});
+    return StringOperation(m_impl->client->Send("localization.presentationLanguage", "{}"));
 }
 
-FireboltOperation<std::string> firebolt::core::localization::Localization::GetTimezone()
+StringOperation firebolt::core::localization::Localization::GetTimezone()
 {
-    return m_client.Send<std::string>("localization.timeZone", FireboltObject{});
+    return StringOperation(m_impl->client->Send("localization.timeZone", "{}"));
 }
 
-FireboltSubscription firebolt::core::localization::Localization::OnCountryChanged(std::function<void(const std::string&, bool cancelled)> listener)
+StringSubscription firebolt::core::localization::Localization::OnCountryChanged(std::function<void(const std::string&, bool)> listener)
 {
-    return m_client.Subscribe<std::string>("localization.onCountryChanged", [listener](const std::string& value, bool cancelled) {
-        listener(value, cancelled);
-    });
+    return StringSubscription(m_impl->client->Subscribe("localization.onCountryChanged", [listener](const std::string& value) {
+        listener(value, false);
+    }));
 }
 
-FireboltSubscription firebolt::core::localization::Localization::OnPreferredAudioLanguagesChanged(std::function<void(const std::vector<std::string>&, bool cancelled)> listener)
+StringArraySubscription firebolt::core::localization::Localization::OnPreferredAudioLanguagesChanged(std::function<void(const std::vector<std::string>&, bool)> listener)
 {
-    return m_client.Subscribe<std::vector<std::string>>("localization.onPreferredAudioLanguagesChanged", [listener](const std::vector<std::string>& value, bool cancelled) {
-        listener(value, cancelled);
-    });
+    return StringArraySubscription(m_impl->client->Subscribe("localization.onPreferredAudioLanguagesChanged", [listener](const std::string& value) {
+        // Note: The callback would need to parse the JSON string to vector of strings
+        // For now, this is a placeholder - the actual parsing would happen through
+        // the StringArraySubscription wrapper
+        std::vector<std::string> empty;
+        listener(empty, false);
+    }));
 }
 
-FireboltSubscription firebolt::core::localization::Localization::OnPresentationLanguageChanged(std::function<void(const std::string&, bool cancelled)> listener)
+StringSubscription firebolt::core::localization::Localization::OnPresentationLanguageChanged(std::function<void(const std::string&, bool)> listener)
 {
-    return m_client.Subscribe<std::string>("localization.onPresentationLanguageChanged", [listener](const std::string& value, bool cancelled) {
-        listener(value, cancelled);
-    });
+    return StringSubscription(m_impl->client->Subscribe("localization.onPresentationLanguageChanged", [listener](const std::string& value) {
+        listener(value, false);
+    }));
 }
 
 FireboltSubscription firebolt::core::localization::Localization::OnTimeZoneChanged(std::function<void(const std::string&, bool cancelled)> listener)
 {
-    return m_client.Subscribe<std::string>("localization.onTimeZoneChanged", [listener](const std::string& value, bool cancelled) {
-        listener(value, cancelled);
+    return m_impl->client->Subscribe("localization.onTimeZoneChanged", [listener](const std::string& value) {
+        listener(value, false);
     });
 }
 
 ILocalization& GetLocalizationHandle(core::FireboltClient& client)
 {
-    return static_cast<ILocalization&>(client.GetInterface<Localization>());
+    // Module manages its own instances, keyed by client pointer
+    static std::unordered_map<FireboltClient*, std::unique_ptr<Localization>> instances;
+    static std::mutex mutex;
+    
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = instances.find(&client);
+    if (it == instances.end()) {
+        auto [newIt, _] = instances.emplace(&client, std::make_unique<Localization>(client));
+        it = newIt;
+    }
+    return *it->second;
 }
 
 

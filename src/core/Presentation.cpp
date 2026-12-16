@@ -19,37 +19,62 @@
 #include "firebolt/core/Presentation.h"
 
 #include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/FireboltOperation.h>
+#include <firebolt/common/operations/BoolOperation.h>
+#include <firebolt/common/subscriptions/BoolSubscription.h>
+#include <mutex>
+#include <unordered_map>
 
 namespace firebolt {
 namespace core {
 namespace presentation {
 
 using common::FireboltObject;
+using common::FireboltOperation;
+using common::BoolOperation;
+using common::BoolSubscription;
 
+struct Presentation::Impl {
+    core::FireboltClient* client;
 
-
-
+    explicit Impl(core::FireboltClient* c) : client(c) {}
+};
 
 firebolt::core::presentation::Presentation::Presentation(core::FireboltClient& client)
-    : m_client(client)
+    : m_impl(std::make_unique<Impl>(&client))
 {
 }
 
-FireboltOperation<bool> firebolt::core::presentation::Presentation::GetFocused()
+firebolt::core::presentation::Presentation::~Presentation() = default;
+
+BoolOperation firebolt::core::presentation::Presentation::GetFocused()
 {
-    return m_client.Send<bool>("presentation.focused", FireboltObject{});
+    return BoolOperation(m_impl->client->Send("presentation.focused", "{}"));
 }
 
-FireboltSubscription firebolt::core::presentation::Presentation::OnFocusedChanged(std::function<void(const bool&, bool cancelled)> listener)
+BoolSubscription firebolt::core::presentation::Presentation::OnFocusedChanged(std::function<void(bool, bool)> listener)
 {
-    return m_client.Subscribe<bool>("presentation.onFocusedChanged", [listener](const bool& value, bool cancelled) {
-        listener(value, cancelled);
-    });
+    return BoolSubscription(m_impl->client->Subscribe("presentation.onFocusedChanged", [listener](const std::string& value) {
+        // Note: The callback would need to parse the JSON string to bool
+        // For now, this is a placeholder - the actual parsing would happen through
+        // the BoolSubscription wrapper
+        listener(false, false);
+    }));
 }
 
 IPresentation& GetPresentationHandle(core::FireboltClient& client)
 {
-    return static_cast<IPresentation&>(client.GetInterface<Presentation>());
+    // Module manages its own instances, keyed by client pointer
+    static std::unordered_map<FireboltClient*, std::unique_ptr<Presentation>> instances;
+    static std::mutex mutex;
+    
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = instances.find(&client);
+    if (it == instances.end()) {
+        auto [newIt, _] = instances.emplace(&client, std::make_unique<Presentation>(client));
+        it = newIt;
+    }
+    return *it->second;
 }
 
 

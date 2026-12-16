@@ -23,9 +23,9 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <memory>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
@@ -38,7 +38,6 @@ namespace discovery {
 using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
 
 // Primitive type definition
 using FireboltString = std::string;
@@ -51,7 +50,7 @@ enum class EntityType {
 std::string EntityTypeToString(EntityType value);
 EntityType EntityTypeFromString(const std::string& str);
 
-struct WatchedParams : public FireboltModel<WatchedParams> {
+struct WatchedParams {
     std::string entityId;
     std::optional<double> progress;
     std::optional<bool> completed;
@@ -59,14 +58,13 @@ struct WatchedParams : public FireboltModel<WatchedParams> {
     std::optional<shared::AgePolicy> agePolicy;
 
     void write(FireboltObject& object) const;
-
     void read(const FireboltObject& object);
 };
+
 struct WatchedParamsV2 : public WatchedParams {
     std::optional<EntityType> entityType;
 
     void write(FireboltObject& object) const;
-
     void read(const FireboltObject& object);
 };
 
@@ -75,40 +73,52 @@ class IDiscovery {
 public:
     virtual ~IDiscovery() = default;
 
-    virtual FireboltOperation<void> Watched(const WatchedParams& params) = 0;
-
+    virtual FireboltOperation Watched(const WatchedParams& params) = 0;
 };
+
 class IDiscoveryV2 : public IDiscovery {
 public:
     virtual ~IDiscoveryV2() = default;
 
-    virtual FireboltOperation<void> WatchedV2(const WatchedParamsV2& params) = 0;
-
+    virtual FireboltOperation WatchedV2(const WatchedParamsV2& params) = 0;
 };
 
 
 class Discovery : public IDiscovery {
 public:
     explicit Discovery(core::FireboltClient& client);
+    ~Discovery();
 
-    FireboltOperation<void> Watched(const WatchedParams& params) ;
+    // Disable copy
+    Discovery(const Discovery&) = delete;
+    Discovery& operator=(const Discovery&) = delete;
 
-protected:
-    core::FireboltClient& m_client;
+    // Enable move
+    Discovery(Discovery&&) noexcept = default;
+    Discovery& operator=(Discovery&&) noexcept = default;
+
+    FireboltOperation Watched(const WatchedParams& params);
 
 private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
+
 class DiscoveryV2 : public Discovery, virtual public IDiscoveryV2 {
 public:
     explicit DiscoveryV2(core::FireboltClient& client);
+    ~DiscoveryV2() = default;
 
-    FireboltOperation<void> Watched(const WatchedParams& params) override;
+    // Disable copy
+    DiscoveryV2(const DiscoveryV2&) = delete;
+    DiscoveryV2& operator=(const DiscoveryV2&) = delete;
 
-    FireboltOperation<void> WatchedV2(const WatchedParamsV2& params);
+    // Enable move
+    DiscoveryV2(DiscoveryV2&&) noexcept = default;
+    DiscoveryV2& operator=(DiscoveryV2&&) noexcept = default;
 
-protected:
-
-private:
+    FireboltOperation Watched(const WatchedParams& params) override;
+    FireboltOperation WatchedV2(const WatchedParamsV2& params);
 };
 
 

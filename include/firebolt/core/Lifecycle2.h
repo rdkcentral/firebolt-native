@@ -19,16 +19,18 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
+#include <firebolt/common/operations/BoolOperation.h>
+#include <firebolt/common/operations/StringOperation.h>
 
 namespace firebolt {
 namespace core {
@@ -37,7 +39,8 @@ namespace lifecycle2 {
 using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
+using common::BoolOperation;
+using common::StringOperation;
 
 // Primitive type definition
 using FireboltString = std::string;
@@ -64,20 +67,18 @@ enum class CloseType {
 std::string CloseTypeToString(CloseType value);
 CloseType CloseTypeFromString(const std::string& str);
 
-struct StateChangedEvent : public FireboltModel<StateChangedEvent> {
+struct StateChangedEvent {
     LifecycleState oldState;
     LifecycleState newState;
 
     void write(FireboltObject& object) const;
-
     void read(const FireboltObject& object);
 };
 
-struct CloseParams : public FireboltModel<CloseParams> {
+struct CloseParams {
     CloseType type;
 
     void write(FireboltObject& object) const;
-
     void read(const FireboltObject& object);
 };
 
@@ -86,11 +87,11 @@ class ILifecycle2 {
 public:
     virtual ~ILifecycle2() = default;
 
-    virtual FireboltOperation<void> Close(CloseType type) = 0;
+    virtual BoolOperation Close(CloseType type) = 0;
 
-    virtual FireboltOperation<std::string> State() = 0;
+    virtual StringOperation State() = 0;
 
-    virtual FireboltSubscription OnStateChanged(std::function<void(const StateChangedEvent&, bool cancelled)> listener) = 0;
+    virtual FireboltSubscription OnStateChanged(std::function<void(const std::string&, bool cancelled)> listener) = 0;
 
 };
 
@@ -99,16 +100,17 @@ class Lifecycle2 : public ILifecycle2 {
 public:
     explicit Lifecycle2(core::FireboltClient& client);
 
-    FireboltOperation<void> Close(CloseType type) ;
+    ~Lifecycle2();
 
-    FireboltOperation<std::string> State() ;
+    BoolOperation Close(CloseType type);
 
-    FireboltSubscription OnStateChanged(std::function<void(const StateChangedEvent&, bool cancelled)> listener) override;
+    StringOperation State();
 
-protected:
-    core::FireboltClient& m_client;
+    FireboltSubscription OnStateChanged(std::function<void(const std::string&, bool cancelled)> listener) override;
 
 private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 

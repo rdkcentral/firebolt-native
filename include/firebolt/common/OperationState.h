@@ -38,6 +38,7 @@ public:
     bool Cancel() override;
     uint64_t GetRequestId() const override;
     std::string Get(std::chrono::milliseconds timeout) override;
+    std::string GetResponse() const override;
     void Complete(const std::string& response) override;
 
 private:

@@ -19,57 +19,79 @@
 #include "firebolt/core/Window.h"
 
 #include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/FireboltOperation.h>
+#include <mutex>
+#include <unordered_map>
 
 namespace firebolt {
 namespace core {
 namespace window {
 
 using common::FireboltObject;
+using common::FireboltOperation;
+
+struct Window::Impl {
+    core::FireboltClient* client;
+
+    explicit Impl(core::FireboltClient* c) : client(c) {}
+};
 
 
 void firebolt::core::window::AddKeyInterceptsParams::write(FireboltObject& object) const {
-    object.set<std::vector<std::string>>("keys", keys);
+    object.set("keys", keys);
 }
 
 void firebolt::core::window::AddKeyInterceptsParams::read(const FireboltObject& object) {
     if (object.has("keys")) {
-        keys = object.get<std::vector<std::string>>("keys");
+        keys = object.getStringVector("keys");
     }
 }
 void firebolt::core::window::RemoveKeyInterceptsParams::write(FireboltObject& object) const {
-    object.set<std::vector<std::string>>("keys", keys);
+    object.set("keys", keys);
 }
 
 void firebolt::core::window::RemoveKeyInterceptsParams::read(const FireboltObject& object) {
     if (object.has("keys")) {
-        keys = object.get<std::vector<std::string>>("keys");
+        keys = object.getStringVector("keys");
     }
 }
 
 
 
 firebolt::core::window::Window::Window(core::FireboltClient& client)
-    : m_client(client)
+    : m_impl(std::make_unique<Impl>(&client))
 {
 }
 
-FireboltOperation<void> firebolt::core::window::Window::Addkeyintercepts(std::vector<std::string> keys)
+firebolt::core::window::Window::~Window() = default;
+
+FireboltOperation firebolt::core::window::Window::Addkeyintercepts(std::vector<std::string> keys)
 {
     FireboltObject request;
-    request.set<std::vector<std::string>>("keys", keys);
-    return m_client.Send<void>("window.addKeyIntercepts", request);
+    request.set("keys", keys);
+    return m_impl->client->Send("window.addKeyIntercepts", request.toString());
 }
 
-FireboltOperation<void> firebolt::core::window::Window::Removekeyintercepts(std::vector<std::string> keys)
+FireboltOperation firebolt::core::window::Window::Removekeyintercepts(std::vector<std::string> keys)
 {
     FireboltObject request;
-    request.set<std::vector<std::string>>("keys", keys);
-    return m_client.Send<void>("window.removeKeyIntercepts", request);
+    request.set("keys", keys);
+    return m_impl->client->Send("window.removeKeyIntercepts", request.toString());
 }
 
 IWindow& GetWindowHandle(core::FireboltClient& client)
 {
-    return static_cast<IWindow&>(client.GetInterface<Window>());
+    // Module manages its own instances, keyed by client pointer
+    static std::unordered_map<FireboltClient*, std::unique_ptr<Window>> instances;
+    static std::mutex mutex;
+    
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = instances.find(&client);
+    if (it == instances.end()) {
+        auto [newIt, _] = instances.emplace(&client, std::make_unique<Window>(client));
+        it = newIt;
+    }
+    return *it->second;
 }
 
 

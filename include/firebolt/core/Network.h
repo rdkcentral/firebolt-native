@@ -19,16 +19,19 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
+#include <firebolt/common/operations/BoolOperation.h>
+#include <firebolt/common/operations/StringOperation.h>
+#include <firebolt/common/subscriptions/BoolSubscription.h>
 
 namespace firebolt {
 namespace core {
@@ -37,7 +40,9 @@ namespace network {
 using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
+using common::BoolOperation;
+using common::StringOperation;
+using common::BoolSubscription;
 
 // Primitive type definition
 using FireboltString = std::string;
@@ -51,7 +56,7 @@ enum class InterfaceType {
 std::string InterfaceTypeToString(InterfaceType value);
 InterfaceType InterfaceTypeFromString(const std::string& str);
 
-struct WiFiSignalQuality : public FireboltModel<WiFiSignalQuality> {
+struct WiFiSignalQuality {
     uint64_t strength;
     uint64_t snr;
 
@@ -65,13 +70,13 @@ class INetwork {
 public:
     virtual ~INetwork() = default;
 
-    virtual FireboltOperation<bool> GetConnected() = 0;
+    virtual BoolOperation GetConnected() = 0;
 
-    virtual FireboltOperation<std::string> GetConnectedinterfacetype() = 0;
+    virtual StringOperation GetConnectedinterfacetype() = 0;
 
-    virtual FireboltOperation<WiFiSignalQuality> GetWifisignalquality() = 0;
+    virtual FireboltOperation GetWifisignalquality() = 0;
 
-    virtual FireboltSubscription OnConnectedChanged(std::function<void(const bool&, bool cancelled)> listener) = 0;
+    virtual BoolSubscription OnConnectedChanged(std::function<void(bool, bool cancelled)> listener) = 0;
 
 };
 
@@ -80,18 +85,19 @@ class Network : public INetwork {
 public:
     explicit Network(core::FireboltClient& client);
 
-    FireboltOperation<bool> GetConnected() override;
+    ~Network();
 
-    FireboltOperation<std::string> GetConnectedinterfacetype() override;
+    BoolOperation GetConnected() override;
 
-    FireboltOperation<WiFiSignalQuality> GetWifisignalquality() override;
+    StringOperation GetConnectedinterfacetype() override;
 
-    FireboltSubscription OnConnectedChanged(std::function<void(const bool&, bool cancelled)> listener) override;
+    FireboltOperation GetWifisignalquality() override;
 
-protected:
-    core::FireboltClient& m_client;
+    BoolSubscription OnConnectedChanged(std::function<void(bool, bool cancelled)> listener) override;
 
 private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 

@@ -19,12 +19,18 @@
 #include "firebolt/core/AppSession.h"
 
 #include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/FireboltOperation.h>
+#include <firebolt/common/operations/BoolOperation.h>
+#include <mutex>
+#include <unordered_map>
 
 namespace firebolt {
 namespace core {
 namespace appsession {
 
 using common::FireboltObject;
+using common::FireboltOperation;
+using common::BoolOperation;
 
 std::string RefreshRateToString(RefreshRate value) {
     switch (value) {
@@ -53,64 +59,80 @@ RefreshRate RefreshRateFromString(const std::string& str) {
 }
 
 void firebolt::core::appsession::SetOutputRefreshRateParams::write(FireboltObject& object) const {
-    object.set<std::string>("rate", RefreshRateToString(rate));
+    object.set("rate", RefreshRateToString(rate));
 }
 
 void firebolt::core::appsession::SetOutputRefreshRateParams::read(const FireboltObject& object) {
     if (object.has("rate")) {
-        rate = RefreshRateFromString(object.get<std::string>("rate"));
+        rate = RefreshRateFromString(object.get("rate"));
     }
 }
 void firebolt::core::appsession::SetAtmosLockParams::write(FireboltObject& object) const {
-    object.set<bool>("atmosLock", atmosLock);
+    object.set("atmosLock", atmosLock);
 }
 
 void firebolt::core::appsession::SetAtmosLockParams::read(const FireboltObject& object) {
     if (object.has("atmosLock")) {
-        atmosLock = object.get<bool>("atmosLock");
+        atmosLock = object.getBool("atmosLock");
     }
 }
 void firebolt::core::appsession::SetLowLatencyModeParams::write(FireboltObject& object) const {
-    object.set<bool>("lowLatencyMode", lowLatencyMode);
+    object.set("lowLatencyMode", lowLatencyMode);
 }
 
 void firebolt::core::appsession::SetLowLatencyModeParams::read(const FireboltObject& object) {
     if (object.has("lowLatencyMode")) {
-        lowLatencyMode = object.get<bool>("lowLatencyMode");
+        lowLatencyMode = object.getBool("lowLatencyMode");
     }
 }
 
+struct AppSession::Impl {
+    core::FireboltClient* client;
 
+    explicit Impl(core::FireboltClient* c) : client(c) {}
+};
 
 firebolt::core::appsession::AppSession::AppSession(core::FireboltClient& client)
-    : m_client(client)
+    : m_impl(std::make_unique<Impl>(&client))
 {
 }
 
-FireboltOperation<void> firebolt::core::appsession::AppSession::Setoutputrefreshrate(RefreshRate rate)
+firebolt::core::appsession::AppSession::~AppSession() = default;
+
+BoolOperation firebolt::core::appsession::AppSession::Setoutputrefreshrate(RefreshRate rate)
 {
     FireboltObject request;
-    request.set<std::string>("rate", RefreshRateToString(rate));
-    return m_client.Send<void>("appsession.setOutputRefreshRate", request);
+    request.set("rate", RefreshRateToString(rate));
+    return BoolOperation(m_impl->client->Send("appsession.setOutputRefreshRate", request.toString()));
 }
 
-FireboltOperation<void> firebolt::core::appsession::AppSession::Setatmoslock(bool atmosLock)
+BoolOperation firebolt::core::appsession::AppSession::Setatmoslock(bool atmosLock)
 {
     FireboltObject request;
-    request.set<bool>("atmosLock", atmosLock);
-    return m_client.Send<void>("appsession.setAtmosLock", request);
+    request.set("atmosLock", atmosLock);
+    return BoolOperation(m_impl->client->Send("appsession.setAtmosLock", request.toString()));
 }
 
-FireboltOperation<void> firebolt::core::appsession::AppSession::Setlowlatencymode(bool lowLatencyMode)
+BoolOperation firebolt::core::appsession::AppSession::Setlowlatencymode(bool lowLatencyMode)
 {
     FireboltObject request;
-    request.set<bool>("lowLatencyMode", lowLatencyMode);
-    return m_client.Send<void>("appsession.setLowLatencyMode", request);
+    request.set("lowLatencyMode", lowLatencyMode);
+    return BoolOperation(m_impl->client->Send("appsession.setLowLatencyMode", request.toString()));
 }
 
 IAppSession& GetAppSessionHandle(core::FireboltClient& client)
 {
-    return static_cast<IAppSession&>(client.GetInterface<AppSession>());
+    // Module manages its own instances, keyed by client pointer
+    static std::unordered_map<FireboltClient*, std::unique_ptr<AppSession>> instances;
+    static std::mutex mutex;
+    
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = instances.find(&client);
+    if (it == instances.end()) {
+        auto [newIt, _] = instances.emplace(&client, std::make_unique<AppSession>(client));
+        it = newIt;
+    }
+    return *it->second;
 }
 
 

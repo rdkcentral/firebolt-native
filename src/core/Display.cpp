@@ -18,13 +18,22 @@
 
 #include "firebolt/core/Display.h"
 
+#include <chrono>
 #include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/FireboltOperation.h>
+#include <firebolt/common/operations/BoolOperation.h>
+#include <firebolt/common/operations/StringOperation.h>
+#include <mutex>
+#include <unordered_map>
 
 namespace firebolt {
 namespace core {
 namespace display {
 
 using common::FireboltObject;
+using common::FireboltOperation;
+using common::BoolOperation;
+using common::StringOperation;
 
 std::string ColorimetryValueToString(ColorimetryValue value) {
     switch (value) {
@@ -63,64 +72,151 @@ VideoResolution VideoResolutionFromString(const std::string& str) {
 }
 
 void PhysicalSize::write(FireboltObject& object) const {
-    object.set<uint64_t>("width", width);
-    object.set<uint64_t>("height", height);
+    object.set("width", width);
+    object.set("height", height);
 }
 
 void PhysicalSize::read(const FireboltObject& object) {
     if (object.has("width")) {
-        width = object.get<uint64_t>("width");
+        width = object.getUint64("width");
     }
     if (object.has("height")) {
-        height = object.get<uint64_t>("height");
+        height = object.getUint64("height");
     }
 }
 
 void Resolution::write(FireboltObject& object) const {
-    object.set<uint64_t>("width", width);
-    object.set<uint64_t>("height", height);
+    object.set("width", width);
+    object.set("height", height);
 }
 
 void Resolution::read(const FireboltObject& object) {
     if (object.has("width")) {
-        width = object.get<uint64_t>("width");
+        width = object.getUint64("width");
     }
     if (object.has("height")) {
-        height = object.get<uint64_t>("height");
+        height = object.getUint64("height");
     }
 }
 
+// PhysicalSizeOperation implementation
+struct PhysicalSizeOperation::Impl {
+    FireboltOperation op;
 
+    explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
 
+    PhysicalSize parseSize(const std::string& json) const {
+        FireboltObject obj;
+        obj.fromString(json);
+        PhysicalSize size;
+        size.read(obj);
+        return size;
+    }
+};
+
+PhysicalSizeOperation::PhysicalSizeOperation(FireboltOperation op)
+    : m_impl(std::make_unique<Impl>(std::move(op))) {}
+
+PhysicalSizeOperation::~PhysicalSizeOperation() = default;
+
+PhysicalSize PhysicalSizeOperation::Get(std::chrono::milliseconds timeout) {
+    std::string json = m_impl->op.Get(timeout);
+    return m_impl->parseSize(json);
+}
+
+void PhysicalSizeOperation::Then(std::function<void(const PhysicalSize&)> callback) {
+    m_impl->op.Then([callback, this](const std::string& json) {
+        PhysicalSize size = m_impl->parseSize(json);
+        callback(size);
+    });
+}
+
+void PhysicalSizeOperation::OnError(std::function<void(const std::string&)> callback) {
+    m_impl->op.OnError(callback);
+}
+
+// MaxResolutionOperation implementation
+struct MaxResolutionOperation::Impl {
+    FireboltOperation op;
+
+    explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
+
+    Resolution parseResolution(const std::string& json) const {
+        FireboltObject obj;
+        obj.fromString(json);
+        Resolution resolution;
+        resolution.read(obj);
+        return resolution;
+    }
+};
+
+MaxResolutionOperation::MaxResolutionOperation(FireboltOperation op)
+    : m_impl(std::make_unique<Impl>(std::move(op))) {}
+
+MaxResolutionOperation::~MaxResolutionOperation() = default;
+
+Resolution MaxResolutionOperation::Get(std::chrono::milliseconds timeout) {
+    std::string json = m_impl->op.Get(timeout);
+    return m_impl->parseResolution(json);
+}
+
+void MaxResolutionOperation::Then(std::function<void(const Resolution&)> callback) {
+    m_impl->op.Then([callback, this](const std::string& json) {
+        Resolution resolution = m_impl->parseResolution(json);
+        callback(resolution);
+    });
+}
+
+void MaxResolutionOperation::OnError(std::function<void(const std::string&)> callback) {
+    m_impl->op.OnError(callback);
+}
+
+struct Display::Impl {
+    core::FireboltClient* client;
+
+    explicit Impl(core::FireboltClient* c) : client(c) {}
+};
 
 firebolt::core::display::Display::Display(core::FireboltClient& client)
-    : m_client(client)
+    : m_impl(std::make_unique<Impl>(&client))
 {
 }
 
-FireboltOperation<PhysicalSize> firebolt::core::display::Display::Size()
+firebolt::core::display::Display::~Display() = default;
+
+PhysicalSizeOperation firebolt::core::display::Display::Size()
 {
-    return m_client.Send<PhysicalSize>("display.size", FireboltObject{});
+    return PhysicalSizeOperation(m_impl->client->Send("display.size", "{}"));
 }
 
-FireboltOperation<Resolution> firebolt::core::display::Display::Maxresolution()
+MaxResolutionOperation firebolt::core::display::Display::Maxresolution()
 {
-    return m_client.Send<Resolution>("display.maxResolution", FireboltObject{});
+    return MaxResolutionOperation(m_impl->client->Send("display.maxResolution", "{}"));
 }
 
-FireboltOperation<std::string> firebolt::core::display::Display::Edid()
+StringOperation firebolt::core::display::Display::Edid()
 {
-    return m_client.Send<std::string>("display.edid", FireboltObject{});
+    return StringOperation(m_impl->client->Send("display.edid", "{}"));
 }
 
-FireboltOperation<bool> firebolt::core::display::Display::Connected()
+BoolOperation firebolt::core::display::Display::Connected()
 {
-    return m_client.Send<bool>("display.connected", FireboltObject{});
+    return BoolOperation(m_impl->client->Send("display.connected", "{}"));
 }
 
 IDisplay& GetDisplayHandle(core::FireboltClient& client)
 {
-    return static_cast<IDisplay&>(client.GetInterface<Display>());
+    // Module manages its own instances, keyed by client pointer
+    static std::unordered_map<FireboltClient*, std::unique_ptr<Display>> instances;
+    static std::mutex mutex;
+    
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = instances.find(&client);
+    if (it == instances.end()) {
+        auto [newIt, _] = instances.emplace(&client, std::make_unique<Display>(client));
+        it = newIt;
+    }
+    return *it->second;
 }
 
 

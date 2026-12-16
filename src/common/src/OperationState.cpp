@@ -74,6 +74,14 @@ std::string OperationState::Get(std::chrono::milliseconds timeout) {
     return "";
 }
 
+std::string OperationState::GetResponse() const {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (m_completed.load()) {
+        return m_response;
+    }
+    return "";
+}
+
 void OperationState::Complete(const std::string& response) {
     std::function<void(const std::string&)> callback;
     {
