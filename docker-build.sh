@@ -19,7 +19,8 @@ print_usage() {
     echo "  build-ws          Build websocket transport implementation"
     echo "  test-ws           Test websocket transport implementation"
     echo "  build-eyil        Build eyil protocol implementation (requires eyil-secure-gateway)"
-    echo "  test-with-mock   Build and run all tests with mock WebSocket server"
+    echo "  test-eyil         Test eyil protocol implementation (requires build-eyil first)"
+    echo "  test-with-mock    Build and run all tests with mock WebSocket server"
     echo "  shell             Open interactive shell in container"
     echo "  help              Show this help message"
     echo ""
@@ -27,6 +28,7 @@ print_usage() {
     echo "  $0 build-ws"
     echo "  $0 test-ws"
     echo "  $0 build-eyil"
+    echo "  $0 test-eyil"
     echo "  $0 test-with-mock"
     echo "  $0 shell"
 }
@@ -72,6 +74,21 @@ build_eyil() {
     echo -e "${GREEN}Build complete!${NC}"
 }
 
+test_eyil() {
+    echo -e "${GREEN}Running eyil protocol tests...${NC}"
+    if [ ! -d "build-eyil/firebolt-native" ]; then
+        echo -e "${RED}Error: Build directory not found. Run 'build-eyil' first.${NC}"
+        exit 1
+    fi
+
+    docker run --rm \
+        -v "$(pwd)":/workspace/firebolt-native \
+        -v "$(pwd)/build-eyil":/workspace/build \
+        firebolt-native-eyil \
+        bash -c "cd /workspace/build/firebolt-native && LD_LIBRARY_PATH=/workspace/build/eyil-gateway ctest --output-on-failure"
+    echo -e "${GREEN}Tests complete!${NC}"
+}
+
 open_shell() {
     echo -e "${GREEN}Opening interactive shell...${NC}"
     docker build -t firebolt-native-shell . > /dev/null 2>&1 || true
@@ -102,6 +119,9 @@ case "${1:-help}" in
         ;;
     build-eyil)
         build_eyil
+        ;;
+    test-eyil)
+        test_eyil
         ;;
     test-with-mock)
         test_with_mock

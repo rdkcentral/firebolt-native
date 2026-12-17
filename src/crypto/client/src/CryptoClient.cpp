@@ -18,11 +18,34 @@
 
 #include "firebolt/crypto/CryptoClient.h"
 
+#include "CryptoClientImpl.h"
+#include "firebolt/crypto/IFireboltCrypto.h"
+
 namespace firebolt {
 namespace crypto {
 
+class CryptoClient::Impl {
+public:
+    explicit Impl(std::shared_ptr<IFireboltBufferTransport> transport)
+        : lifetime(std::make_shared<int>(0))
+        , crypto(std::make_shared<CryptoClientImpl>(std::move(transport), lifetime)) {}
+
+    std::shared_ptr<int> lifetime;
+    std::shared_ptr<IFireboltCrypto> crypto;
+};
+
 CryptoClient::CryptoClient(std::shared_ptr<IFireboltBufferTransport> transport)
-    : m_transport(std::move(transport)) {
+    : m_impl(std::make_unique<Impl>(std::move(transport))) {}
+
+CryptoClient::~CryptoClient() = default;
+
+std::shared_ptr<IFireboltCrypto> CryptoClient::getCryptoInterfaceV1() {
+    if (auto cached = m_v1Interface.lock()) {
+        return cached;
+    }
+    auto iface = m_impl->crypto;
+    m_v1Interface = iface;
+    return iface;
 }
 
 } // namespace crypto

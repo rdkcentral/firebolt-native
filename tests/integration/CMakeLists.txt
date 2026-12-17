@@ -67,6 +67,27 @@ if(GTest_FOUND)
         add_test(NAME test_secure_lifecycle COMMAND test_secure_lifecycle)
     endif()
 
+    # Crypto client integration test (requires Eyil for crypto.pb.h)
+    if(BUILD_WITH_EYIL)
+        add_executable(test_crypto_integration
+            test_crypto_integration.cpp
+        )
+
+        target_link_libraries(test_crypto_integration PRIVATE
+            firebolt-crypto-client
+            EyilProtocol::EyilProtocol
+            GTest::gtest
+            GTest::gtest_main
+        )
+
+        target_include_directories(test_crypto_integration PRIVATE
+            ${CMAKE_SOURCE_DIR}/include
+            ${CMAKE_SOURCE_DIR}/src/crypto/client/include
+        )
+
+        add_test(NAME test_crypto_integration COMMAND test_crypto_integration)
+    endif()
+
     # WebSocket transport integration tests (does not require Eyil)
     add_executable(test_websocket_lifecycle
         test_websocket_lifecycle.cpp

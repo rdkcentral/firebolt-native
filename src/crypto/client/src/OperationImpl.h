@@ -1,0 +1,158 @@
+/*
+ * If not stated otherwise in this file or this component's LICENSE file the
+ * following copyright and licenses apply:
+ *
+ * Copyright 2026 RDK Management.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#pragma once
+
+// Internal operation implementation. Not part of the public API; the public
+// typed operation classes (LoadKeyOperation, ...) delegate to instances of
+// this template through CryptoOperation.
+
+#include "firebolt/crypto/CryptoOperation.h"
+
+#include <chrono>
+#include <condition_variable>
+#include <cstdint>
+#include <cstring>
+#include <functional>
+#include <mutex>
+#include <optional>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+namespace firebolt {
+namespace crypto {
+
+/** Marker result type for operations that produce no payload. */
+struct VoidResult {};
+
+template <typename ResultT, typename ThenCallback>
+class TypedOperationImpl : public CryptoOperation {
+public:
+    void Then(std::function<void(const uint8_t* data, size_t size)> callback) override {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_rawThen = std::move(callback);
+    }
+
+    void OnError(std::function<void(CryptoError error)> callback) override {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_onError = std::move(callback);
+    }
+
+    bool get(uint8_t* outData, size_t* outSize, uint32_t timeoutMs) override {
+        std::unique_lock<std::mutex> lock(m_mutex);
+        if (!m_cv.wait_for(lock, std::chrono::milliseconds(timeoutMs),
+                           [this] { return m_done; })) {
+            return false;
+        }
+        if (m_error.has_value() || outData == nullptr || outSize == nullptr) {
+            return false;
+        }
+        if (*outSize < m_payload.size()) {
+            *outSize = m_payload.size();
+            return false;
+        }
+        if (!m_payload.empty()) {
+            std::memcpy(outData, m_payload.data(), m_payload.size());
+        }
+        *outSize = m_payload.size();
+        return true;
+    }
+
+    bool isComplete() const override {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return m_done;
+    }
+
+    std::optional<CryptoError> getError() const override {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return m_error;
+    }
+
+    /** Registers the type-safe success callback used by the public wrapper. */
+    void setThen(ThenCallback callback) {
+        ThenCallback toInvoke;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_typedThen = std::move(callback);
+            // If the operation already completed successfully, invoke now.
+            if (m_done && !m_error.has_value()) {
+                toInvoke = m_typedThen;
+            }
+        }
+        invokeThen(toInvoke);
+    }
+
+    /** Completes the operation successfully with a parsed result. */
+    void complete(ResultT result, std::vector<uint8_t> payload) {
+        ThenCallback typedThen;
+        std::function<void(const uint8_t*, size_t)> rawThen;
+        std::function<void(CryptoError)> onError;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            if (m_done) return;
+            m_result = std::move(result);
+            m_payload = std::move(payload);
+            m_done = true;
+            typedThen = std::move(m_typedThen);
+            rawThen = std::move(m_rawThen);
+            onError = std::move(m_onError);
+        }
+        m_cv.notify_all();
+        invokeThen(typedThen);
+        if (rawThen) rawThen(m_payload.data(), m_payload.size());
+        (void)onError;
+    }
+
+    /** Completes the operation with a gateway-reported error. */
+    void completeError(CryptoError error) {
+        std::function<void(CryptoError)> onError;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            if (m_done) return;
+            m_error = error;
+            m_done = true;
+            onError = std::move(m_onError);
+        }
+        m_cv.notify_all();
+        if (onError) onError(error);
+    }
+
+private:
+    void invokeThen(const ThenCallback& callback) {
+        if (!callback) return;
+        if constexpr (std::is_same_v<ThenCallback, std::function<void()>>) {
+            callback();
+        } else {
+            callback(m_result);
+        }
+    }
+
+    mutable std::mutex m_mutex;
+    std::condition_variable m_cv;
+    bool m_done = false;
+    std::optional<CryptoError> m_error;
+    ResultT m_result{};
+    std::vector<uint8_t> m_payload;
+    std::function<void(const uint8_t*, size_t)> m_rawThen;
+    ThenCallback m_typedThen{};
+    std::function<void(CryptoError)> m_onError;
+};
+
+} // namespace crypto
+} // namespace firebolt
