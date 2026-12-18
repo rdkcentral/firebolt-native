@@ -1060,13 +1060,13 @@ description: "${sanitizedDescription}"
         
         if (isCryptoModule) {
           const sig = cryptoCalls[action.name] || { params: 'req', thenArg: '', result: null };
-          const actionCall = `crypto.${action.name}(${sig.params})`;
+          const actionCall = `crypto->${action.name}(${sig.params})`;
           const thenParam = sig.thenArg ? `${sig.thenArg}` : '';
           const thenBody = sig.thenArg
             ? '  // Use result\n'
             : '  // Operation completed\n';
           markdown += `**Async usage:**\n\n`;
-          markdown += `\`\`\`cpp\n${actionCall}.Then([](${thenParam}) {\n${thenBody}}).OnError([](firebolt::crypto::CryptoError error) {\n  // Handle error: firebolt::crypto::toString(error)\n});\n\`\`\`\n\n`;
+          markdown += `\`\`\`cpp\nauto op = ${actionCall};\nop.Then([](${thenParam}) {\n${thenBody}});\nop.OnError([](firebolt::crypto::CryptoError error) {\n  // Handle error: firebolt::crypto::toString(error)\n});\n\`\`\`\n\n`;
           markdown += `**Sync usage:**\n\n`;
           markdown += `\`\`\`cpp\nauto op = ${actionCall};\nuint8_t payload[4096];\nsize_t size = sizeof(payload);\nif (op.get(payload, &size, 5000)) {\n  // Success; payload holds the raw response bytes\n} else if (auto err = op.getError()) {\n  // Failed: firebolt::crypto::toString(*err)\n}\n\`\`\`\n\n`;
         } else {

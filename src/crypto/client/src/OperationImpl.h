@@ -143,15 +143,23 @@ public:
 
     /** Completes the operation with a gateway-reported error. */
     void completeError(CryptoError error) {
+        ThenCallback typedThen;
+        std::function<void(const uint8_t*, size_t)> rawThen;
         std::function<void(CryptoError)> onError;
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             if (m_done) return;
             m_error = error;
             m_done = true;
+            // Success callbacks can never fire after a terminal failure;
+            // release their captures alongside the error callback.
+            typedThen = std::move(m_typedThen);
+            rawThen = std::move(m_rawThen);
             onError = std::move(m_onError);
         }
         m_cv.notify_all();
+        (void)typedThen;
+        (void)rawThen;
         if (onError) onError(error);
     }
 

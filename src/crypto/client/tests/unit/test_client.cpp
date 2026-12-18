@@ -181,6 +181,33 @@ TEST(CryptoClient, ErrorResponseSurfacesCryptoError) {
     EXPECT_EQ(error, fc::CryptoError::INVALID_KEY_NAME);
 }
 
+TEST(CryptoClient, FailedOperationReleasesSuccessCallbacks) {
+    auto transport = std::make_shared<MockBufferTransport>();
+    fc::CryptoClient client(transport);
+    auto crypto = client.getCryptoInterfaceV1();
+
+    auto op = crypto->loadKey(fc::LoadKeyRequest{"key", std::nullopt});
+
+    // The success callback captures the operation itself together with a
+    // probe. If the impl retains the callback after a terminal failure, the
+    // capture cycle keeps both alive forever.
+    auto probe = std::make_shared<int>(42);
+    std::weak_ptr<int> weakProbe = probe;
+    op.Then([op, probe](const fc::LoadKeyResult&) {});
+    probe.reset();
+
+    ::CryptoResponse response;
+    response.set_error(::CRYPTO_ERROR_INVALID_KEY_NAME);
+    transport->deliverResponse(response);
+
+    ASSERT_TRUE(op.isComplete());
+    ASSERT_TRUE(op.getError().has_value());
+
+    // Drop the last external reference to the operation wrapper.
+    op = fc::LoadKeyOperation();
+    EXPECT_TRUE(weakProbe.expired());
+}
+
 TEST(CryptoClient, RpcEnvelopeErrorStatusMapsToCryptoError) {
     auto transport = std::make_shared<MockBufferTransport>();
     fc::CryptoClient client(transport);
