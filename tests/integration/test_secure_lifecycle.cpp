@@ -43,7 +43,8 @@ public:
     void disconnect() override {}
 
     void emitStateChanged() {
-        receiver(nlohmann::json{{"id", subscriptionId}, {"result", {{"state", kStateChanged}}}}.dump());
+        // Events use the subscription request ID but don't have result/error
+        receiver(nlohmann::json{{"id", subscriptionId}, {"params", {{"state", kStateChanged}}}}.dump());
     }
 
     std::function<void(const std::string&)> receiver;
@@ -77,9 +78,11 @@ public:
     void disconnect() override {}
 
     void emitStateChanged() {
+        // Events use the subscription request ID but don't have result/error
         CoreResponse event;
         event.set_id(subscriptionRequestId);
-        event.set_result(nlohmann::json{{"state", kStateChanged}}.dump());
+        // For events, we use params instead of result
+        event.set_params(nlohmann::json{{"state", kStateChanged}}.dump());
         deliver(subscriptionRequestId, event);
     }
 

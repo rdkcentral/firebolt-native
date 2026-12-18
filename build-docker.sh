@@ -1,6 +1,10 @@
 #!/bin/bash
 # Two-stage build script for firebolt-native
 # First builds and installs eyil-secure-gateway, then builds firebolt-native
+#
+# Note: When running tests after build, you may need to set LD_LIBRARY_PATH
+# to include the eyil gateway build directory:
+#   LD_LIBRARY_PATH=/workspace/build/eyil-gateway ./path/to/test_binary
 
 set -e  # Exit on error
 

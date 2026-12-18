@@ -18,20 +18,50 @@
 
 #pragma once
 
-#include "firebolt/IFireboltBufferTransport.h"
+#include "Export.h"
 
 #include <memory>
 
 namespace firebolt {
+
+class IFireboltBufferTransport;
+
 namespace crypto {
 
-class CryptoClient {
+class IFireboltCrypto;
+
+/**
+ * @brief Firebolt Crypto client.
+ *
+ * Construct with a buffer-based transport (e.g., the secure transport) and
+ * obtain a versioned crypto interface via getCryptoInterfaceV1() (and future
+ * getCryptoInterfaceV2(), ...).
+ *
+ * Returned interfaces are cached and shared; they become invalid once this
+ * client is destroyed.
+ *
+ * @since 0.1.0
+ */
+class FIREBOLT_CRYPTO_API CryptoClient {
 public:
     explicit CryptoClient(std::shared_ptr<IFireboltBufferTransport> transport);
-    ~CryptoClient() = default;
+    ~CryptoClient();
+
+    CryptoClient(const CryptoClient&) = delete;
+    CryptoClient& operator=(const CryptoClient&) = delete;
+
+    /**
+     * @brief Returns the version 1 crypto interface.
+     *
+     * Cached: subsequent calls return the same instance. The returned
+     * interface must not be used after this client is destroyed.
+     * @return The shared V1 crypto interface.
+     */
+    std::shared_ptr<IFireboltCrypto> getCryptoInterfaceV1();
 
 private:
-    std::shared_ptr<IFireboltBufferTransport> m_transport;
+    class Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 } // namespace crypto

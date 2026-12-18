@@ -106,7 +106,10 @@ void FireboltSecureClient::OnTransportMessage(const std::vector<uint8_t>& data) 
         auto json = nlohmann::json::parse(jsonRpc);
 
         // Check if it's a response (has id and result/error)
-        if (json.contains("id")) {
+        // Events may also have an id (subscription request id) but no result/error
+        bool isResponse = json.contains("id") && (json.contains("result") || json.contains("error"));
+        
+        if (isResponse) {
             std::shared_ptr<IOperationState> operation;
             std::string eventToCancel;
             bool isSubscriptionAck = false;
@@ -154,7 +157,7 @@ void FireboltSecureClient::OnTransportMessage(const std::vector<uint8_t>& data) 
                 }
             }
         }
-        // Check if it's an ID-based event notification (has no result/error)
+        // Check if it's an ID-based event notification (has id but no result/error, or no id at all)
         else {
             std::string event;
 

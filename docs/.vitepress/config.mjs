@@ -23,6 +23,7 @@ export default defineConfig({
             { text: 'App Session', link: '/api/app-session' },
             { text: 'Audio', link: '/api/audio' },
             { text: 'Audio Output', link: '/api/audio-output' },
+            { text: 'Crypto', link: '/api/crypto' },
             { text: 'Device', link: '/api/device' },
             { text: 'Discovery', link: '/api/discovery' },
             { text: 'Display', link: '/api/display' },

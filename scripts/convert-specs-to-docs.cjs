@@ -94,6 +94,30 @@ specFiles.forEach(specFile => {
 
   console.log(`Processing module: ${moduleName}`);
 
+  // The Crypto module is served by the firebolt::crypto client library
+  // (CryptoClient + IFireboltCrypto operation objects), not the
+  // FireboltResult<T> pattern used by core/extension modules.
+  const isCryptoModule = moduleName === 'Crypto';
+  const cryptoCalls = {
+    loadKey:              { params: 'req',             thenArg: 'const firebolt::crypto::LoadKeyResult& result',             result: 'firebolt::crypto::LoadKeyResult' },
+    keyExists:            { params: 'req',             thenArg: 'const firebolt::crypto::KeyExistsResult& result',           result: 'firebolt::crypto::KeyExistsResult' },
+    unloadKey:            { params: 'keyId',           thenArg: '',                                                          result: null },
+    flushKeys:            { params: '',                thenArg: '',                                                          result: null },
+    generateKeyPair:      { params: 'req',             thenArg: 'const firebolt::crypto::GenerateKeyPairResult& result',     result: 'firebolt::crypto::GenerateKeyPairResult' },
+    deriveSessionKeys:    { params: 'req',             thenArg: 'const firebolt::crypto::DeriveSessionKeysResult& result',   result: 'firebolt::crypto::DeriveSessionKeysResult' },
+    generateKey:          { params: 'req',             thenArg: 'const firebolt::crypto::GenerateKeyResult& result',         result: 'firebolt::crypto::GenerateKeyResult' },
+    getKeyInfo:           { params: 'keyId',           thenArg: 'const firebolt::crypto::GetKeyInfoResult& result',          result: 'firebolt::crypto::GetKeyInfoResult' },
+    importKey:            { params: 'req',             thenArg: 'const firebolt::crypto::ImportKeyResult& result',           result: 'firebolt::crypto::ImportKeyResult' },
+    exportKey:            { params: 'req',             thenArg: 'const firebolt::crypto::ExportKeyResult& result',           result: 'firebolt::crypto::ExportKeyResult' },
+    generateRandom:       { params: 'numOfBytes',      thenArg: 'const firebolt::crypto::GenerateRandomResult& result',      result: 'firebolt::crypto::GenerateRandomResult' },
+    sign:                 { params: 'req',             thenArg: 'const firebolt::crypto::SignResult& result',                result: 'firebolt::crypto::SignResult' },
+    verify:               { params: 'req',             thenArg: 'bool valid',                                                result: 'bool' },
+    encrypt:              { params: 'req',             thenArg: 'const firebolt::crypto::EncryptResult& result',             result: 'firebolt::crypto::EncryptResult' },
+    decrypt:              { params: 'req',             thenArg: 'const firebolt::crypto::DecryptResult& result',             result: 'firebolt::crypto::DecryptResult' },
+    allocateSharedBuffer: { params: 'requestedSize',   thenArg: 'const firebolt::crypto::AllocateSharedBufferResult& result', result: 'firebolt::crypto::AllocateSharedBufferResult' },
+    releaseSharedBuffer:  { params: 'bufferId',        thenArg: '',                                                          result: null },
+  };
+
   // Determine module type and path info
   const specPathParts = specFile.split(path.sep);
   const apiIndex = specPathParts.indexOf('api');
@@ -215,12 +239,22 @@ description: "${sanitizedDescription}"
   markdown += `## Setup\n\n`;
   // Skip setup section for Shared module
   if (moduleName !== 'Shared') {
-    // Don't link to core/index - the sidebar provides navigation
-    markdown += `See the Core APIs documentation for CMake setup, transport initialization, and client instantiation.\n\n`;
-    const headerPath = moduleType === 'extension' ? `extension/${moduleName}/${moduleNameLower}.h` : `core/${moduleName}.h`;
-    markdown += `\`\`\`cpp\n#include "firebolt/${headerPath}"\n\n`;
-    markdown += `using namespace firebolt::${moduleType === 'extension' ? 'extension' : 'core'}::${moduleNameLower};\nusing firebolt::common::FireboltResult;\n\n`;
-    markdown += `auto& ${moduleNameLower} = ${moduleName}Interface(client);\n\`\`\`\n\n`;
+    if (isCryptoModule) {
+      markdown += `\`\`\`cpp\n#include "firebolt/crypto/CryptoClient.h"\n#include "firebolt/crypto/IFireboltCrypto.h"\n#include "firebolt/transport/SecureTransport.h"\n\n`;
+      markdown += `// Any firebolt::IFireboltBufferTransport implementation works;\n`;
+      markdown += `// SecureTransport talks to the secure gateway over UDS.\n`;
+      markdown += `auto transport = std::make_shared<firebolt::transport::SecureTransport>();\n`;
+      markdown += `transport->open();\n\n`;
+      markdown += `auto client = std::make_shared<firebolt::crypto::CryptoClient>(transport);\n`;
+      markdown += `auto crypto = client->getCryptoInterfaceV1();\n\`\`\`\n\n`;
+    } else {
+      // Don't link to core/index - the sidebar provides navigation
+      markdown += `See the Core APIs documentation for CMake setup, transport initialization, and client instantiation.\n\n`;
+      const headerPath = moduleType === 'extension' ? `extension/${moduleName}/${moduleNameLower}.h` : `core/${moduleName}.h`;
+      markdown += `\`\`\`cpp\n#include "firebolt/${headerPath}"\n\n`;
+      markdown += `using namespace firebolt::${moduleType === 'extension' ? 'extension' : 'core'}::${moduleNameLower};\nusing firebolt::common::FireboltResult;\n\n`;
+      markdown += `auto& ${moduleNameLower} = ${moduleName}Interface(client);\n\`\`\`\n\n`;
+    }
   }
 
   // Add version and platform info (normalize version to 9.0)
@@ -860,7 +894,9 @@ description: "${sanitizedDescription}"
     // Process actions
     if (hasActions) {
       frontmatter.actions.forEach(action => {
-        const displayName = action.name.charAt(0).toUpperCase() + action.name.slice(1).toLowerCase();
+        const displayName = isCryptoModule
+          ? action.name
+          : action.name.charAt(0).toUpperCase() + action.name.slice(1).toLowerCase();
         markdown += `### ${displayName}\n\n`;
         // Replace newlines in description with spaces and sanitize special chars
         const cleanDescription = sanitizeText((action.description || '').replace(/\n/g, ' '));
@@ -908,7 +944,7 @@ description: "${sanitizedDescription}"
             markdown += `| ${param.name} | ${displayType} | ${cleanParamDescription} |\n`;
           } else {
             // Multiple parameters - show as object
-            const paramsTypeName = `${toTypeCase(action.name)}Params`;
+            const paramsTypeName = `${toTypeCase(action.name)}${isCryptoModule ? 'Request' : 'Params'}`;
             markdown += `| Parameter | Type | Description |\n`;
             markdown += `|-----------|------|-------------|\n`;
             markdown += `| params | [${paramsTypeName}](#type-${paramsTypeName.toLowerCase()}) | Request parameters object |\n`;
@@ -916,7 +952,12 @@ description: "${sanitizedDescription}"
           markdown += `\n`;
         }
         if (action.result) {
-          const returnType = formatReturnType(action.result, null, action.name);
+          const cryptoResult = isCryptoModule && cryptoCalls[action.name]
+            ? cryptoCalls[action.name].result
+            : null;
+          const returnType = isCryptoModule
+            ? (cryptoResult || 'void')
+            : formatReturnType(action.result, null, action.name);
           const displayType = returnType === '[object Object]' ? 'object' : returnType;
           // Don't wrap in backticks if it's a link (contains markdown link syntax)
           if (displayType.includes('[') && displayType.includes('](')) {
@@ -1004,7 +1045,7 @@ description: "${sanitizedDescription}"
             paramCode = `${paramValue}`;
           } else {
             // Multiple parameters - use object
-            const paramsTypeName = `${toTypeCase(action.name)}Params`;
+            const paramsTypeName = `${toTypeCase(action.name)}${isCryptoModule ? 'Request' : 'Params'}`;
             paramCode = `/* ${paramsTypeName} object */`;
           }
         }
@@ -1017,11 +1058,24 @@ description: "${sanitizedDescription}"
           ? '  // Action completed successfully\n'
           : `  auto value = result.Value();\n  // Use value\n`;
         
+        if (isCryptoModule) {
+          const sig = cryptoCalls[action.name] || { params: 'req', thenArg: '', result: null };
+          const actionCall = `crypto->${action.name}(${sig.params})`;
+          const thenParam = sig.thenArg ? `${sig.thenArg}` : '';
+          const thenBody = sig.thenArg
+            ? '  // Use result\n'
+            : '  // Operation completed\n';
+          markdown += `**Async usage:**\n\n`;
+          markdown += `\`\`\`cpp\nauto op = ${actionCall};\nop.Then([](${thenParam}) {\n${thenBody}});\nop.OnError([](firebolt::crypto::CryptoError error) {\n  // Handle error: firebolt::crypto::toString(error)\n});\n\`\`\`\n\n`;
+          markdown += `**Sync usage:**\n\n`;
+          markdown += `\`\`\`cpp\nauto op = ${actionCall};\nuint8_t payload[4096];\nsize_t size = sizeof(payload);\nif (op.get(payload, &size, 5000)) {\n  // Success; payload holds the raw response bytes\n} else if (auto err = op.getError()) {\n  // Failed: firebolt::crypto::toString(*err)\n}\n\`\`\`\n\n`;
+        } else {
         markdown += `**Async usage:**\n\n`;
         markdown += `\`\`\`cpp\n${actionCall}.Then([](const firebolt::common::FireboltResult<${actionCppType}>& result) {\n  if (result.IsSuccess()) {\n${asyncSuccess}  }\n});\n\`\`\`\n\n`;
         
         markdown += `**Sync usage:**\n\n`;
         markdown += `\`\`\`cpp\nauto result = ${actionCall}.Get(std::chrono::milliseconds(5000));\nif (result.IsSuccess()) {\n${syncSuccess}}\n\`\`\`\n\n`;
+        }
       });
     }
 
@@ -1087,7 +1141,7 @@ description: "${sanitizedDescription}"
         
         // Only create a Params type if there are multiple params or optional params
         if (hasMultipleParams || hasOptionalParams) {
-          const paramsTypeName = `${toTypeCase(action.name)}Params`;
+          const paramsTypeName = `${toTypeCase(action.name)}${isCryptoModule ? 'Request' : 'Params'}`;
           
           if (!inlineTypes.has(paramsTypeName)) {
             inlineTypes.set(paramsTypeName, {

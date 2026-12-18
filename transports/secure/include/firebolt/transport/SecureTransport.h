@@ -18,16 +18,12 @@
 
 #pragma once
 
-#include "EyilClient.h"
 #include "firebolt/IFireboltBufferTransport.h"
 
 #include <functional>
 #include <memory>
 #include <vector>
 #include <cstdint>
-#include <atomic>
-#include <unordered_map>
-#include <mutex>
 
 namespace firebolt {
 namespace transport {
@@ -63,28 +59,8 @@ public:
     void disconnect() override;
 
 private:
-    // Connection event handler callback for C API
-    static void connectionEventHandler(Client* client, ClientConnectionEvent event);
-
-    // Notification handler callback for C API
-    static void notificationHandler(Client* client, uint8_t* notification_data, size_t notification_size);
-
-    // Registry mapping Client* to SecureTransport instances for C callbacks
-    static std::unordered_map<Client*, SecureTransport*> s_instanceRegistry;
-    static std::mutex s_registryMutex;
-
-    // C API client handle
-    Client* m_client;
-
-    // Connection state (atomic for thread safety)
-    std::atomic<bool> m_connected;
-
-    // Mutex protecting callback assignment and snapshotting
-    mutable std::mutex m_callbackMutex;
-
-    // C++ callbacks
-    std::function<void(bool, const std::string&)> m_connectionCallback;
-    std::function<void(const std::vector<uint8_t>&)> m_messageCallback;
+    class Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 } // namespace transport
