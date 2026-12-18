@@ -609,8 +609,13 @@ TEST(CryptoClient, FailedLocalMappingReleasesGatewayBuffer) {
     ASSERT_TRUE(op.getError().has_value());
     EXPECT_EQ(*op.getError(), fc::CryptoError::OPERATION_FAILED);
 
-    // A best-effort release for the orphaned gateway allocation must follow.
-    auto sent = transport->sentRequests();
+    // A best-effort release for the orphaned gateway allocation follows on a
+    // deferred thread (the receive callback must not call transport->send()).
+    std::vector<std::vector<uint8_t>> sent;
+    for (int i = 0; i < 2000 && sent.size() < 2u; ++i) {
+        sent = transport->sentRequests();
+        if (sent.size() < 2u) std::this_thread::yield();
+    }
     ASSERT_EQ(sent.size(), 2u);
     RpcRequest envelope;
     ASSERT_TRUE(envelope.ParseFromArray(sent[1].data(), static_cast<int>(sent[1].size())));

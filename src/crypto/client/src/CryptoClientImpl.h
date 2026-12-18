@@ -105,6 +105,14 @@ private:
     void dispatch(::CryptoRequest&& request,
                   std::function<void(const ::CryptoResponse&)> onResponse);
 
+    /**
+     * Runs dispatch() on a short-lived thread. Required when a send must be
+     * triggered from inside the transport receive callback, which must not
+     * call transport APIs (IFireboltBufferTransport contract).
+     */
+    void deferDispatch(::CryptoRequest&& request,
+                       std::function<void(const ::CryptoResponse&)> onResponse);
+
     void handleMessage(const std::vector<uint8_t>& data);
 
     std::shared_ptr<IFireboltBufferTransport> m_transport;

@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <thread>
 
 namespace firebolt {
 namespace crypto {
@@ -157,6 +158,18 @@ void CryptoClientImpl::dispatch(::CryptoRequest&& request,
     ::CryptoResponse errorResponse;
     errorResponse.set_error(::CRYPTO_ERROR_OPERATION_FAILED);
     pending->handler(errorResponse);
+}
+
+void CryptoClientImpl::deferDispatch(::CryptoRequest&& request,
+                                     std::function<void(const ::CryptoResponse&)> onResponse) {
+    // The receive callback runs on a transport thread that must not call
+    // transport APIs, so the send cannot happen inline. The detached thread
+    // holds this impl alive until dispatch() returns; if the client was
+    // destroyed meanwhile, dispatch()'s lifetime check fails the operation.
+    std::thread([self = shared_from_this(), request = std::move(request),
+                 onResponse = std::move(onResponse)]() mutable {
+        self->dispatch(std::move(request), std::move(onResponse));
+    }).detach();
 }
 
 void CryptoClientImpl::handleMessage(const std::vector<uint8_t>& data) {
@@ -476,8 +489,10 @@ AllocateSharedBufferOperation CryptoClientImpl::allocateSharedBuffer(uint32_t re
             if (auto self = weakSelf.lock()) {
                 const std::string& bufferId = result.buffer.bufferId();
                 if (!bufferId.empty()) {
-                    self->dispatch(adapter::toProtoReleaseSharedBuffer(bufferId),
-                                   [](const ::CryptoResponse&) {});
+                    // Defer: this handler runs inside the transport receive
+                    // callback, which must not call transport->send().
+                    self->deferDispatch(adapter::toProtoReleaseSharedBuffer(bufferId),
+                                        [](const ::CryptoResponse&) {});
                 }
             }
             impl->completeError(CryptoError::OPERATION_FAILED);
