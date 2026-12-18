@@ -31,6 +31,8 @@ namespace crypto {
  * Values match the CRYPTO_ERROR_* enumerators in crypto.proto exactly and
  * are passed through from the gateway unchanged. Never renumber; append new
  * enumerators with the same numeric values if the proto gains codes.
+ *
+ * @since 0.1.0
  */
 enum class CryptoError : int32_t {
     NONE = 0,                          ///< CRYPTO_ERROR_NONE
@@ -51,6 +53,7 @@ enum class CryptoError : int32_t {
 
 /**
  * @brief Returns a human-readable name for a CryptoError value.
+ * @param error The error value to convert.
  * @return Static string; "UNKNOWN" for unrecognized values.
  */
 FIREBOLT_CRYPTO_API const char* toString(CryptoError error);

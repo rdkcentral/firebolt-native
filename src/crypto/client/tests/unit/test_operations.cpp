@@ -45,7 +45,7 @@ TEST(OperationPattern, SuccessCompletesAndInvokesCallbacks) {
     });
 
     EXPECT_FALSE(op.isComplete());
-    impl->complete(LoadKeyResult{42}, std::vector<uint8_t>{1, 2, 3, 4});
+    impl->complete(LoadKeyResult{sizeof(LoadKeyResult), 42}, std::vector<uint8_t>{1, 2, 3, 4});
 
     EXPECT_TRUE(op.isComplete());
     EXPECT_FALSE(op.getError().has_value());
@@ -82,7 +82,7 @@ TEST(OperationPattern, GetBlocksUntilComplete) {
     size_t size = sizeof(buffer);
     EXPECT_FALSE(op.get(buffer, &size, 50));  // times out while incomplete
 
-    impl->complete(LoadKeyResult{7}, std::vector<uint8_t>{9, 8, 7});
+    impl->complete(LoadKeyResult{sizeof(LoadKeyResult), 7}, std::vector<uint8_t>{9, 8, 7});
 
     size = sizeof(buffer);
     ASSERT_TRUE(op.get(buffer, &size, 1000));
@@ -119,8 +119,8 @@ TEST(OperationPattern, DoubleCompleteIsIgnored) {
     int calls = 0;
     impl->setThen([&](const LoadKeyResult&) { ++calls; });
 
-    impl->complete(LoadKeyResult{1}, {});
-    impl->complete(LoadKeyResult{2}, {});
+    impl->complete(LoadKeyResult{sizeof(LoadKeyResult), 1}, {});
+    impl->complete(LoadKeyResult{sizeof(LoadKeyResult), 2}, {});
     impl->completeError(CryptoError::OPERATION_FAILED);
 
     EXPECT_EQ(calls, 1);

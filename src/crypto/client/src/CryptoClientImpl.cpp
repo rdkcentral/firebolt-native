@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <thread>
 
 namespace firebolt {
@@ -48,8 +49,8 @@ namespace {
 //    exact pending operation regardless of arrival order.
 //  - client_send_request() replaces request_id with small sequential
 //    clientlib ids, which never carry the tag. Those fall back to FIFO
-//    matching, which stays correct because dispatch() serializes
-//    (enqueue, send) and SecureTransport::send() is synchronous.
+//    matching, which stays correct because a single sender thread performs
+//    sends in pending-queue order, so wire order always equals queue order.
 constexpr uint64_t kOwnRequestIdTag = 1ULL << 63;
 std::atomic<uint64_t> g_nextRequestId {1};
 
@@ -97,6 +98,13 @@ void CryptoClientImpl::startTransportCallbacks() {
                 if (!connected) self->failAllPending();
             }
         });
+
+    // The sender thread performs the possibly blocking transport->send()
+    // calls off the caller's thread so operation methods return immediately.
+    // It is detached and holds a shared_ptr to this impl: the impl cannot be
+    // destroyed while the thread runs, and the thread exits once the
+    // lifetime token expires, releasing the last reference if needed.
+    std::thread([self = shared_from_this()] { self->senderLoop(); }).detach();
 }
 
 CryptoClientImpl::~CryptoClientImpl() {
@@ -112,64 +120,82 @@ void CryptoClientImpl::dispatch(::CryptoRequest&& request,
     pending->expectedPayloadCase = static_cast<int>(request.payload_case());
     pending->requestId = nextRequestId();
 
-    // crypto.proto has no request correlation id and client_send_request()
-    // owns RpcRequest.request_id, so responses are matched to pending
-    // operations in FIFO order. The (enqueue, send) pair must be serialized
-    // so the pending queue order always equals the wire order — otherwise a
-    // later send can steal an earlier queued response slot.
-    //
-    // m_dispatchMutex is recursive because SecureTransport::send() is a
-    // synchronous request/response: the response callback (and any user Then
-    // callback it triggers) runs re-entrantly on this thread inside send(),
-    // and a user callback may legitimately issue another crypto operation.
-    bool delivered = false;
+    std::string serialized;
+    if (!request.SerializeToString(&serialized)) {
+        ::CryptoResponse errorResponse;
+        errorResponse.set_error(::CRYPTO_ERROR_OPERATION_FAILED);
+        pending->handler(errorResponse);
+        return;
+    }
+    SendJob job{wrapRequest(serialized, pending->requestId), pending};
+
+    // The lifetime check and both enqueues are atomic with respect to
+    // failAllPending()'s queue drain (all under m_mutex): an operation
+    // enqueued after the drain would hang forever or complete against a
+    // destroyed client. ~Impl resets the token before draining, so an
+    // enqueue that observes a live token is always drained+failed, and one
+    // that observes an expired token is never queued. The sender thread pops
+    // jobs in this same order, preserving wire order == pending order.
+    bool clientAlive;
     {
-        std::lock_guard<std::recursive_mutex> dispatchLock(m_dispatchMutex);
-        // The lifetime check and enqueue must be atomic with respect to
-        // failAllPending()'s queue drain (both under m_mutex): an operation
-        // enqueued after the drain would hang forever or complete against a
-        // destroyed client. ~Impl resets the token before draining, so an
-        // enqueue that observes a live token is always drained+failed, and
-        // one that observes an expired token is never queued.
-        bool clientAlive;
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-            clientAlive = !m_lifetime.expired();
-            if (clientAlive) m_pending.push_back(pending);
-        }
-
+        std::lock_guard<std::mutex> lock(m_mutex);
+        clientAlive = !m_lifetime.expired();
         if (clientAlive) {
-            std::string serialized;
-            delivered = request.SerializeToString(&serialized) &&
-                        m_transport->send(wrapRequest(serialized, pending->requestId));
-
-            if (!delivered) {
-                // Send failed: drop the queued entry if the response did not
-                // already consume it. The error is reported outside the lock.
-                std::lock_guard<std::mutex> lock(m_mutex);
-                auto it = std::find_if(m_pending.begin(), m_pending.end(),
-                                       [&pending](const auto& entry) { return entry == pending; });
-                if (it != m_pending.end()) m_pending.erase(it);
-            }
+            m_pending.push_back(pending);
+            m_sendQueue.push_back(std::move(job));
         }
     }
-    if (delivered) return;
-
-    ::CryptoResponse errorResponse;
-    errorResponse.set_error(::CRYPTO_ERROR_OPERATION_FAILED);
-    pending->handler(errorResponse);
+    if (!clientAlive) {
+        ::CryptoResponse errorResponse;
+        errorResponse.set_error(::CRYPTO_ERROR_OPERATION_FAILED);
+        pending->handler(errorResponse);
+        return;
+    }
+    m_sendCv.notify_one();
 }
 
-void CryptoClientImpl::deferDispatch(::CryptoRequest&& request,
-                                     std::function<void(const ::CryptoResponse&)> onResponse) {
-    // The receive callback runs on a transport thread that must not call
-    // transport APIs, so the send cannot happen inline. The detached thread
-    // holds this impl alive until dispatch() returns; if the client was
-    // destroyed meanwhile, dispatch()'s lifetime check fails the operation.
-    std::thread([self = shared_from_this(), request = std::move(request),
-                 onResponse = std::move(onResponse)]() mutable {
-        self->dispatch(std::move(request), std::move(onResponse));
-    }).detach();
+void CryptoClientImpl::senderLoop() {
+    // The wait predicate doubles as the shutdown poll: when the owning
+    // client is destroyed the lifetime token expires, queued operations have
+    // already been failed by failAllPending(), and this thread exits so the
+    // impl's last reference can be released.
+    constexpr auto kLifetimePoll = std::chrono::milliseconds(50);
+    for (;;) {
+        SendJob job;
+        {
+            std::unique_lock<std::mutex> lock(m_mutex);
+            m_sendCv.wait_for(lock, kLifetimePoll, [this] {
+                return !m_sendQueue.empty() || m_lifetime.expired();
+            });
+            if (m_lifetime.expired()) {
+                m_sendQueue.clear();
+                return;
+            }
+            if (m_sendQueue.empty()) continue;
+            job = std::move(m_sendQueue.front());
+            m_sendQueue.pop_front();
+        }
+
+        if (m_transport->send(job.wire)) continue;
+
+        // Send failed: drop the queued entry if the response did not
+        // already consume it. The error is reported outside the lock.
+        std::shared_ptr<PendingOp> orphaned;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            auto it = std::find_if(m_pending.begin(), m_pending.end(),
+                                   [&job](const auto& entry) { return entry == job.pending; });
+            if (it != m_pending.end()) {
+                orphaned = *it;
+                m_pending.erase(it);
+            }
+        }
+        if (orphaned) {
+            ::CryptoResponse errorResponse;
+            errorResponse.set_error(::CRYPTO_ERROR_OPERATION_FAILED);
+            orphaned->handler(errorResponse);
+        }
+    }
 }
 
 void CryptoClientImpl::handleMessage(const std::vector<uint8_t>& data) {
@@ -227,6 +253,10 @@ void CryptoClientImpl::failAllPending() {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         pending.swap(m_pending);
+        // Drop queued sends too: their operations are being failed now, so
+        // transmitting them would be pointless (and impossible once the
+        // transport is gone).
+        m_sendQueue.clear();
     }
     for (auto& entry : pending) {
         ::CryptoResponse errorResponse;
@@ -489,10 +519,10 @@ AllocateSharedBufferOperation CryptoClientImpl::allocateSharedBuffer(uint32_t re
             if (auto self = weakSelf.lock()) {
                 const std::string& bufferId = result.buffer.bufferId();
                 if (!bufferId.empty()) {
-                    // Defer: this handler runs inside the transport receive
-                    // callback, which must not call transport->send().
-                    self->deferDispatch(adapter::toProtoReleaseSharedBuffer(bufferId),
-                                        [](const ::CryptoResponse&) {});
+                    // dispatch() only enqueues; the sender thread performs
+                    // the send, so this is safe inside the receive callback.
+                    self->dispatch(adapter::toProtoReleaseSharedBuffer(bufferId),
+                                   [](const ::CryptoResponse&) {});
                 }
             }
             impl->completeError(CryptoError::OPERATION_FAILED);

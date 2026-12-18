@@ -39,6 +39,12 @@ namespace crypto {
  * error callback, synchronous wait with timeout, completion query, and error
  * retrieval. Typed operation classes derive from this and add a type-safe
  * Then() overload for their specific result type.
+ *
+ * Operation objects are lightweight handles: copies share the same underlying
+ * operation. The last handle may be destroyed before the operation completes;
+ * the operation still runs to completion.
+ *
+ * @since 0.1.0
  */
 class FIREBOLT_CRYPTO_API CryptoOperation {
 public:
@@ -48,28 +54,43 @@ public:
      * @brief Registers a callback invoked with the raw serialized result
      * payload when the operation completes successfully.
      * Typed subclasses hide this behind a typed Then() overload.
+     * @param callback Callback receiving the raw result payload.
+     * @retval true The callback was registered.
+     * @retval false The operation handle is empty; the callback was not registered.
      */
-    virtual void Then(std::function<void(const uint8_t* data, size_t size)> callback) = 0;
+    virtual bool Then(std::function<void(const uint8_t* data, size_t size)> callback) = 0;
 
     /**
      * @brief Registers a callback invoked with the CryptoError when the
      * operation fails. Gateway-reported errors are passed through unchanged.
+     * @param callback Callback receiving the CryptoError.
+     * @retval true The callback was registered.
+     * @retval false The operation handle is empty; the callback was not registered.
      */
-    virtual void OnError(std::function<void(CryptoError error)> callback) = 0;
+    virtual bool OnError(std::function<void(CryptoError error)> callback) = 0;
 
     /**
      * @brief Blocks until the operation completes or the timeout expires.
      * @param outData Buffer receiving the raw serialized result payload.
      * @param outSize In: capacity of outData; Out: bytes written.
      * @param timeoutMs Maximum wait time in milliseconds.
-     * @return true on success, false on timeout or failure.
+     * @retval true The operation completed successfully and outData was filled.
+     * @retval false The operation timed out, failed, or outData was too small.
      */
     virtual bool get(uint8_t* outData, size_t* outSize, uint32_t timeoutMs) = 0;
 
-    /** @brief true once the operation has completed (success or failure). */
+    /**
+     * @brief Completion query.
+     * @retval true The operation has completed (success or failure).
+     * @retval false The operation is still pending.
+     */
     virtual bool isComplete() const = 0;
 
-    /** @brief The CryptoError if the operation failed; nullopt otherwise. */
+    /**
+     * @brief Error retrieval.
+     * @return The CryptoError if the operation failed; nullopt otherwise or
+     *         while the operation is still pending.
+     */
     virtual std::optional<CryptoError> getError() const = 0;
 };
 
@@ -79,6 +100,10 @@ public:
 // Each class is a concrete CryptoOperation handle returned by value from
 // IFireboltCrypto. It delegates the base machinery to an internal operation
 // implementation and adds a typed Then() callback for its result type.
+//
+// The delegate overrides are declared here and defined out-of-line in
+// CryptoOperation.cpp: inline definitions in a public header would freeze the
+// implementation into every caller (ABI rule CPP11).
 // ---------------------------------------------------------------------------
 
 #define FIREBOLT_CRYPTO_OPERATION_DELEGATES(ClassName)                        \
@@ -86,145 +111,285 @@ public:                                                                       \
     ClassName() = default;                                                    \
     explicit ClassName(std::shared_ptr<CryptoOperation> impl)                 \
         : m_impl(std::move(impl)) {}                                          \
-    void Then(std::function<void(const uint8_t* data, size_t size)> callback) \
-        override {                                                            \
-        if (m_impl) m_impl->Then(std::move(callback));                        \
-    }                                                                         \
-    void OnError(std::function<void(CryptoError error)> callback) override {   \
-        if (m_impl) m_impl->OnError(std::move(callback));                     \
-    }                                                                         \
-    bool get(uint8_t* outData, size_t* outSize, uint32_t timeoutMs) override { \
-        return m_impl && m_impl->get(outData, outSize, timeoutMs);             \
-    }                                                                         \
-    bool isComplete() const override {                                        \
-        return m_impl && m_impl->isComplete();                                \
-    }                                                                         \
-    std::optional<CryptoError> getError() const override {                    \
-        if (!m_impl) return CryptoError::OPERATION_FAILED;                    \
-        return m_impl->getError();                                            \
-    }                                                                         \
+    bool Then(std::function<void(const uint8_t* data, size_t size)> callback) \
+        override;                                                             \
+    bool OnError(std::function<void(CryptoError error)> callback) override;    \
+    bool get(uint8_t* outData, size_t* outSize, uint32_t timeoutMs) override;  \
+    bool isComplete() const override;                                         \
+    std::optional<CryptoError> getError() const override;                     \
 private:                                                                      \
     std::shared_ptr<CryptoOperation> m_impl;
 
-/** Operation returned by IFireboltCrypto::loadKey(). */
+/**
+ * @brief Operation returned by IFireboltCrypto::loadKey().
+ * @since 0.1.0
+ */
 class FIREBOLT_CRYPTO_API LoadKeyOperation : public CryptoOperation {
     FIREBOLT_CRYPTO_OPERATION_DELEGATES(LoadKeyOperation)
 public:
-    /** Type-safe success callback receiving LoadKeyResult. */
-    void Then(std::function<void(const LoadKeyResult& result)> callback);
+    /**
+     * @brief Type-safe success callback receiving LoadKeyResult.
+     * @param callback Callback receiving the LoadKeyResult.
+     * @retval true The callback was registered.
+     * @retval false The operation handle is empty; the callback was not registered.
+     */
+    bool Then(std::function<void(const LoadKeyResult& result)> callback);
 };
 
-/** Operation returned by IFireboltCrypto::keyExists(). */
+/**
+ * @brief Operation returned by IFireboltCrypto::keyExists().
+ * @since 0.1.0
+ */
 class FIREBOLT_CRYPTO_API KeyExistsOperation : public CryptoOperation {
     FIREBOLT_CRYPTO_OPERATION_DELEGATES(KeyExistsOperation)
 public:
-    void Then(std::function<void(const KeyExistsResult& result)> callback);
+    /**
+     * @brief Type-safe success callback receiving KeyExistsResult.
+     * @param callback Callback receiving the KeyExistsResult.
+     * @retval true The callback was registered.
+     * @retval false The operation handle is empty; the callback was not registered.
+     */
+    bool Then(std::function<void(const KeyExistsResult& result)> callback);
 };
 
-/** Operation returned by IFireboltCrypto::unloadKey(). */
+/**
+ * @brief Operation returned by IFireboltCrypto::unloadKey().
+ * @since 0.1.0
+ */
 class FIREBOLT_CRYPTO_API UnloadKeyOperation : public CryptoOperation {
     FIREBOLT_CRYPTO_OPERATION_DELEGATES(UnloadKeyOperation)
 public:
-    void Then(std::function<void()> callback);
+    /**
+     * @brief Type-safe success callback; no result payload.
+     * @param callback Callback invoked on success.
+     * @retval true The callback was registered.
+     * @retval false The operation handle is empty; the callback was not registered.
+     */
+    bool Then(std::function<void()> callback);
 };
 
-/** Operation returned by IFireboltCrypto::flushKeys(). */
+/**
+ * @brief Operation returned by IFireboltCrypto::flushKeys().
+ * @since 0.1.0
+ */
 class FIREBOLT_CRYPTO_API FlushKeysOperation : public CryptoOperation {
     FIREBOLT_CRYPTO_OPERATION_DELEGATES(FlushKeysOperation)
 public:
-    void Then(std::function<void()> callback);
+    /**
+     * @brief Type-safe success callback; no result payload.
+     * @param callback Callback invoked on success.
+     * @retval true The callback was registered.
+     * @retval false The operation handle is empty; the callback was not registered.
+     */
+    bool Then(std::function<void()> callback);
 };
 
-/** Operation returned by IFireboltCrypto::generateKeyPair(). */
+/**
+ * @brief Operation returned by IFireboltCrypto::generateKeyPair().
+ * @since 0.1.0
+ */
 class FIREBOLT_CRYPTO_API GenerateKeyPairOperation : public CryptoOperation {
     FIREBOLT_CRYPTO_OPERATION_DELEGATES(GenerateKeyPairOperation)
 public:
-    void Then(std::function<void(const GenerateKeyPairResult& result)> callback);
+    /**
+     * @brief Type-safe success callback receiving GenerateKeyPairResult.
+     * @param callback Callback receiving the GenerateKeyPairResult.
+     * @retval true The callback was registered.
+     * @retval false The operation handle is empty; the callback was not registered.
+     */
+    bool Then(std::function<void(const GenerateKeyPairResult& result)> callback);
 };
 
-/** Operation returned by IFireboltCrypto::deriveSessionKeys(). */
+/**
+ * @brief Operation returned by IFireboltCrypto::deriveSessionKeys().
+ * @since 0.1.0
+ */
 class FIREBOLT_CRYPTO_API DeriveSessionKeysOperation : public CryptoOperation {
     FIREBOLT_CRYPTO_OPERATION_DELEGATES(DeriveSessionKeysOperation)
 public:
-    void Then(std::function<void(const DeriveSessionKeysResult& result)> callback);
+    /**
+     * @brief Type-safe success callback receiving DeriveSessionKeysResult.
+     * @param callback Callback receiving the DeriveSessionKeysResult.
+     * @retval true The callback was registered.
+     * @retval false The operation handle is empty; the callback was not registered.
+     */
+    bool Then(std::function<void(const DeriveSessionKeysResult& result)> callback);
 };
 
-/** Operation returned by IFireboltCrypto::generateKey(). */
+/**
+ * @brief Operation returned by IFireboltCrypto::generateKey().
+ * @since 0.1.0
+ */
 class FIREBOLT_CRYPTO_API GenerateKeyOperation : public CryptoOperation {
     FIREBOLT_CRYPTO_OPERATION_DELEGATES(GenerateKeyOperation)
 public:
-    void Then(std::function<void(const GenerateKeyResult& result)> callback);
+    /**
+     * @brief Type-safe success callback receiving GenerateKeyResult.
+     * @param callback Callback receiving the GenerateKeyResult.
+     * @retval true The callback was registered.
+     * @retval false The operation handle is empty; the callback was not registered.
+     */
+    bool Then(std::function<void(const GenerateKeyResult& result)> callback);
 };
 
-/** Operation returned by IFireboltCrypto::getKeyInfo(). */
+/**
+ * @brief Operation returned by IFireboltCrypto::getKeyInfo().
+ * @since 0.1.0
+ */
 class FIREBOLT_CRYPTO_API GetKeyInfoOperation : public CryptoOperation {
     FIREBOLT_CRYPTO_OPERATION_DELEGATES(GetKeyInfoOperation)
 public:
-    void Then(std::function<void(const GetKeyInfoResult& result)> callback);
+    /**
+     * @brief Type-safe success callback receiving GetKeyInfoResult.
+     * @param callback Callback receiving the GetKeyInfoResult.
+     * @retval true The callback was registered.
+     * @retval false The operation handle is empty; the callback was not registered.
+     */
+    bool Then(std::function<void(const GetKeyInfoResult& result)> callback);
 };
 
-/** Operation returned by IFireboltCrypto::importKey(). */
+/**
+ * @brief Operation returned by IFireboltCrypto::importKey().
+ * @since 0.1.0
+ */
 class FIREBOLT_CRYPTO_API ImportKeyOperation : public CryptoOperation {
     FIREBOLT_CRYPTO_OPERATION_DELEGATES(ImportKeyOperation)
 public:
-    void Then(std::function<void(const ImportKeyResult& result)> callback);
+    /**
+     * @brief Type-safe success callback receiving ImportKeyResult.
+     * @param callback Callback receiving the ImportKeyResult.
+     * @retval true The callback was registered.
+     * @retval false The operation handle is empty; the callback was not registered.
+     */
+    bool Then(std::function<void(const ImportKeyResult& result)> callback);
 };
 
-/** Operation returned by IFireboltCrypto::exportKey(). */
+/**
+ * @brief Operation returned by IFireboltCrypto::exportKey().
+ * @since 0.1.0
+ */
 class FIREBOLT_CRYPTO_API ExportKeyOperation : public CryptoOperation {
     FIREBOLT_CRYPTO_OPERATION_DELEGATES(ExportKeyOperation)
 public:
-    void Then(std::function<void(const ExportKeyResult& result)> callback);
+    /**
+     * @brief Type-safe success callback receiving ExportKeyResult.
+     * @param callback Callback receiving the ExportKeyResult.
+     * @retval true The callback was registered.
+     * @retval false The operation handle is empty; the callback was not registered.
+     */
+    bool Then(std::function<void(const ExportKeyResult& result)> callback);
 };
 
-/** Operation returned by IFireboltCrypto::generateRandom(). */
+/**
+ * @brief Operation returned by IFireboltCrypto::generateRandom().
+ * @since 0.1.0
+ */
 class FIREBOLT_CRYPTO_API GenerateRandomOperation : public CryptoOperation {
     FIREBOLT_CRYPTO_OPERATION_DELEGATES(GenerateRandomOperation)
 public:
-    void Then(std::function<void(const GenerateRandomResult& result)> callback);
+    /**
+     * @brief Type-safe success callback receiving GenerateRandomResult.
+     * @param callback Callback receiving the GenerateRandomResult.
+     * @retval true The callback was registered.
+     * @retval false The operation handle is empty; the callback was not registered.
+     */
+    bool Then(std::function<void(const GenerateRandomResult& result)> callback);
 };
 
-/** Operation returned by IFireboltCrypto::sign(). */
+/**
+ * @brief Operation returned by IFireboltCrypto::sign().
+ * @since 0.1.0
+ */
 class FIREBOLT_CRYPTO_API SignOperation : public CryptoOperation {
     FIREBOLT_CRYPTO_OPERATION_DELEGATES(SignOperation)
 public:
-    void Then(std::function<void(const SignResult& result)> callback);
+    /**
+     * @brief Type-safe success callback receiving SignResult.
+     * @param callback Callback receiving the SignResult.
+     * @retval true The callback was registered.
+     * @retval false The operation handle is empty; the callback was not registered.
+     */
+    bool Then(std::function<void(const SignResult& result)> callback);
 };
 
-/** Operation returned by IFireboltCrypto::verify(). */
+/**
+ * @brief Operation returned by IFireboltCrypto::verify().
+ * @since 0.1.0
+ */
 class FIREBOLT_CRYPTO_API VerifyOperation : public CryptoOperation {
     FIREBOLT_CRYPTO_OPERATION_DELEGATES(VerifyOperation)
 public:
-    /** Type-safe success callback; argument is true when the signature is valid. */
-    void Then(std::function<void(bool valid)> callback);
+    /**
+     * @brief Type-safe success callback; argument is true when the signature is valid.
+     * @param callback Callback receiving the verification result.
+     * @retval true The callback was registered.
+     * @retval false The operation handle is empty; the callback was not registered.
+     */
+    bool Then(std::function<void(bool valid)> callback);
 };
 
-/** Operation returned by IFireboltCrypto::encrypt(). */
+/**
+ * @brief Operation returned by IFireboltCrypto::encrypt().
+ * @since 0.1.0
+ */
 class FIREBOLT_CRYPTO_API EncryptOperation : public CryptoOperation {
     FIREBOLT_CRYPTO_OPERATION_DELEGATES(EncryptOperation)
 public:
-    void Then(std::function<void(const EncryptResult& result)> callback);
+    /**
+     * @brief Type-safe success callback receiving EncryptResult.
+     * @param callback Callback receiving the EncryptResult.
+     * @retval true The callback was registered.
+     * @retval false The operation handle is empty; the callback was not registered.
+     */
+    bool Then(std::function<void(const EncryptResult& result)> callback);
 };
 
-/** Operation returned by IFireboltCrypto::decrypt(). */
+/**
+ * @brief Operation returned by IFireboltCrypto::decrypt().
+ * @since 0.1.0
+ */
 class FIREBOLT_CRYPTO_API DecryptOperation : public CryptoOperation {
     FIREBOLT_CRYPTO_OPERATION_DELEGATES(DecryptOperation)
 public:
-    void Then(std::function<void(const DecryptResult& result)> callback);
+    /**
+     * @brief Type-safe success callback receiving DecryptResult.
+     * @param callback Callback receiving the DecryptResult.
+     * @retval true The callback was registered.
+     * @retval false The operation handle is empty; the callback was not registered.
+     */
+    bool Then(std::function<void(const DecryptResult& result)> callback);
 };
 
-/** Operation returned by IFireboltCrypto::allocateSharedBuffer(). */
+/**
+ * @brief Operation returned by IFireboltCrypto::allocateSharedBuffer().
+ * @since 0.1.0
+ */
 class FIREBOLT_CRYPTO_API AllocateSharedBufferOperation : public CryptoOperation {
     FIREBOLT_CRYPTO_OPERATION_DELEGATES(AllocateSharedBufferOperation)
 public:
-    void Then(std::function<void(const AllocateSharedBufferResult& result)> callback);
+    /**
+     * @brief Type-safe success callback receiving AllocateSharedBufferResult.
+     * @param callback Callback receiving the AllocateSharedBufferResult.
+     * @retval true The callback was registered.
+     * @retval false The operation handle is empty; the callback was not registered.
+     */
+    bool Then(std::function<void(const AllocateSharedBufferResult& result)> callback);
 };
 
-/** Operation returned by IFireboltCrypto::releaseSharedBuffer(). */
+/**
+ * @brief Operation returned by IFireboltCrypto::releaseSharedBuffer().
+ * @since 0.1.0
+ */
 class FIREBOLT_CRYPTO_API ReleaseSharedBufferOperation : public CryptoOperation {
     FIREBOLT_CRYPTO_OPERATION_DELEGATES(ReleaseSharedBufferOperation)
 public:
-    void Then(std::function<void()> callback);
+    /**
+     * @brief Type-safe success callback; no result payload.
+     * @param callback Callback invoked on success.
+     * @retval true The callback was registered.
+     * @retval false The operation handle is empty; the callback was not registered.
+     */
+    bool Then(std::function<void()> callback);
 };
 
 #undef FIREBOLT_CRYPTO_OPERATION_DELEGATES

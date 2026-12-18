@@ -35,11 +35,13 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <chrono>
 #include <cstring>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -115,13 +117,24 @@ protected:
     std::shared_ptr<firebolt::crypto::IFireboltCrypto> m_crypto;
 };
 
+// Sends run on the client's dispatcher thread, so tests must wait for the
+// expected number of sends rather than assuming they finished during the
+// operation calls.
+template <typename Pred>
+void waitFor(Pred&& pred, std::chrono::milliseconds timeout = std::chrono::seconds(5)) {
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    while (!pred() && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::yield();
+    }
+}
+
 // Sends the queued request count check helper.
 size_t pendingSends(MockTransport& transport) { return transport.sentCount(); }
 
 TEST_F(CryptoIntegration, AllOperationsAreCallable) {
     // Key management
-    m_crypto->loadKey(firebolt::crypto::LoadKeyRequest{"locator-1", std::nullopt});
-    m_crypto->keyExists({"locator-1"});
+    m_crypto->loadKey(firebolt::crypto::LoadKeyRequest{sizeof(firebolt::crypto::LoadKeyRequest), "locator-1", std::nullopt});
+    m_crypto->keyExists({sizeof(firebolt::crypto::KeyExistsRequest), "locator-1"});
     m_crypto->unloadKey(1);
     m_crypto->flushKeys();
 
@@ -198,6 +211,7 @@ TEST_F(CryptoIntegration, AllOperationsAreCallable) {
     m_crypto->decrypt(decReq);
 
     // 17 operations were dispatched.
+    waitFor([&] { return pendingSends(*m_transport) >= 17u; });
     EXPECT_EQ(pendingSends(*m_transport), 17u);
 }
 
@@ -280,6 +294,7 @@ TEST_F(CryptoIntegration, SharedBufferWorkflow) {
     signReq.inputDataOffset = 0;
     signReq.inputDataLength = 64;
     auto signOp = m_crypto->sign(signReq);
+    waitFor([&] { return pendingSends(*m_transport) >= 2u; });
     EXPECT_EQ(pendingSends(*m_transport), 2u);
 
     // Responses are matched FIFO: answer the sign op before releasing.
@@ -307,7 +322,7 @@ TEST_F(CryptoIntegration, SharedBufferWorkflow) {
 }
 
 TEST_F(CryptoIntegration, ErrorHandlingPropagatesGatewayErrors) {
-    auto op = m_crypto->sign(firebolt::crypto::SignRequest{});
+    auto op = m_crypto->sign(firebolt::crypto::SignRequest{sizeof(firebolt::crypto::SignRequest), });
 
     m_transport->deliverError(::CRYPTO_ERROR_BUFFER_OVERFLOW);
 

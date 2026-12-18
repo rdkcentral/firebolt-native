@@ -56,7 +56,11 @@ public:
         return true;
     }
 
-    void close() { release(); }
+    bool close() {
+        bool wasOpen = fd >= 0 || mapped != nullptr;
+        release();
+        return wasOpen;
+    }
 
     bool isOpen() const { return fd >= 0 && !closed; }
 
@@ -137,8 +141,8 @@ const std::string& SharedBuffer::name() const {
     return m_impl ? m_impl->shmName : empty;
 }
 
-void SharedBuffer::close() {
-    if (m_impl) m_impl->close();
+bool SharedBuffer::close() {
+    return m_impl && m_impl->close();
 }
 
 bool SharedBuffer::isOpen() const {

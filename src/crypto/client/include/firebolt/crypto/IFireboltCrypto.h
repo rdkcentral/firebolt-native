@@ -40,10 +40,21 @@ namespace crypto {
  *
  * Obtain an instance via CryptoClient::getCryptoInterfaceV1(). The interface
  * becomes invalid when the CryptoClient is destroyed.
+ *
+ * @since 0.1.0
  */
 class FIREBOLT_CRYPTO_API IFireboltCrypto {
 public:
     virtual ~IFireboltCrypto() = default;
+
+protected:
+    IFireboltCrypto() = default;
+
+public:
+    IFireboltCrypto(const IFireboltCrypto&) = delete;
+    IFireboltCrypto& operator=(const IFireboltCrypto&) = delete;
+    IFireboltCrypto(IFireboltCrypto&&) = delete;
+    IFireboltCrypto& operator=(IFireboltCrypto&&) = delete;
 
     // -- Key management ----------------------------------------------------
 

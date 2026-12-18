@@ -42,6 +42,8 @@ namespace crypto {
  * IFireboltCrypto::releaseSharedBuffer() with bufferId() to free it.
  *
  * Copies share the same underlying mapping: closing one copy closes them all.
+ *
+ * @since 0.1.0
  */
 class FIREBOLT_CRYPTO_API SharedBuffer {
 public:
@@ -65,25 +67,42 @@ public:
      */
     bool map();
 
-    /** @brief Pointer to the mapped buffer memory (nullptr if not mapped). */
+    /**
+     * @brief Pointer to the mapped buffer memory.
+     * @return Pointer to the mapped memory, or nullptr if not mapped.
+     */
     uint8_t* data();
 
-    /** @brief Actual buffer size in bytes (0 if not opened). */
+    /**
+     * @brief Actual buffer size in bytes.
+     * @return Buffer size in bytes, or 0 if not opened.
+     */
     size_t size() const;
 
-    /** @brief Wire identity of the buffer (proto buffer_id). */
+    /**
+     * @brief Wire identity of the buffer (proto buffer_id).
+     * @return The buffer ID string.
+     */
     const std::string& bufferId() const;
 
-    /** @brief POSIX shared memory name used with shm_open(). */
+    /**
+     * @brief POSIX shared memory name used with shm_open().
+     * @return The shared memory name.
+     */
     const std::string& name() const;
 
     /**
      * @brief Releases the local mapping and file descriptor.
      * Idempotent; safe to call on a closed or default-constructed buffer.
+     * @retval true A segment was open and has been released.
+     * @retval false The buffer was already closed.
      */
-    void close();
+    bool close();
 
-    /** @brief true if the segment is open and mapped. */
+    /**
+     * @brief true if the segment is open and mapped.
+     * @return true when open and mapped, false otherwise.
+     */
     bool isOpen() const;
 
     /**

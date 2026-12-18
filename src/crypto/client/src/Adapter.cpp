@@ -256,26 +256,26 @@ std::vector<uint8_t> toBytes(const std::string& data) {
 // ---------------------------------------------------------------------------
 
 LoadKeyResult fromProto(const ::LoadKeyResponse& response) {
-    return LoadKeyResult{response.key_id()};
+    return LoadKeyResult{sizeof(LoadKeyResult), response.key_id()};
 }
 
 KeyExistsResult fromProto(const ::KeyExistsResponse& response) {
-    return KeyExistsResult{response.exists(), response.key_id()};
+    return KeyExistsResult{sizeof(KeyExistsResult), response.exists(), response.key_id()};
 }
 
 GenerateKeyPairResult fromProto(const ::GenerateKeyPairResponse& response) {
-    return GenerateKeyPairResult{response.private_key_id(),
+    return GenerateKeyPairResult{sizeof(GenerateKeyPairResult), response.private_key_id(),
                                  response.public_key_id()};
 }
 
 DeriveSessionKeysResult fromProto(const ::DeriveSessionKeysResponse& response) {
-    return DeriveSessionKeysResult{response.encryption_key_id(),
+    return DeriveSessionKeysResult{sizeof(DeriveSessionKeysResult), response.encryption_key_id(),
                                    response.hmac_key_id(),
                                    response.wrapping_key_id()};
 }
 
 GenerateKeyResult fromProto(const ::GenerateKeyResponse& response) {
-    return GenerateKeyResult{response.key_id()};
+    return GenerateKeyResult{sizeof(GenerateKeyResult), response.key_id()};
 }
 
 GetKeyInfoResult fromProto(const ::GetKeyInfoResponse& response) {
@@ -290,19 +290,19 @@ GetKeyInfoResult fromProto(const ::GetKeyInfoResponse& response) {
 }
 
 ImportKeyResult fromProto(const ::ImportKeyResponse& response) {
-    return ImportKeyResult{response.key_id()};
+    return ImportKeyResult{sizeof(ImportKeyResult), response.key_id()};
 }
 
 ExportKeyResult fromProto(const ::ExportKeyResponse& response) {
-    return ExportKeyResult{toBytes(response.key_blob())};
+    return ExportKeyResult{sizeof(ExportKeyResult), toBytes(response.key_blob())};
 }
 
 GenerateRandomResult fromProto(const ::GenerateRandomResponse& response) {
-    return GenerateRandomResult{toBytes(response.random_value())};
+    return GenerateRandomResult{sizeof(GenerateRandomResult), toBytes(response.random_value())};
 }
 
 SignResult fromProto(const ::SignResponse& response) {
-    return SignResult{response.signature().offset(),
+    return SignResult{sizeof(SignResult), response.signature().offset(),
                       response.signature().length()};
 }
 
@@ -311,17 +311,17 @@ bool fromProto(const ::VerifyResponse& response) {
 }
 
 EncryptResult fromProto(const ::EncryptResponse& response) {
-    return EncryptResult{response.encrypted_data().offset(),
+    return EncryptResult{sizeof(EncryptResult), response.encrypted_data().offset(),
                          response.encrypted_data().length()};
 }
 
 DecryptResult fromProto(const ::DecryptResponse& response) {
-    return DecryptResult{response.output_data().offset(),
+    return DecryptResult{sizeof(DecryptResult), response.output_data().offset(),
                          response.output_data().length()};
 }
 
 AllocateSharedBufferResult fromProto(const ::AllocateSharedBufferResponse& response) {
-    return AllocateSharedBufferResult{
+    return AllocateSharedBufferResult{sizeof(AllocateSharedBufferResult), 
         SharedBuffer(response.buffer_id(), response.name(), response.size())};
 }
 

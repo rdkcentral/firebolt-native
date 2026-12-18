@@ -44,7 +44,7 @@ struct VoidResult {};
 template <typename ResultT, typename ThenCallback>
 class TypedOperationImpl : public CryptoOperation {
 public:
-    void Then(std::function<void(const uint8_t* data, size_t size)> callback) override {
+    bool Then(std::function<void(const uint8_t* data, size_t size)> callback) override {
         std::function<void(const uint8_t*, size_t)> toInvoke;
         const uint8_t* data = nullptr;
         size_t size = 0;
@@ -60,9 +60,10 @@ public:
             }
         }
         if (toInvoke) toInvoke(data, size);
+        return true;
     }
 
-    void OnError(std::function<void(CryptoError error)> callback) override {
+    bool OnError(std::function<void(CryptoError error)> callback) override {
         std::function<void(CryptoError)> toInvoke;
         CryptoError error = CryptoError::NONE;
         {
@@ -74,6 +75,7 @@ public:
             }
         }
         if (toInvoke) toInvoke(error);
+        return true;
     }
 
     bool get(uint8_t* outData, size_t* outSize, uint32_t timeoutMs) override {

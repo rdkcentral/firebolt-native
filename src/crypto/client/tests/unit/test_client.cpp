@@ -70,6 +70,16 @@ private:
     size_t m_completed = 0;
 };
 
+// Sends run on the client's dispatcher thread, so tests must wait for them
+// rather than assuming they completed before the operation call returned.
+template <typename Pred>
+void waitFor(Pred&& pred, std::chrono::milliseconds timeout = std::chrono::seconds(5)) {
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    while (!pred() && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::yield();
+    }
+}
+
 TEST(CryptoClient, ConstructionAndInterfaceRetrieval) {
     auto transport = std::make_shared<MockBufferTransport>();
     fc::CryptoClient client(transport);
@@ -90,6 +100,8 @@ TEST(CryptoClient, LoadKeySendsSerializedRequest) {
     request.keyName = "key-locator-123";
     crypto->loadKey(request);
 
+    // The send runs on the dispatcher thread.
+    waitFor([&] { return transport->sentRequests().size() >= 1u; });
     auto sent = transport->sentRequests();
     ASSERT_EQ(sent.size(), 1u);
 
@@ -137,7 +149,7 @@ TEST(CryptoClient, TypedThenFiresOnCompletion) {
     fc::CryptoClient client(transport);
     auto crypto = client.getCryptoInterfaceV1();
 
-    auto op = crypto->loadKey(fc::LoadKeyRequest{"key", std::nullopt});
+    auto op = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key", std::nullopt});
 
     bool called = false;
     uint32_t keyId = 0;
@@ -160,7 +172,7 @@ TEST(CryptoClient, ErrorResponseSurfacesCryptoError) {
     fc::CryptoClient client(transport);
     auto crypto = client.getCryptoInterfaceV1();
 
-    auto op = crypto->loadKey(fc::LoadKeyRequest{"missing-key", std::nullopt});
+    auto op = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "missing-key", std::nullopt});
 
     bool errorCalled = false;
     fc::CryptoError error = fc::CryptoError::NONE;
@@ -186,7 +198,7 @@ TEST(CryptoClient, FailedOperationReleasesSuccessCallbacks) {
     fc::CryptoClient client(transport);
     auto crypto = client.getCryptoInterfaceV1();
 
-    auto op = crypto->loadKey(fc::LoadKeyRequest{"key", std::nullopt});
+    auto op = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key", std::nullopt});
 
     // The success callback captures the operation itself together with a
     // probe. If the impl retains the callback after a terminal failure, the
@@ -213,14 +225,14 @@ TEST(CryptoClient, RpcEnvelopeErrorStatusMapsToCryptoError) {
     fc::CryptoClient client(transport);
     auto crypto = client.getCryptoInterfaceV1();
 
-    auto op = crypto->loadKey(fc::LoadKeyRequest{"key", std::nullopt});
+    auto op = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key", std::nullopt});
     transport->deliverResponse(::CryptoResponse{}, RPC_STATUS_INTERNAL);
 
     ASSERT_TRUE(op.isComplete());
     ASSERT_TRUE(op.getError().has_value());
     EXPECT_EQ(*op.getError(), fc::CryptoError::OPERATION_FAILED);
 
-    auto op2 = crypto->loadKey(fc::LoadKeyRequest{"key", std::nullopt});
+    auto op2 = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key", std::nullopt});
     transport->deliverResponse(::CryptoResponse{}, RPC_STATUS_MALFORMED_REQUEST);
 
     ASSERT_TRUE(op2.isComplete());
@@ -233,7 +245,7 @@ TEST(CryptoClient, NonCryptoServiceResponseIsIgnored) {
     fc::CryptoClient client(transport);
     auto crypto = client.getCryptoInterfaceV1();
 
-    auto op = crypto->loadKey(fc::LoadKeyRequest{"key", std::nullopt});
+    auto op = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key", std::nullopt});
 
     // A response for another service must not complete the crypto operation.
     RpcResponse foreign;
@@ -261,24 +273,24 @@ TEST(CryptoClient, ConcurrentDispatchCannotMisorderResponses) {
     std::optional<fc::LoadKeyOperation> opA;
     std::optional<fc::LoadKeyOperation> opB;
 
-    // t1 dispatches first; its gated send holds the dispatch lock, so t2 can
-    // only enqueue+send after t1's send returns.
+    // t1 dispatches first; the single sender thread performs its gated send,
+    // so t2's request can only be sent after t1's send returns.
     std::thread t1([&] {
-        opA = crypto->loadKey(fc::LoadKeyRequest{"key-a", std::nullopt});
+        opA = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key-a", std::nullopt});
     });
-    while (transport->sentRequests().empty()) std::this_thread::yield();
+    waitFor([&] { return !transport->sentRequests().empty(); });
 
     std::thread t2([&] {
-        opB = crypto->loadKey(fc::LoadKeyRequest{"key-b", std::nullopt});
+        opB = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key-b", std::nullopt});
     });
 
-    // Give t2 every chance to (incorrectly) enqueue+send while t1 is blocked.
-    // Serialization must keep it at one in-flight send.
+    // Give t2 every chance to (incorrectly) be sent while t1 is blocked.
+    // The single sender keeps it queued behind t1's in-flight send.
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     EXPECT_EQ(transport->sentRequests().size(), 1u);
 
     transport->releaseSend();
-    while (transport->sentRequests().size() < 2u) std::this_thread::yield();
+    waitFor([&] { return transport->sentRequests().size() >= 2u; });
 
     // Responses are matched FIFO; each op must get its own result.
     ::CryptoResponse respA;
@@ -310,6 +322,43 @@ TEST(CryptoClient, ConcurrentDispatchCannotMisorderResponses) {
     EXPECT_EQ(payloadB.key_id(), 22u);
 }
 
+TEST(CryptoClient, ThenCallbackCanDispatchAnotherOperation) {
+    auto transport = std::make_shared<MockBufferTransport>();
+    fc::CryptoClient client(transport);
+    auto crypto = client.getCryptoInterfaceV1();
+
+    auto opA = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key-a", std::nullopt});
+
+    fc::LoadKeyOperation opB;
+    bool thenBCalled = false;
+    opA.Then([&](const fc::LoadKeyResult&) {
+        // This callback runs inside the transport receive callback; issuing
+        // another operation must queue the request, not call send() inline.
+        opB = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key-b", std::nullopt});
+        opB.Then([&](const fc::LoadKeyResult&) { thenBCalled = true; });
+    });
+
+    ::CryptoResponse respA;
+    respA.set_error(::CRYPTO_ERROR_NONE);
+    respA.mutable_load_key()->set_key_id(11);
+    transport->deliverResponse(respA);
+
+    ASSERT_TRUE(opA.isComplete());
+    EXPECT_FALSE(opB.isComplete());
+
+    // The re-entrant request was queued and sent by the dispatcher thread.
+    waitFor([&] { return transport->sentRequests().size() >= 2u; });
+
+    ::CryptoResponse respB;
+    respB.set_error(::CRYPTO_ERROR_NONE);
+    respB.mutable_load_key()->set_key_id(22);
+    transport->deliverResponse(respB);
+
+    waitFor([&] { return thenBCalled; });
+    EXPECT_TRUE(thenBCalled);
+    EXPECT_FALSE(opB.getError().has_value());
+}
+
 TEST(CryptoClient, MismatchedSuccessPayloadFailsOperation) {
     auto transport = std::make_shared<MockBufferTransport>();
     fc::CryptoClient client(transport);
@@ -317,7 +366,7 @@ TEST(CryptoClient, MismatchedSuccessPayloadFailsOperation) {
 
     // Pending op is loadKey; a successful generate_random payload must not
     // complete it with a default LoadKeyResult.
-    auto op = crypto->loadKey(fc::LoadKeyRequest{"key", std::nullopt});
+    auto op = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key", std::nullopt});
 
     ::CryptoResponse wrong;
     wrong.set_error(::CRYPTO_ERROR_NONE);
@@ -329,7 +378,7 @@ TEST(CryptoClient, MismatchedSuccessPayloadFailsOperation) {
     EXPECT_EQ(*op.getError(), fc::CryptoError::OPERATION_FAILED);
 
     // Same for a success response with no payload at all.
-    auto op2 = crypto->loadKey(fc::LoadKeyRequest{"key", std::nullopt});
+    auto op2 = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key", std::nullopt});
     transport->deliverResponse(::CryptoResponse{});
 
     ASSERT_TRUE(op2.isComplete());
@@ -342,7 +391,7 @@ TEST(CryptoClient, RawThenRegisteredAfterSuccessFiresImmediately) {
     fc::CryptoClient client(transport);
     auto crypto = client.getCryptoInterfaceV1();
 
-    auto op = crypto->loadKey(fc::LoadKeyRequest{"key", std::nullopt});
+    auto op = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key", std::nullopt});
 
     ::CryptoResponse response;
     response.set_error(::CRYPTO_ERROR_NONE);
@@ -370,7 +419,7 @@ TEST(CryptoClient, OnErrorRegisteredAfterFailureFiresImmediately) {
     fc::CryptoClient client(transport);
     auto crypto = client.getCryptoInterfaceV1();
 
-    auto op = crypto->loadKey(fc::LoadKeyRequest{"missing", std::nullopt});
+    auto op = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "missing", std::nullopt});
 
     ::CryptoResponse response;
     response.set_error(::CRYPTO_ERROR_INVALID_KEY_NAME);
@@ -388,16 +437,15 @@ TEST(CryptoClient, OnErrorRegisteredAfterFailureFiresImmediately) {
     EXPECT_EQ(error, fc::CryptoError::INVALID_KEY_NAME);
 }
 
-TEST(CryptoClient, OnErrorFiresWhenSendFailsBeforeHandleReturned) {
+TEST(CryptoClient, OnErrorFiresWhenSendFails) {
     auto transport = std::make_shared<MockBufferTransport>();
     transport->setConnected(false);
     fc::CryptoClient client(transport);
     auto crypto = client.getCryptoInterfaceV1();
 
-    // send() fails inside dispatch, so the operation is already complete
-    // with OPERATION_FAILED by the time the caller receives the handle.
-    auto op = crypto->loadKey(fc::LoadKeyRequest{"key", std::nullopt});
-    ASSERT_TRUE(op.isComplete());
+    // The send runs on the dispatcher thread; the operation fails
+    // asynchronously once the transport rejects it.
+    auto op = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key", std::nullopt});
 
     bool called = false;
     fc::CryptoError error = fc::CryptoError::NONE;
@@ -405,6 +453,9 @@ TEST(CryptoClient, OnErrorFiresWhenSendFailsBeforeHandleReturned) {
         called = true;
         error = e;
     });
+
+    waitFor([&] { return op.isComplete(); });
+    ASSERT_TRUE(op.isComplete());
     EXPECT_TRUE(called);
     EXPECT_EQ(error, fc::CryptoError::OPERATION_FAILED);
 }
@@ -416,7 +467,7 @@ TEST(CryptoClient, PendingOpsFailWhenClientDestroyed) {
     {
         fc::CryptoClient client(transport);
         crypto = client.getCryptoInterfaceV1();
-        op = crypto->loadKey(fc::LoadKeyRequest{"key", std::nullopt});
+        op = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key", std::nullopt});
         ASSERT_FALSE(op.isComplete());
     }
 
@@ -440,8 +491,8 @@ TEST(CryptoClient, CorruptResponsePayloadConsumesPendingOp) {
     fc::CryptoClient client(transport);
     auto crypto = client.getCryptoInterfaceV1();
 
-    auto opA = crypto->loadKey(fc::LoadKeyRequest{"key-a", std::nullopt});
-    auto opB = crypto->loadKey(fc::LoadKeyRequest{"key-b", std::nullopt});
+    auto opA = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key-a", std::nullopt});
+    auto opB = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key-b", std::nullopt});
 
     // RPC envelope is valid but the CryptoResponse payload is not parseable.
     RpcResponse corrupt;
@@ -480,10 +531,11 @@ TEST(CryptoClient, TaggedRequestIdsCorrelateOutOfOrderResponses) {
     fc::CryptoClient client(transport);
     auto crypto = client.getCryptoInterfaceV1();
 
-    auto opA = crypto->loadKey(fc::LoadKeyRequest{"key-a", std::nullopt});
-    auto opB = crypto->loadKey(fc::LoadKeyRequest{"key-b", std::nullopt});
+    auto opA = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key-a", std::nullopt});
+    auto opB = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key-b", std::nullopt});
 
     // Recover the tagged request ids the client put on the wire.
+    waitFor([&] { return transport->sentRequests().size() >= 2u; });
     auto sent = transport->sentRequests();
     ASSERT_EQ(sent.size(), 2u);
     uint64_t idA = 0, idB = 0;
@@ -528,7 +580,7 @@ TEST(CryptoClient, StaleTaggedResponseIsDropped) {
     fc::CryptoClient client(transport);
     auto crypto = client.getCryptoInterfaceV1();
 
-    auto op = crypto->loadKey(fc::LoadKeyRequest{"key", std::nullopt});
+    auto op = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key", std::nullopt});
 
     // A tagged id that matches no pending operation must not complete it.
     ::CryptoResponse stale;
@@ -552,40 +604,34 @@ TEST(CryptoClient, StaleTaggedResponseIsDropped) {
 
 TEST(CryptoClient, TeardownDuringInFlightDispatchFailsOperation) {
     auto transport = std::make_shared<GatedTransport>();
-    std::shared_ptr<fc::IFireboltCrypto> crypto;
-    std::optional<fc::LoadKeyOperation> op;
-    std::thread t;
+    fc::LoadKeyOperation op;
 
     {
         fc::CryptoClient client(transport);
-        crypto = client.getCryptoInterfaceV1();
+        auto crypto = client.getCryptoInterfaceV1();
 
-        // Dispatch blocks inside the gated send() while holding the queue
-        // entry; destroying the client must fail the operation even though
-        // its send has not returned yet.
-        t = std::thread([&] {
-            op = crypto->loadKey(fc::LoadKeyRequest{"key", std::nullopt});
-        });
-        while (transport->sentRequests().empty()) std::this_thread::yield();
-        // Client is destroyed at scope exit while t is still inside send().
+        // The dispatcher thread picks up the request and blocks inside the
+        // gated send(); destroying the client must fail the operation even
+        // though its send has not returned yet.
+        op = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key", std::nullopt});
+        waitFor([&] { return !transport->sentRequests().empty(); });
+        // Client is destroyed at scope exit while the sender is inside send().
     }
 
-    // The send is still gated; release it so dispatch can return. The op
-    // handle only materializes now, already failed by teardown.
+    // The send is still gated; release it so the sender thread can finish.
+    // The op was already failed by teardown.
     transport->releaseSend();
-    t.join();
-    ASSERT_TRUE(op.has_value());
 
-    ASSERT_TRUE(op->isComplete());
-    ASSERT_TRUE(op->getError().has_value());
-    EXPECT_EQ(*op->getError(), fc::CryptoError::OPERATION_FAILED);
+    ASSERT_TRUE(op.isComplete());
+    ASSERT_TRUE(op.getError().has_value());
+    EXPECT_EQ(*op.getError(), fc::CryptoError::OPERATION_FAILED);
 
     // A late response for the dead request must not resurrect it.
     ::CryptoResponse late;
     late.set_error(::CRYPTO_ERROR_NONE);
     late.mutable_load_key()->set_key_id(1);
     transport->deliverResponse(late);
-    EXPECT_EQ(*op->getError(), fc::CryptoError::OPERATION_FAILED);
+    EXPECT_EQ(*op.getError(), fc::CryptoError::OPERATION_FAILED);
 }
 
 TEST(CryptoClient, FailedLocalMappingReleasesGatewayBuffer) {
@@ -609,13 +655,10 @@ TEST(CryptoClient, FailedLocalMappingReleasesGatewayBuffer) {
     ASSERT_TRUE(op.getError().has_value());
     EXPECT_EQ(*op.getError(), fc::CryptoError::OPERATION_FAILED);
 
-    // A best-effort release for the orphaned gateway allocation follows on a
-    // deferred thread (the receive callback must not call transport->send()).
-    std::vector<std::vector<uint8_t>> sent;
-    for (int i = 0; i < 2000 && sent.size() < 2u; ++i) {
-        sent = transport->sentRequests();
-        if (sent.size() < 2u) std::this_thread::yield();
-    }
+    // A best-effort release for the orphaned gateway allocation follows on
+    // the sender thread (dispatch() only enqueues).
+    waitFor([&] { return transport->sentRequests().size() >= 2u; });
+    auto sent = transport->sentRequests();
     ASSERT_EQ(sent.size(), 2u);
     RpcRequest envelope;
     ASSERT_TRUE(envelope.ParseFromArray(sent[1].data(), static_cast<int>(sent[1].size())));
@@ -635,7 +678,7 @@ TEST(CryptoClient, InterfaceOperationsFailAfterClientDestruction) {
 
     // The interface object is still alive but the client is gone: operations
     // must fail cleanly rather than crash or use freed state.
-    auto op = crypto->loadKey(fc::LoadKeyRequest{"key", std::nullopt});
+    auto op = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key", std::nullopt});
     EXPECT_TRUE(op.isComplete());
     ASSERT_TRUE(op.getError().has_value());
     EXPECT_EQ(*op.getError(), fc::CryptoError::OPERATION_FAILED);

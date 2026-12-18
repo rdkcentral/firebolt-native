@@ -39,6 +39,8 @@ class IFireboltCrypto;
  *
  * Returned interfaces are cached and shared; they become invalid once this
  * client is destroyed.
+ *
+ * @since 0.1.0
  */
 class FIREBOLT_CRYPTO_API CryptoClient {
 public:
@@ -53,6 +55,7 @@ public:
      *
      * Cached: subsequent calls return the same instance. The returned
      * interface must not be used after this client is destroyed.
+     * @return The shared V1 crypto interface.
      */
     std::shared_ptr<IFireboltCrypto> getCryptoInterfaceV1();
 

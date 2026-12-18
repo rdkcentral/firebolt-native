@@ -32,31 +32,46 @@ namespace crypto {
 // Enumerations (values match crypto.proto exactly)
 // ---------------------------------------------------------------------------
 
-/** Type of key provisioning. */
+/**
+ * @brief Type of key provisioning.
+ * @since 0.1.0
+ */
 enum class ProvisionType : int32_t {
     UNSPECIFIED = 0,
     PRE_PROVISIONED_GLOBAL = 1,
 };
 
-/** Signature algorithm. */
+/**
+ * @brief Signature algorithm.
+ * @since 0.1.0
+ */
 enum class SignatureAlgorithm : int32_t {
     UNSPECIFIED = 0,
     HMAC = 1,
 };
 
-/** Digest algorithm. */
+/**
+ * @brief Digest algorithm.
+ * @since 0.1.0
+ */
 enum class DigestAlgorithm : int32_t {
     UNSPECIFIED = 0,
     SHA256 = 1,
 };
 
-/** Key pair generation algorithm. */
+/**
+ * @brief Key pair generation algorithm.
+ * @since 0.1.0
+ */
 enum class KeyPairAlgorithm : int32_t {
     UNSPECIFIED = 0,
     AUTH_DH = 1,
 };
 
-/** Type of cryptographic key. */
+/**
+ * @brief Type of cryptographic key.
+ * @since 0.1.0
+ */
 enum class KeyType : int32_t {
     UNSPECIFIED = 0,
     PUBLIC = 1,
@@ -64,7 +79,10 @@ enum class KeyType : int32_t {
     SYMMETRIC = 3,
 };
 
-/** Key usage permissions. */
+/**
+ * @brief Key usage permissions.
+ * @since 0.1.0
+ */
 enum class KeyUsage : int32_t {
     UNSPECIFIED = 0,
     ENCRYPT = 1,
@@ -76,7 +94,10 @@ enum class KeyUsage : int32_t {
     UNWRAP = 7,
 };
 
-/** Key algorithm. */
+/**
+ * @brief Key algorithm.
+ * @since 0.1.0
+ */
 enum class KeyAlgorithm : int32_t {
     UNSPECIFIED = 0,
     AES_CBC = 1,
@@ -88,7 +109,10 @@ enum class KeyAlgorithm : int32_t {
     DH = 7,
 };
 
-/** Algorithm for generating symmetric keys. */
+/**
+ * @brief Algorithm for generating symmetric keys.
+ * @since 0.1.0
+ */
 enum class GenerateKeyAlgorithm : int32_t {
     UNSPECIFIED = 0,
     AES128 = 1,
@@ -98,14 +122,20 @@ enum class GenerateKeyAlgorithm : int32_t {
     HMAC256 = 5,
 };
 
-/** Type of key import/export. */
+/**
+ * @brief Type of key import/export.
+ * @since 0.1.0
+ */
 enum class ImportExportType : int32_t {
     UNSPECIFIED = 0,
     PROTECTED = 1,
     CLEAR = 2,
 };
 
-/** Cipher algorithm. */
+/**
+ * @brief Cipher algorithm.
+ * @since 0.1.0
+ */
 enum class CipherAlgorithm : int32_t {
     UNSPECIFIED = 0,
     AES_CBC = 1,
@@ -115,35 +145,69 @@ enum class CipherAlgorithm : int32_t {
 // Request types
 // ---------------------------------------------------------------------------
 
-/** Parameters for AUTH_DH key pair generation. */
+/**
+ * @brief Parameters for AUTH_DH key pair generation.
+ * @since 0.1.0
+ */
 struct AuthDhParameters {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(AuthDhParameters);
     /** DH prime modulus, most-significant byte first. */
     std::vector<uint8_t> primeP;
     /** DH generator. */
     uint32_t generatorG = 0;
 };
 
-/** Algorithm-specific parameters for generateKeyPair (mirrors proto oneof). */
+/**
+ * @brief Algorithm-specific parameters for generateKeyPair (mirrors proto oneof).
+ * @since 0.1.0
+ */
 struct GenerateKeyPairParameters {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(GenerateKeyPairParameters);
     std::optional<AuthDhParameters> authDh;
 };
 
+/**
+ * @brief Request for IFireboltCrypto::loadKey().
+ * @since 0.1.0
+ */
 struct LoadKeyRequest {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(LoadKeyRequest);
     /** Key name/locator for the pre-provisioned key (proto: locator). */
     std::string keyName;
     std::optional<ProvisionType> provisionType;
 };
 
+/**
+ * @brief Request for IFireboltCrypto::keyExists().
+ * @since 0.1.0
+ */
 struct KeyExistsRequest {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(KeyExistsRequest);
     std::string keyName;
 };
 
+/**
+ * @brief Request for IFireboltCrypto::generateKeyPair().
+ * @since 0.1.0
+ */
 struct GenerateKeyPairRequest {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(GenerateKeyPairRequest);
     std::optional<KeyPairAlgorithm> algorithm;
     std::optional<GenerateKeyPairParameters> parameters;
 };
 
+/**
+ * @brief Request for IFireboltCrypto::deriveSessionKeys().
+ * @since 0.1.0
+ */
 struct DeriveSessionKeysRequest {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(DeriveSessionKeysRequest);
     KeyPairAlgorithm algorithm = KeyPairAlgorithm::UNSPECIFIED;
     uint32_t privateKeyId = 0;
     /** Peer's public key ID (proto: public_key_id). */
@@ -151,20 +215,38 @@ struct DeriveSessionKeysRequest {
     uint32_t derivationKeyId = 0;
 };
 
+/**
+ * @brief Request for IFireboltCrypto::generateKey().
+ * @since 0.1.0
+ */
 struct GenerateKeyRequest {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(GenerateKeyRequest);
     /** Algorithm for key generation (proto: algorithm). */
     GenerateKeyAlgorithm keyParam = GenerateKeyAlgorithm::UNSPECIFIED;
     /** Allowed key usages; if omitted the platform assumes all usages. */
     std::optional<std::vector<KeyUsage>> keyUsage;
 };
 
+/**
+ * @brief Request for IFireboltCrypto::importKey().
+ * @since 0.1.0
+ */
 struct ImportKeyRequest {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(ImportKeyRequest);
     KeyType keyType = KeyType::UNSPECIFIED;
     std::optional<ImportExportType> importExportType;
     std::vector<uint8_t> keyBlob;
 };
 
+/**
+ * @brief Request for IFireboltCrypto::sign().
+ * @since 0.1.0
+ */
 struct SignRequest {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(SignRequest);
     /** Shared buffer containing input data; signature is written into it. */
     SharedBuffer buffer;
     SignatureAlgorithm algorithm = SignatureAlgorithm::UNSPECIFIED;
@@ -174,7 +256,13 @@ struct SignRequest {
     uint32_t inputDataLength = 0;
 };
 
+/**
+ * @brief Request for IFireboltCrypto::verify().
+ * @since 0.1.0
+ */
 struct VerifyRequest {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(VerifyRequest);
     SharedBuffer buffer;
     SignatureAlgorithm algorithm = SignatureAlgorithm::UNSPECIFIED;
     uint32_t keyId = 0;
@@ -185,7 +273,13 @@ struct VerifyRequest {
     uint32_t expectedSignatureLength = 0;
 };
 
+/**
+ * @brief Request for IFireboltCrypto::encrypt().
+ * @since 0.1.0
+ */
 struct EncryptRequest {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(EncryptRequest);
     SharedBuffer buffer;
     CipherAlgorithm cipherAlgorithm = CipherAlgorithm::UNSPECIFIED;
     uint32_t keyId = 0;
@@ -197,7 +291,13 @@ struct EncryptRequest {
     uint32_t inputDataLength = 0;
 };
 
+/**
+ * @brief Request for IFireboltCrypto::decrypt().
+ * @since 0.1.0
+ */
 struct DecryptRequest {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(DecryptRequest);
     SharedBuffer buffer;
     CipherAlgorithm algorithm = CipherAlgorithm::UNSPECIFIED;
     uint32_t keyId = 0;
@@ -211,64 +311,142 @@ struct DecryptRequest {
 // Result types
 // ---------------------------------------------------------------------------
 
+/**
+ * @brief Result of IFireboltCrypto::loadKey().
+ * @since 0.1.0
+ */
 struct LoadKeyResult {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(LoadKeyResult);
     uint32_t keyId = 0;
 };
 
+/**
+ * @brief Result of IFireboltCrypto::keyExists().
+ * @since 0.1.0
+ */
 struct KeyExistsResult {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(KeyExistsResult);
     bool exists = false;
     uint32_t keyId = 0;
 };
 
+/**
+ * @brief Result of IFireboltCrypto::generateKeyPair().
+ * @since 0.1.0
+ */
 struct GenerateKeyPairResult {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(GenerateKeyPairResult);
     uint32_t privateKeyId = 0;
     uint32_t publicKeyId = 0;
 };
 
+/**
+ * @brief Result of IFireboltCrypto::deriveSessionKeys().
+ * @since 0.1.0
+ */
 struct DeriveSessionKeysResult {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(DeriveSessionKeysResult);
     uint32_t encryptionKeyId = 0;
     uint32_t hmacKeyId = 0;
     uint32_t wrappingKeyId = 0;
 };
 
+/**
+ * @brief Result of IFireboltCrypto::generateKey().
+ * @since 0.1.0
+ */
 struct GenerateKeyResult {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(GenerateKeyResult);
     uint32_t keyId = 0;
 };
 
+/**
+ * @brief Result of IFireboltCrypto::getKeyInfo().
+ * @since 0.1.0
+ */
 struct GetKeyInfoResult {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(GetKeyInfoResult);
     KeyType keyType = KeyType::UNSPECIFIED;
     std::vector<KeyUsage> keyUsage;
     KeyAlgorithm keyAlgorithm = KeyAlgorithm::UNSPECIFIED;
 };
 
+/**
+ * @brief Result of IFireboltCrypto::importKey().
+ * @since 0.1.0
+ */
 struct ImportKeyResult {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(ImportKeyResult);
     uint32_t keyId = 0;
 };
 
+/**
+ * @brief Result of IFireboltCrypto::exportKey().
+ * @since 0.1.0
+ */
 struct ExportKeyResult {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(ExportKeyResult);
     std::vector<uint8_t> keyBlob;
 };
 
+/**
+ * @brief Result of IFireboltCrypto::generateRandom().
+ * @since 0.1.0
+ */
 struct GenerateRandomResult {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(GenerateRandomResult);
     std::vector<uint8_t> randomValue;
 };
 
+/**
+ * @brief Result of IFireboltCrypto::sign().
+ * @since 0.1.0
+ */
 struct SignResult {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(SignResult);
     uint32_t outputDataOffset = 0;
     uint32_t outputDataLength = 0;
 };
 
+/**
+ * @brief Result of IFireboltCrypto::encrypt().
+ * @since 0.1.0
+ */
 struct EncryptResult {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(EncryptResult);
     uint32_t encryptDataOffset = 0;
     uint32_t encryptDataLength = 0;
 };
 
+/**
+ * @brief Result of IFireboltCrypto::decrypt().
+ * @since 0.1.0
+ */
 struct DecryptResult {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(DecryptResult);
     uint32_t outputDataOffset = 0;
     uint32_t outputDataLength = 0;
 };
 
+/**
+ * @brief Result of IFireboltCrypto::allocateSharedBuffer().
+ * @since 0.1.0
+ */
 struct AllocateSharedBufferResult {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(AllocateSharedBufferResult);
     SharedBuffer buffer;
 };
 

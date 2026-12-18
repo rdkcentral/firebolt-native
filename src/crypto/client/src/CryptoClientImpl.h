@@ -23,11 +23,13 @@
 #include "firebolt/IFireboltBufferTransport.h"
 #include "firebolt/crypto/IFireboltCrypto.h"
 
+#include <condition_variable>
 #include <deque>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 class CryptoRequest;
@@ -96,36 +98,35 @@ private:
     };
 
     /**
-     * Wraps the request in an RpcRequest envelope (service RPC_SERVICE_CRYPTO)
-     * with a tagged request_id, queues the response handler, and sends it.
-     * Responses matching a tagged id are correlated exactly; untagged ids
-     * (client_send_request() rewrites them) fall back to FIFO, kept correct
-     * by the serialized (enqueue, send) pair.
+     * Queues the response handler and the serialized, enveloped request for
+     * the sender thread and returns immediately. The sender thread performs
+     * the (possibly blocking) transport send off the caller's thread, so
+     * operation methods are truly asynchronous even when send() blocks until
+     * the response arrives (SecureTransport). Single-sender FIFO ordering
+     * keeps wire order equal to pending-queue order for response matching.
      */
     void dispatch(::CryptoRequest&& request,
                   std::function<void(const ::CryptoResponse&)> onResponse);
 
-    /**
-     * Runs dispatch() on a short-lived thread. Required when a send must be
-     * triggered from inside the transport receive callback, which must not
-     * call transport APIs (IFireboltBufferTransport contract).
-     */
-    void deferDispatch(::CryptoRequest&& request,
-                       std::function<void(const ::CryptoResponse&)> onResponse);
+    /** Sender-thread loop: pops queued requests and calls transport->send(). */
+    void senderLoop();
 
     void handleMessage(const std::vector<uint8_t>& data);
 
+    /** A serialized RpcRequest envelope plus the operation it belongs to. */
+    struct SendJob {
+        std::vector<uint8_t> wire;
+        std::shared_ptr<PendingOp> pending;
+    };
+
     std::shared_ptr<IFireboltBufferTransport> m_transport;
     // Expires when the owning CryptoClient is destroyed; operations started
-    // afterwards fail with OPERATION_FAILED.
+    // afterwards fail with OPERATION_FAILED, and the sender thread exits.
     std::weak_ptr<int> m_lifetime;
     std::deque<std::shared_ptr<PendingOp>> m_pending;
+    std::deque<SendJob> m_sendQueue;
+    std::condition_variable m_sendCv;
     std::mutex m_mutex;
-    // Serializes (enqueue, send) pairs so FIFO response matching stays
-    // correct under concurrent dispatch. Recursive: transports may deliver
-    // responses synchronously inside send(), and user callbacks may issue
-    // further operations re-entrantly on the same thread.
-    std::recursive_mutex m_dispatchMutex;
 };
 
 } // namespace crypto

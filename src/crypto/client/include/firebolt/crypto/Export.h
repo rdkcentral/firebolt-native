@@ -29,11 +29,10 @@
 #    define FIREBOLT_CRYPTO_API __declspec(dllimport)
 #  endif
 #elif defined(__GNUC__) || defined(__clang__)
-#  if defined(FIREBOLT_CRYPTO_BUILDING)
-#    define FIREBOLT_CRYPTO_API __attribute__((visibility("default")))
-#  else
-#    define FIREBOLT_CRYPTO_API
-#  endif
+// Always request default visibility, even for consumers: a caller that
+// compiles with -fvisibility=hidden must still emit visible type
+// information, or dynamic_cast across the boundary fails (ABI rule CPP29).
+#  define FIREBOLT_CRYPTO_API __attribute__((visibility("default")))
 #else
 #  define FIREBOLT_CRYPTO_API
 #endif

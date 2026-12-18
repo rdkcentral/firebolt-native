@@ -23,11 +23,60 @@
 namespace firebolt {
 namespace crypto {
 
+// Out-of-line definitions of the CryptoOperation delegate overrides declared
+// by FIREBOLT_CRYPTO_OPERATION_DELEGATES in the public header. Keeping them
+// out of line preserves ABI stability: a change to the delegate bodies does
+// not force callers to rebuild (ABI rule CPP11).
+#define FIREBOLT_CRYPTO_OPERATION_DEFS(ClassName)                              \
+bool ClassName::Then(                                                          \
+    std::function<void(const uint8_t* data, size_t size)> callback) {          \
+    if (!m_impl) return false;                                                 \
+    m_impl->Then(std::move(callback));                                         \
+    return true;                                                               \
+}                                                                              \
+bool ClassName::OnError(std::function<void(CryptoError error)> callback) {     \
+    if (!m_impl) return false;                                                 \
+    m_impl->OnError(std::move(callback));                                      \
+    return true;                                                               \
+}                                                                              \
+bool ClassName::get(uint8_t* outData, size_t* outSize, uint32_t timeoutMs) {    \
+    return m_impl && m_impl->get(outData, outSize, timeoutMs);                 \
+}                                                                              \
+bool ClassName::isComplete() const {                                          \
+    return m_impl && m_impl->isComplete();                                    \
+}                                                                              \
+std::optional<CryptoError> ClassName::getError() const {                      \
+    if (!m_impl) return CryptoError::OPERATION_FAILED;                        \
+    return m_impl->getError();                                                \
+}
+
+FIREBOLT_CRYPTO_OPERATION_DEFS(LoadKeyOperation)
+FIREBOLT_CRYPTO_OPERATION_DEFS(KeyExistsOperation)
+FIREBOLT_CRYPTO_OPERATION_DEFS(UnloadKeyOperation)
+FIREBOLT_CRYPTO_OPERATION_DEFS(FlushKeysOperation)
+FIREBOLT_CRYPTO_OPERATION_DEFS(GenerateKeyPairOperation)
+FIREBOLT_CRYPTO_OPERATION_DEFS(DeriveSessionKeysOperation)
+FIREBOLT_CRYPTO_OPERATION_DEFS(GenerateKeyOperation)
+FIREBOLT_CRYPTO_OPERATION_DEFS(GetKeyInfoOperation)
+FIREBOLT_CRYPTO_OPERATION_DEFS(ImportKeyOperation)
+FIREBOLT_CRYPTO_OPERATION_DEFS(ExportKeyOperation)
+FIREBOLT_CRYPTO_OPERATION_DEFS(GenerateRandomOperation)
+FIREBOLT_CRYPTO_OPERATION_DEFS(SignOperation)
+FIREBOLT_CRYPTO_OPERATION_DEFS(VerifyOperation)
+FIREBOLT_CRYPTO_OPERATION_DEFS(EncryptOperation)
+FIREBOLT_CRYPTO_OPERATION_DEFS(DecryptOperation)
+FIREBOLT_CRYPTO_OPERATION_DEFS(AllocateSharedBufferOperation)
+FIREBOLT_CRYPTO_OPERATION_DEFS(ReleaseSharedBufferOperation)
+
+#undef FIREBOLT_CRYPTO_OPERATION_DEFS
+
 #define FIREBOLT_DEFINE_TYPED_THEN(OpName, ResultT, CallbackT)                  \
-void OpName::Then(CallbackT callback) {                                        \
+bool OpName::Then(CallbackT callback) {                                        \
     auto impl = std::dynamic_pointer_cast<                                     \
         TypedOperationImpl<ResultT, CallbackT>>(m_impl);                       \
-    if (impl) impl->setThen(std::move(callback));                              \
+    if (!impl) return false;                                                    \
+    impl->setThen(std::move(callback));                                        \
+    return true;                                                               \
 }
 
 FIREBOLT_DEFINE_TYPED_THEN(LoadKeyOperation, LoadKeyResult,
