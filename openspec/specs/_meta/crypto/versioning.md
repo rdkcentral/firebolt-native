@@ -52,7 +52,7 @@ public:
 
     // Import / export
     virtual ImportKeyOperation  importKey(const ImportKeyRequest& r) = 0;
-    virtual ExportKeyOperation  exportKey(uint32_t key_id, std::optional<ImportExportType> type) = 0;
+    virtual ExportKeyOperation  exportKey(const ExportKeyRequest& r) = 0;
 
     // Crypto operations (SharedBuffer + offset/length params)
     virtual SignOperation     sign(const SignRequest& r) = 0;

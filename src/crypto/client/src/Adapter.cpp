@@ -153,13 +153,14 @@ std::vector<uint8_t> toBytes(const std::string& data) {
     return cryptoRequest;
 }
 
-::CryptoRequest toProtoExportKey(uint32_t keyId, std::optional<ImportExportType> type) {
+::CryptoRequest toProtoExportKey(const ExportKeyRequest& request) {
     ::CryptoRequest cryptoRequest;
     cryptoRequest.set_operation(::CRYPTO_OPERATION_EXPORT_KEY);
     auto* payload = cryptoRequest.mutable_export_key();
-    payload->set_key_id(keyId);
-    if (type.has_value()) {
-        payload->set_import_export_type(toProtoEnum<::ImportExportType>(*type));
+    payload->set_key_id(request.keyId);
+    if (request.importExportType.has_value()) {
+        payload->set_import_export_type(
+            toProtoEnum<::ImportExportType>(*request.importExportType));
     }
     return cryptoRequest;
 }

@@ -66,7 +66,7 @@ public:
     GetKeyInfoOperation getKeyInfo(uint32_t keyId) override;
 
     ImportKeyOperation importKey(const ImportKeyRequest& request) override;
-    ExportKeyOperation exportKey(uint32_t keyId, std::optional<ImportExportType> type) override;
+    ExportKeyOperation exportKey(const ExportKeyRequest& request) override;
 
     SignOperation sign(const SignRequest& request) override;
     VerifyOperation verify(const VerifyRequest& request) override;
@@ -125,6 +125,13 @@ private:
     std::weak_ptr<int> m_lifetime;
     std::deque<std::shared_ptr<PendingOp>> m_pending;
     std::deque<SendJob> m_sendQueue;
+    // The pending op whose transport->send() is currently in progress on the
+    // sender thread, plus that thread's id. Untagged replies
+    // (client_send_request() rewrites request_id and its send is synchronous)
+    // are delivered on the sender thread inside send() and belong to this
+    // send, not to the front of m_pending.
+    std::shared_ptr<PendingOp> m_activeSend;
+    std::thread::id m_senderThreadId;
     std::condition_variable m_sendCv;
     std::mutex m_mutex;
 };

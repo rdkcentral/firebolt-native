@@ -160,6 +160,10 @@ void CryptoClientImpl::senderLoop() {
     // already been failed by failAllPending(), and this thread exits so the
     // impl's last reference can be released.
     constexpr auto kLifetimePoll = std::chrono::milliseconds(50);
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_senderThreadId = std::this_thread::get_id();
+    }
     for (;;) {
         SendJob job;
         {
@@ -176,7 +180,19 @@ void CryptoClientImpl::senderLoop() {
             m_sendQueue.pop_front();
         }
 
-        if (m_transport->send(job.wire)) continue;
+        // Mark the in-flight send so an untagged reply delivered inside
+        // send() (client_send_request() is synchronous) is attributed to
+        // this operation rather than to the front of the pending queue.
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_activeSend = job.pending;
+        }
+        const bool delivered = m_transport->send(job.wire);
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_activeSend.reset();
+        }
+        if (delivered) continue;
 
         // Send failed: drop the queued entry if the response did not
         // already consume it. The error is reported outside the lock.
@@ -230,9 +246,24 @@ void CryptoClientImpl::handleMessage(const std::vector<uint8_t>& data) {
             if (it == m_pending.end()) return;
             pending = *it;
             m_pending.erase(it);
+        } else if (m_activeSend &&
+                   std::this_thread::get_id() == m_senderThreadId) {
+            // Untagged ids come from client_send_request(), whose send() is
+            // synchronous: a reply delivered on the sender thread inside
+            // send() belongs to the in-flight operation, which is normally
+            // also the queue front. If that operation was already drained
+            // (disconnect or teardown canceled the send), the reply is
+            // stale - discard it rather than consuming the next queued,
+            // never-sent operation. Untagged replies arriving on any other
+            // thread cannot come from client_send_request() and fall through
+            // to FIFO.
+            auto it = std::find(m_pending.begin(), m_pending.end(), m_activeSend);
+            if (it == m_pending.end()) return;
+            pending = *it;
+            m_pending.erase(it);
         } else {
-            // client_send_request() owns the id space: fall back to FIFO,
-            // which serialized dispatch keeps aligned with wire order.
+            // No send in progress (async transports, test mocks): fall back
+            // to FIFO, which the single sender keeps aligned with wire order.
             pending = m_pending.front();
             m_pending.pop_front();
         }
@@ -403,10 +434,10 @@ ImportKeyOperation CryptoClientImpl::importKey(const ImportKeyRequest& request) 
     return ImportKeyOperation(impl);
 }
 
-ExportKeyOperation CryptoClientImpl::exportKey(uint32_t keyId, std::optional<ImportExportType> type) {
+ExportKeyOperation CryptoClientImpl::exportKey(const ExportKeyRequest& request) {
     using ImplT = TypedOperationImpl<ExportKeyResult, std::function<void(const ExportKeyResult&)>>;
     auto impl = std::make_shared<ImplT>();
-    dispatch(adapter::toProtoExportKey(keyId, type), [impl](const ::CryptoResponse& response) {
+    dispatch(adapter::toProtoExportKey(request), [impl](const ::CryptoResponse& response) {
         if (response.error() != ::CRYPTO_ERROR_NONE) {
             impl->completeError(adapter::fromProto(response.error()));
             return;

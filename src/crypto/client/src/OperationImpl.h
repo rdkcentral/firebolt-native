@@ -50,13 +50,16 @@ public:
         size_t size = 0;
         {
             std::lock_guard<std::mutex> lock(m_mutex);
-            m_rawThen = std::move(callback);
-            // Synchronous transports can complete the operation before the
-            // caller registers this callback; invoke it immediately.
-            if (m_done && !m_error.has_value() && m_rawThen) {
-                toInvoke = m_rawThen;
-                data = m_payload.data();
-                size = m_payload.size();
+            if (m_done) {
+                // Callbacks registered after completion must not stay
+                // stored: invoke matching ones locally, discard the rest.
+                if (!m_error.has_value() && callback) {
+                    toInvoke = std::move(callback);
+                    data = m_payload.data();
+                    size = m_payload.size();
+                }
+            } else {
+                m_rawThen = std::move(callback);
             }
         }
         if (toInvoke) toInvoke(data, size);
@@ -68,10 +71,13 @@ public:
         CryptoError error = CryptoError::NONE;
         {
             std::lock_guard<std::mutex> lock(m_mutex);
-            m_onError = std::move(callback);
-            if (m_done && m_error.has_value() && m_onError) {
-                toInvoke = m_onError;
-                error = *m_error;
+            if (m_done) {
+                if (m_error.has_value() && callback) {
+                    toInvoke = std::move(callback);
+                    error = *m_error;
+                }
+            } else {
+                m_onError = std::move(callback);
             }
         }
         if (toInvoke) toInvoke(error);
@@ -113,10 +119,13 @@ public:
         ThenCallback toInvoke;
         {
             std::lock_guard<std::mutex> lock(m_mutex);
-            m_typedThen = std::move(callback);
-            // If the operation already completed successfully, invoke now.
-            if (m_done && !m_error.has_value()) {
-                toInvoke = m_typedThen;
+            if (m_done) {
+                // Already terminal: invoke on success, discard otherwise.
+                if (!m_error.has_value()) {
+                    toInvoke = std::move(callback);
+                }
+            } else {
+                m_typedThen = std::move(callback);
             }
         }
         invokeThen(toInvoke);

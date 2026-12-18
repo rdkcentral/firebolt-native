@@ -126,11 +126,10 @@ public:
 
     /**
      * @brief Exports a key as a blob.
-     * @param keyId Key ID to export.
-     * @param type Optional import/export type (protected or clear).
+     * @param request ExportKeyRequest (keyId, optional importExportType).
      * @return Operation yielding ExportKeyResult with the key blob.
      */
-    virtual ExportKeyOperation exportKey(uint32_t keyId, std::optional<ImportExportType> type) = 0;
+    virtual ExportKeyOperation exportKey(const ExportKeyRequest& request) = 0;
 
     // -- Cryptographic operations --------------------------------------------
 

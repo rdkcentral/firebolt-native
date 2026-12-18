@@ -108,7 +108,7 @@ specFiles.forEach(specFile => {
     generateKey:          { params: 'req',             thenArg: 'const firebolt::crypto::GenerateKeyResult& result',         result: 'firebolt::crypto::GenerateKeyResult' },
     getKeyInfo:           { params: 'keyId',           thenArg: 'const firebolt::crypto::GetKeyInfoResult& result',          result: 'firebolt::crypto::GetKeyInfoResult' },
     importKey:            { params: 'req',             thenArg: 'const firebolt::crypto::ImportKeyResult& result',           result: 'firebolt::crypto::ImportKeyResult' },
-    exportKey:            { params: 'keyId, type',     thenArg: 'const firebolt::crypto::ExportKeyResult& result',           result: 'firebolt::crypto::ExportKeyResult' },
+    exportKey:            { params: 'req',             thenArg: 'const firebolt::crypto::ExportKeyResult& result',           result: 'firebolt::crypto::ExportKeyResult' },
     generateRandom:       { params: 'numOfBytes',      thenArg: 'const firebolt::crypto::GenerateRandomResult& result',      result: 'firebolt::crypto::GenerateRandomResult' },
     sign:                 { params: 'req',             thenArg: 'const firebolt::crypto::SignResult& result',                result: 'firebolt::crypto::SignResult' },
     verify:               { params: 'req',             thenArg: 'bool valid',                                                result: 'bool' },

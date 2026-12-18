@@ -27,6 +27,7 @@
 #include "rpc.pb.h"
 #include "ProtocolVersion.h"
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <memory>
@@ -43,11 +44,26 @@ class GatedTransport : public MockBufferTransport {
 public:
     bool send(const std::vector<uint8_t>& data) override {
         if (!MockBufferTransport::send(data)) return false;
+        // Optional hook runs on the sender thread inside send(), modelling
+        // transports like SecureTransport that deliver responses inline.
+        std::function<void()> hook;
+        {
+            std::lock_guard<std::mutex> lock(m_gateMutex);
+            hook = std::move(m_sendHook);
+            m_sendHook = nullptr;
+        }
+        if (hook) hook();
         std::unique_lock<std::mutex> lock(m_gateMutex);
         m_gateCv.wait(lock, [this] { return m_permits > 0; });
         --m_permits;
         ++m_completed;
         return true;
+    }
+
+    // Installs a one-shot hook invoked inside the next send() call.
+    void setSendHook(std::function<void()> hook) {
+        std::lock_guard<std::mutex> lock(m_gateMutex);
+        m_sendHook = std::move(hook);
     }
 
     void releaseSend() {
@@ -66,6 +82,7 @@ public:
 private:
     std::mutex m_gateMutex;
     std::condition_variable m_gateCv;
+    std::function<void()> m_sendHook;
     int m_permits = 0;
     size_t m_completed = 0;
 };
@@ -218,6 +235,42 @@ TEST(CryptoClient, FailedOperationReleasesSuccessCallbacks) {
     // Drop the last external reference to the operation wrapper.
     op = fc::LoadKeyOperation();
     EXPECT_TRUE(weakProbe.expired());
+}
+
+TEST(CryptoClient, CallbacksRegisteredAfterCompletionAreNotRetained) {
+    auto transport = std::make_shared<MockBufferTransport>();
+    fc::CryptoClient client(transport);
+    auto crypto = client.getCryptoInterfaceV1();
+
+    auto op = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key", std::nullopt});
+
+    ::CryptoResponse response;
+    response.mutable_load_key()->set_key_id(7);
+    transport->deliverResponse(response);
+    ASSERT_TRUE(op.isComplete());
+    ASSERT_FALSE(op.getError().has_value());
+
+    // Late registrations fire/discard locally; if either stayed stored its
+    // self-capture would keep the operation (and the probe) alive forever.
+    auto thenProbe = std::make_shared<int>(1);
+    auto errorProbe = std::make_shared<int>(2);
+    std::weak_ptr<int> weakThenProbe = thenProbe;
+    std::weak_ptr<int> weakErrorProbe = errorProbe;
+
+    bool thenCalled = false;
+    op.Then([op, thenProbe, &thenCalled](const fc::LoadKeyResult& r) {
+        thenCalled = true;
+        EXPECT_EQ(r.keyId, 7);
+    });
+    op.OnError([op, errorProbe](fc::CryptoError) {});
+    thenProbe.reset();
+    errorProbe.reset();
+
+    EXPECT_TRUE(thenCalled);
+
+    op = fc::LoadKeyOperation();
+    EXPECT_TRUE(weakThenProbe.expired());
+    EXPECT_TRUE(weakErrorProbe.expired());
 }
 
 TEST(CryptoClient, RpcEnvelopeErrorStatusMapsToCryptoError) {
@@ -444,20 +497,36 @@ TEST(CryptoClient, OnErrorFiresWhenSendFails) {
     auto crypto = client.getCryptoInterfaceV1();
 
     // The send runs on the dispatcher thread; the operation fails
-    // asynchronously once the transport rejects it.
+    // asynchronously once the transport rejects it. The state is heap-held
+    // so the callback stays valid even if the wait below times out.
     auto op = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key", std::nullopt});
 
-    bool called = false;
-    fc::CryptoError error = fc::CryptoError::NONE;
-    op.OnError([&](fc::CryptoError e) {
-        called = true;
-        error = e;
+    struct CallbackState {
+        std::mutex mutex;
+        std::condition_variable cv;
+        bool called = false;
+        fc::CryptoError error = fc::CryptoError::NONE;
+    };
+    auto state = std::make_shared<CallbackState>();
+    op.OnError([state](fc::CryptoError e) {
+        {
+            std::lock_guard<std::mutex> lock(state->mutex);
+            state->error = e;
+            state->called = true;
+        }
+        state->cv.notify_one();
     });
 
-    waitFor([&] { return op.isComplete(); });
+    // isComplete() is set before the error callback runs, so wait for the
+    // callback itself.
+    {
+        std::unique_lock<std::mutex> lock(state->mutex);
+        state->cv.wait_for(lock, std::chrono::seconds(5),
+                           [&] { return state->called; });
+    }
     ASSERT_TRUE(op.isComplete());
-    EXPECT_TRUE(called);
-    EXPECT_EQ(error, fc::CryptoError::OPERATION_FAILED);
+    EXPECT_TRUE(state->called);
+    EXPECT_EQ(state->error, fc::CryptoError::OPERATION_FAILED);
 }
 
 TEST(CryptoClient, PendingOpsFailWhenClientDestroyed) {
@@ -600,6 +669,58 @@ TEST(CryptoClient, StaleTaggedResponseIsDropped) {
     ::LoadKeyResponse payload;
     ASSERT_TRUE(payload.ParseFromArray(buf, static_cast<int>(size)));
     EXPECT_EQ(payload.key_id(), 5u);
+}
+
+TEST(CryptoClient, StaleReplyForCanceledSendDoesNotConsumeNextOperation) {
+    auto transport = std::make_shared<GatedTransport>();
+    fc::CryptoClient client(transport);
+    auto crypto = client.getCryptoInterfaceV1();
+
+    // The hook runs on the sender thread inside send() for A's request,
+    // modelling SecureTransport delivering the reply inline. It waits until
+    // the test has drained A, then delivers A's untagged reply.
+    std::atomic<bool> fireHook {false};
+    std::atomic<bool> hookDelivered {false};
+    transport->setSendHook([&] {
+        while (!fireHook.load(std::memory_order_acquire)) std::this_thread::yield();
+        ::CryptoResponse stale;
+        stale.set_error(::CRYPTO_ERROR_NONE);
+        stale.mutable_load_key()->set_key_id(11);
+        transport->deliverResponse(stale);
+        hookDelivered.store(true, std::memory_order_release);
+    });
+
+    auto opA = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key-a", std::nullopt});
+
+    // The dispatcher thread is now inside the gated send() for A, spinning
+    // in the hook.
+    waitFor([&] { return transport->sentRequests().size() >= 1u; });
+
+    fc::LoadKeyOperation opB;
+    opA.OnError([&](fc::CryptoError) {
+        // Queued from A's failure callback while A's send is still in flight.
+        opB = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key-b", std::nullopt});
+    });
+
+    // Disconnect drains A; B is enqueued but has not been sent.
+    transport->setConnected(false);
+    ASSERT_TRUE(opA.isComplete());
+    ASSERT_TRUE(opA.getError().has_value());
+    EXPECT_EQ(*opA.getError(), fc::CryptoError::OPERATION_FAILED);
+
+    // Deliver A's stale untagged reply inside its still-blocked send().
+    fireHook.store(true, std::memory_order_release);
+    waitFor([&] { return hookDelivered.load(std::memory_order_acquire); });
+
+    // The stale reply must be discarded, not consumed by B's pending slot.
+    EXPECT_FALSE(opB.isComplete());
+
+    // Releasing the gate lets the sender finish A's send and attempt B's,
+    // which fails because the transport is disconnected.
+    transport->releaseSend();
+    waitFor([&] { return opB.isComplete(); });
+    ASSERT_TRUE(opB.getError().has_value());
+    EXPECT_EQ(*opB.getError(), fc::CryptoError::OPERATION_FAILED);
 }
 
 TEST(CryptoClient, TeardownDuringInFlightDispatchFailsOperation) {

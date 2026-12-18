@@ -241,6 +241,19 @@ struct ImportKeyRequest {
 };
 
 /**
+ * @brief Request for IFireboltCrypto::exportKey().
+ * @since 0.1.0
+ */
+struct ExportKeyRequest {
+    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    uint32_t size = sizeof(ExportKeyRequest);
+    /** Key ID to export. */
+    uint32_t keyId = 0;
+    /** Import/export type (protected or clear); optional per proto, gateway applies default when unset. */
+    std::optional<ImportExportType> importExportType;
+};
+
+/**
  * @brief Request for IFireboltCrypto::sign().
  * @since 0.1.0
  */

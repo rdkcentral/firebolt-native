@@ -60,7 +60,7 @@ struct BufferRegion {
 ::CryptoRequest toProto(const GenerateKeyRequest& request);
 ::CryptoRequest toProtoGetKeyInfo(uint32_t keyId);
 ::CryptoRequest toProto(const ImportKeyRequest& request);
-::CryptoRequest toProtoExportKey(uint32_t keyId, std::optional<ImportExportType> type);
+::CryptoRequest toProtoExportKey(const ExportKeyRequest& request);
 ::CryptoRequest toProtoGenerateRandom(uint32_t numOfBytes);
 ::CryptoRequest toProto(const SignRequest& request);
 ::CryptoRequest toProto(const VerifyRequest& request);

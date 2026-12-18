@@ -158,7 +158,7 @@ TEST_F(CryptoIntegration, AllOperationsAreCallable) {
     ik.keyType = firebolt::crypto::KeyType::SYMMETRIC;
     ik.keyBlob = {1, 2, 3};
     m_crypto->importKey(ik);
-    m_crypto->exportKey(1, firebolt::crypto::ImportExportType::PROTECTED);
+    m_crypto->exportKey({sizeof(firebolt::crypto::ExportKeyRequest), 1, firebolt::crypto::ImportExportType::PROTECTED});
 
     // Random
     m_crypto->generateRandom(32);
