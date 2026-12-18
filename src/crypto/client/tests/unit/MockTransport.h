@@ -24,6 +24,10 @@
 
 #include "firebolt/IFireboltBufferTransport.h"
 
+#include "crypto.pb.h"
+#include "rpc.pb.h"
+#include "ProtocolVersion.h"
+
 #include <functional>
 #include <mutex>
 #include <vector>
@@ -65,6 +69,19 @@ public:
             callback = m_messageCallback;
         }
         if (callback) callback(data);
+    }
+
+    /** Wraps a CryptoResponse in an RpcResponse envelope and delivers it. */
+    void deliverResponse(const ::CryptoResponse& response,
+                         RpcStatus status = RPC_STATUS_OK) {
+        RpcResponse envelope;
+        envelope.set_request_id(1);
+        envelope.set_service(RPC_SERVICE_CRYPTO);
+        envelope.set_schema_version(EYIL_RPC_SCHEMA_VERSION);
+        envelope.set_status(status);
+        envelope.set_payload(response.SerializeAsString());
+        const std::string wire = envelope.SerializeAsString();
+        deliver(std::vector<uint8_t>(wire.begin(), wire.end()));
     }
 
     std::vector<std::vector<uint8_t>> sentRequests() {

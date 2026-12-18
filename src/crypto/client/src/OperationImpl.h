@@ -45,13 +45,35 @@ template <typename ResultT, typename ThenCallback>
 class TypedOperationImpl : public CryptoOperation {
 public:
     void Then(std::function<void(const uint8_t* data, size_t size)> callback) override {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        m_rawThen = std::move(callback);
+        std::function<void(const uint8_t*, size_t)> toInvoke;
+        const uint8_t* data = nullptr;
+        size_t size = 0;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_rawThen = std::move(callback);
+            // Synchronous transports can complete the operation before the
+            // caller registers this callback; invoke it immediately.
+            if (m_done && !m_error.has_value() && m_rawThen) {
+                toInvoke = m_rawThen;
+                data = m_payload.data();
+                size = m_payload.size();
+            }
+        }
+        if (toInvoke) toInvoke(data, size);
     }
 
     void OnError(std::function<void(CryptoError error)> callback) override {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        m_onError = std::move(callback);
+        std::function<void(CryptoError)> toInvoke;
+        CryptoError error = CryptoError::NONE;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_onError = std::move(callback);
+            if (m_done && m_error.has_value() && m_onError) {
+                toInvoke = m_onError;
+                error = *m_error;
+            }
+        }
+        if (toInvoke) toInvoke(error);
     }
 
     bool get(uint8_t* outData, size_t* outSize, uint32_t timeoutMs) override {

@@ -59,7 +59,6 @@ public:
 private:
     class Impl;
     std::unique_ptr<Impl> m_impl;
-    std::weak_ptr<IFireboltCrypto> m_v1Interface;
 };
 
 } // namespace crypto

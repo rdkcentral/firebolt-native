@@ -36,11 +36,20 @@ class CryptoResponse;
 namespace firebolt {
 namespace crypto {
 
-class CryptoClientImpl : public IFireboltCrypto {
+class CryptoClientImpl : public IFireboltCrypto,
+                         public std::enable_shared_from_this<CryptoClientImpl> {
 public:
     explicit CryptoClientImpl(std::shared_ptr<IFireboltBufferTransport> transport,
                               std::weak_ptr<int> lifetime);
     ~CryptoClientImpl() override;
+
+    /**
+     * Registers the transport callbacks. Must be called exactly once after
+     * the object is owned by a shared_ptr (weak_from_this() is empty during
+     * construction). Callbacks capture a weak reference so they cannot fire
+     * into a destroyed instance if the transport outlives this object.
+     */
+    void startTransportCallbacks();
 
     // -- IFireboltCrypto ----------------------------------------------------
 
@@ -67,21 +76,33 @@ public:
     AllocateSharedBufferOperation allocateSharedBuffer(uint32_t requestedSize) override;
     ReleaseSharedBufferOperation releaseSharedBuffer(const std::string& bufferId) override;
 
+    /**
+     * Completes every pending operation with OPERATION_FAILED. Called when
+     * the owning CryptoClient is destroyed so in-flight operations on a
+     * retained interface cannot hang or complete after invalidation.
+     */
+    void failAllPending();
+
 private:
     struct PendingOp {
         std::function<void(const ::CryptoResponse&)> handler;
+        // Expected CryptoResponse.payload oneof case (field number). The
+        // request/response oneofs in crypto.proto are mirrored field-for-field,
+        // so this is captured from CryptoRequest::payload_case() at dispatch.
+        int expectedPayloadCase = 0;
     };
 
     /**
-     * Serializes the request, queues the response handler, and sends it.
-     * crypto.proto has no request correlation id, so responses are matched
-     * to pending operations in FIFO order.
+     * Wraps the request in an RpcRequest envelope (service RPC_SERVICE_CRYPTO),
+     * queues the response handler, and sends it. Neither crypto.proto nor the
+     * transport exposes a usable correlation id (client_send_request() owns
+     * RpcRequest.request_id), so responses are matched FIFO; the serialized
+     * (enqueue, send) pair keeps queue order equal to wire order.
      */
     void dispatch(::CryptoRequest&& request,
                   std::function<void(const ::CryptoResponse&)> onResponse);
 
     void handleMessage(const std::vector<uint8_t>& data);
-    void failAllPending();
 
     std::shared_ptr<IFireboltBufferTransport> m_transport;
     // Expires when the owning CryptoClient is destroyed; operations started
@@ -89,6 +110,11 @@ private:
     std::weak_ptr<int> m_lifetime;
     std::deque<std::shared_ptr<PendingOp>> m_pending;
     std::mutex m_mutex;
+    // Serializes (enqueue, send) pairs so FIFO response matching stays
+    // correct under concurrent dispatch. Recursive: transports may deliver
+    // responses synchronously inside send(), and user callbacks may issue
+    // further operations re-entrantly on the same thread.
+    std::recursive_mutex m_dispatchMutex;
 };
 
 } // namespace crypto

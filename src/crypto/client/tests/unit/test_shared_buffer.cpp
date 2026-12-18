@@ -121,6 +121,32 @@ TEST_F(SharedBufferTest, CopiesShareMapping) {
     EXPECT_EQ(copy.data(), nullptr);
 }
 
+TEST_F(SharedBufferTest, IsOpenRequiresMapping) {
+    SharedBuffer buffer;
+    ASSERT_TRUE(buffer.open(m_name));
+    // Descriptor is open but nothing is mapped yet: not ready.
+    EXPECT_FALSE(buffer.isOpen());
+    EXPECT_EQ(buffer.data(), nullptr);
+
+    ASSERT_TRUE(buffer.map());
+    EXPECT_TRUE(buffer.isOpen());
+    EXPECT_NE(buffer.data(), nullptr);
+}
+
+TEST(SharedBufferMappingFailure, ZeroLengthSegmentIsNotReady) {
+    const std::string name = "/fb_crypto_test_zero_" + std::to_string(::getpid());
+    int fd = ::shm_open(name.c_str(), O_CREAT | O_RDWR, 0600);
+    ASSERT_GE(fd, 0);
+    ASSERT_EQ(::ftruncate(fd, 0), 0);
+    ::close(fd);
+
+    SharedBuffer buffer("buf-zero", name, 0);
+    EXPECT_FALSE(buffer.isOpen());
+    EXPECT_EQ(buffer.data(), nullptr);
+
+    ::shm_unlink(name.c_str());
+}
+
 TEST_F(SharedBufferTest, OpenNonexistentFails) {
     SharedBuffer buffer;
     EXPECT_FALSE(buffer.open("/fb_crypto_test_does_not_exist"));
@@ -136,6 +162,24 @@ TEST_F(SharedBufferTest, BufferIdAndNameAccessors) {
     EXPECT_TRUE(buffer.isOpen());
     EXPECT_EQ(buffer.size(), kSize);
     ASSERT_NE(buffer.data(), nullptr);
+}
+
+TEST_F(SharedBufferTest, OversizedReportedSizeIsRejected) {
+    // Gateway reports more than the fstat-visible object: exposing those
+    // bytes would SIGBUS on access, so the buffer must fail to open.
+    SharedBuffer buffer("buf-oversize", m_name, static_cast<uint32_t>(kSize * 2));
+    EXPECT_FALSE(buffer.isOpen());
+    EXPECT_EQ(buffer.size(), 0u);
+    EXPECT_EQ(buffer.data(), nullptr);
+}
+
+TEST_F(SharedBufferTest, UndersizedReportedSizeIsAccepted) {
+    // A smaller reported size safely shrinks the usable region.
+    SharedBuffer buffer("buf-small", m_name, static_cast<uint32_t>(kSize / 2));
+    EXPECT_TRUE(buffer.isOpen());
+    EXPECT_EQ(buffer.size(), kSize / 2);
+    ASSERT_NE(buffer.data(), nullptr);
+    EXPECT_EQ(buffer.data()[0], 0xAB);
 }
 
 } // namespace

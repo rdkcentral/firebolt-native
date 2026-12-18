@@ -22,65 +22,139 @@
 #include "OperationImpl.h"
 
 #include "crypto.pb.h"
+#include "rpc.pb.h"
+#include "ProtocolVersion.h"
 
 #include <google/protobuf/message.h>
 
 #include <algorithm>
+#include <atomic>
 
 namespace firebolt {
 namespace crypto {
 
+namespace {
+
+// Wire format: CryptoRequest/CryptoResponse payloads travel inside the shared
+// RpcRequest/RpcResponse envelope (service = RPC_SERVICE_CRYPTO). The secure
+// gateway rejects bare crypto messages, and client_send_request() requires a
+// serialized RpcRequest as input.
+//
+// request_id correlation is NOT usable here: client_send_request() replaces
+// request_id/schema_version with clientlib-internal values, so the id echoed
+// in RpcResponse cannot be mapped back to an operation. Responses are instead
+// matched FIFO, which is safe because dispatch() serializes (enqueue, send)
+// and SecureTransport::send() is synchronous.
+std::atomic<uint64_t> g_nextRequestId {1};
+
+std::vector<uint8_t> wrapRequest(const std::string& payload) {
+    RpcRequest envelope;
+    envelope.set_request_id(g_nextRequestId.fetch_add(1));
+    envelope.set_service(RPC_SERVICE_CRYPTO);
+    envelope.set_schema_version(EYIL_RPC_SCHEMA_VERSION);
+    envelope.set_payload(payload);
+
+    const std::string wire = envelope.SerializeAsString();
+    return std::vector<uint8_t>(wire.begin(), wire.end());
+}
+
+::CryptoError mapRpcStatus(RpcStatus status) {
+    switch (status) {
+        case RPC_STATUS_INVALID_REQUEST:
+        case RPC_STATUS_MALFORMED_REQUEST:
+            return ::CRYPTO_ERROR_INVALID_PARAMETERS;
+        default:
+            return ::CRYPTO_ERROR_OPERATION_FAILED;
+    }
+}
+
+} // namespace
+
 CryptoClientImpl::CryptoClientImpl(std::shared_ptr<IFireboltBufferTransport> transport,
                                    std::weak_ptr<int> lifetime)
     : m_transport(std::move(transport))
-    , m_lifetime(std::move(lifetime)) {
+    , m_lifetime(std::move(lifetime)) {}
+
+void CryptoClientImpl::startTransportCallbacks() {
+    std::weak_ptr<CryptoClientImpl> weak = weak_from_this();
     m_transport->onMessageReceived(
-        [this](const std::vector<uint8_t>& data) { handleMessage(data); });
+        [weak](const std::vector<uint8_t>& data) {
+            if (auto self = weak.lock()) self->handleMessage(data);
+        });
     m_transport->onConnectionStatusChanged(
-        [this](bool connected, const std::string&) {
-            if (!connected) failAllPending();
+        [weak](bool connected, const std::string&) {
+            if (auto self = weak.lock()) {
+                if (!connected) self->failAllPending();
+            }
         });
 }
 
-CryptoClientImpl::~CryptoClientImpl() = default;
+CryptoClientImpl::~CryptoClientImpl() {
+    // Complete any in-flight operations with OPERATION_FAILED; their handlers
+    // own independent state and remain safe to invoke during destruction.
+    failAllPending();
+}
 
 void CryptoClientImpl::dispatch(::CryptoRequest&& request,
                                 std::function<void(const ::CryptoResponse&)> onResponse) {
     auto pending = std::make_shared<PendingOp>();
     pending->handler = std::move(onResponse);
+    pending->expectedPayloadCase = static_cast<int>(request.payload_case());
+
+    // crypto.proto has no request correlation id and client_send_request()
+    // owns RpcRequest.request_id, so responses are matched to pending
+    // operations in FIFO order. The (enqueue, send) pair must be serialized
+    // so the pending queue order always equals the wire order — otherwise a
+    // later send can steal an earlier queued response slot.
+    //
+    // m_dispatchMutex is recursive because SecureTransport::send() is a
+    // synchronous request/response: the response callback (and any user Then
+    // callback it triggers) runs re-entrantly on this thread inside send(),
+    // and a user callback may legitimately issue another crypto operation.
+    bool delivered = false;
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        m_pending.push_back(pending);
-    }
+        std::lock_guard<std::recursive_mutex> dispatchLock(m_dispatchMutex);
+        // Check the lifetime before enqueueing: an expired client must never
+        // enter the FIFO queue, where a late response could consume its slot
+        // and complete it with a mismatched payload.
+        if (!m_lifetime.expired()) {
+            {
+                std::lock_guard<std::mutex> lock(m_mutex);
+                m_pending.push_back(pending);
+            }
 
-    if (m_lifetime.expired()) {
-        ::CryptoResponse errorResponse;
-        errorResponse.set_error(::CRYPTO_ERROR_OPERATION_FAILED);
-        pending->handler(errorResponse);
-        return;
-    }
+            std::string serialized;
+            delivered = request.SerializeToString(&serialized) &&
+                        m_transport->send(wrapRequest(serialized));
 
-    std::string serialized;
-    bool sent = request.SerializeToString(&serialized) &&
-                m_transport->send(std::vector<uint8_t>(serialized.begin(), serialized.end()));
-    if (sent) return;
-
-    // Send failed: drop the queued entry (if the response did not already
-    // consume it) and report OPERATION_FAILED through the normal path.
-    {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        auto it = std::find_if(m_pending.begin(), m_pending.end(),
-                               [&pending](const auto& entry) { return entry == pending; });
-        if (it != m_pending.end()) m_pending.erase(it);
+            if (!delivered) {
+                // Send failed: drop the queued entry if the response did not
+                // already consume it. The error is reported outside the lock.
+                std::lock_guard<std::mutex> lock(m_mutex);
+                auto it = std::find_if(m_pending.begin(), m_pending.end(),
+                                       [&pending](const auto& entry) { return entry == pending; });
+                if (it != m_pending.end()) m_pending.erase(it);
+            }
+        }
     }
+    if (delivered) return;
+
     ::CryptoResponse errorResponse;
     errorResponse.set_error(::CRYPTO_ERROR_OPERATION_FAILED);
     pending->handler(errorResponse);
 }
 
 void CryptoClientImpl::handleMessage(const std::vector<uint8_t>& data) {
+    RpcResponse envelope;
+    if (!envelope.ParseFromArray(data.data(), static_cast<int>(data.size())) ||
+        envelope.service() != RPC_SERVICE_CRYPTO) {
+        return;
+    }
+
     ::CryptoResponse response;
-    if (!response.ParseFromArray(data.data(), static_cast<int>(data.size()))) {
+    if (envelope.status() != RPC_STATUS_OK) {
+        response.set_error(mapRpcStatus(envelope.status()));
+    } else if (!response.ParseFromString(envelope.payload())) {
         return;
     }
 
@@ -90,6 +164,14 @@ void CryptoClientImpl::handleMessage(const std::vector<uint8_t>& data) {
         if (m_pending.empty()) return;
         pending = m_pending.front();
         m_pending.pop_front();
+    }
+
+    // A success response must carry the payload matching the pending
+    // operation; a mismatched or unset oneof would otherwise complete the
+    // operation with default-constructed results.
+    if (response.error() == ::CRYPTO_ERROR_NONE &&
+        static_cast<int>(response.payload_case()) != pending->expectedPayloadCase) {
+        response.set_error(::CRYPTO_ERROR_OPERATION_FAILED);
     }
     pending->handler(response);
 }

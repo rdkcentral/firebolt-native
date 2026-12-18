@@ -27,10 +27,24 @@ namespace crypto {
 class CryptoClient::Impl {
 public:
     explicit Impl(std::shared_ptr<IFireboltBufferTransport> transport)
-        : lifetime(std::make_shared<int>(0))
-        , crypto(std::make_shared<CryptoClientImpl>(std::move(transport), lifetime)) {}
+        : lifetime(std::make_shared<int>(0)) {
+        cryptoImpl = std::make_shared<CryptoClientImpl>(std::move(transport), lifetime);
+        cryptoImpl->startTransportCallbacks();
+        crypto = cryptoImpl;
+    }
+
+    ~Impl() {
+        // Expire the lifetime token first so operations dispatched from
+        // failure callbacks below fail immediately instead of enqueueing.
+        lifetime.reset();
+        // The interface may be retained by callers after this client dies;
+        // fail its pending operations rather than letting them hang or
+        // complete against a destroyed client.
+        cryptoImpl->failAllPending();
+    }
 
     std::shared_ptr<int> lifetime;
+    std::shared_ptr<CryptoClientImpl> cryptoImpl;
     std::shared_ptr<IFireboltCrypto> crypto;
 };
 
@@ -40,12 +54,10 @@ CryptoClient::CryptoClient(std::shared_ptr<IFireboltBufferTransport> transport)
 CryptoClient::~CryptoClient() = default;
 
 std::shared_ptr<IFireboltCrypto> CryptoClient::getCryptoInterfaceV1() {
-    if (auto cached = m_v1Interface.lock()) {
-        return cached;
-    }
-    auto iface = m_impl->crypto;
-    m_v1Interface = iface;
-    return iface;
+    // Impl owns the single interface instance; returning a copy of its
+    // shared_ptr is the cache — no mutable state on CryptoClient, so this is
+    // safe to call concurrently.
+    return m_impl->crypto;
 }
 
 } // namespace crypto

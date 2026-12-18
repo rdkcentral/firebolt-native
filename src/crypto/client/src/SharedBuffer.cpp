@@ -98,9 +98,15 @@ SharedBuffer::SharedBuffer(std::string bufferId, std::string shmName, uint32_t s
         m_impl->close();
         return;
     }
-    // open() derives the size from fstat; keep the gateway-reported size if
-    // it differs (the segment may be sized by the gateway, not fstat-visible).
-    if (m_impl->size != size) m_impl->size = size;
+    // open() derives the size from fstat, which is the real object size. The
+    // gateway-reported size may shrink the usable region but must never grow
+    // it: mmap() past the object end succeeds, yet touching those pages
+    // raises SIGBUS.
+    if (size > m_impl->size) {
+        m_impl->close();
+        return;
+    }
+    m_impl->size = size;
     m_impl->map();
 }
 
@@ -136,7 +142,9 @@ void SharedBuffer::close() {
 }
 
 bool SharedBuffer::isOpen() const {
-    return m_impl && m_impl->isOpen();
+    // Public readiness requires a live mapping, not just a descriptor:
+    // allocateSharedBuffer() callers rely on data() being usable.
+    return m_impl && m_impl->isOpen() && m_impl->mapped != nullptr;
 }
 
 } // namespace crypto

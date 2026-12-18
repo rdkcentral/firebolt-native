@@ -27,6 +27,8 @@
 #include "firebolt/crypto/IFireboltCrypto.h"
 
 #include "crypto.pb.h"
+#include "rpc.pb.h"
+#include "ProtocolVersion.h"
 
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -65,8 +67,14 @@ public:
     }
 
     void deliver(::CryptoResponse* response) {
-        std::string serialized;
-        response->SerializeToString(&serialized);
+        // Responses arrive wrapped in the shared RpcResponse envelope.
+        RpcResponse envelope;
+        envelope.set_request_id(1);
+        envelope.set_service(RPC_SERVICE_CRYPTO);
+        envelope.set_schema_version(EYIL_RPC_SCHEMA_VERSION);
+        envelope.set_status(RPC_STATUS_OK);
+        envelope.set_payload(response->SerializeAsString());
+        const std::string serialized = envelope.SerializeAsString();
         std::function<void(const std::vector<uint8_t>&)> callback;
         {
             std::lock_guard<std::mutex> lock(m_mutex);

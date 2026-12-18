@@ -24,12 +24,51 @@
 #include "firebolt/crypto/IFireboltCrypto.h"
 
 #include "crypto.pb.h"
+#include "rpc.pb.h"
+#include "ProtocolVersion.h"
 
+#include <chrono>
+#include <condition_variable>
 #include <memory>
+#include <optional>
+#include <thread>
 
 namespace fc = firebolt::crypto;
 
 namespace {
+
+// Transport whose send() blocks until the test releases it, modelling the
+// synchronous request/response behaviour of SecureTransport.
+class GatedTransport : public MockBufferTransport {
+public:
+    bool send(const std::vector<uint8_t>& data) override {
+        if (!MockBufferTransport::send(data)) return false;
+        std::unique_lock<std::mutex> lock(m_gateMutex);
+        m_gateCv.wait(lock, [this] { return m_permits > 0; });
+        --m_permits;
+        ++m_completed;
+        return true;
+    }
+
+    void releaseSend() {
+        {
+            std::lock_guard<std::mutex> lock(m_gateMutex);
+            ++m_permits;
+        }
+        m_gateCv.notify_all();
+    }
+
+    size_t completedSends() {
+        std::lock_guard<std::mutex> lock(m_gateMutex);
+        return m_completed;
+    }
+
+private:
+    std::mutex m_gateMutex;
+    std::condition_variable m_gateCv;
+    int m_permits = 0;
+    size_t m_completed = 0;
+};
 
 TEST(CryptoClient, ConstructionAndInterfaceRetrieval) {
     auto transport = std::make_shared<MockBufferTransport>();
@@ -54,8 +93,15 @@ TEST(CryptoClient, LoadKeySendsSerializedRequest) {
     auto sent = transport->sentRequests();
     ASSERT_EQ(sent.size(), 1u);
 
+    // Requests go out wrapped in the shared RpcRequest envelope.
+    RpcRequest envelope;
+    ASSERT_TRUE(envelope.ParseFromArray(sent[0].data(), static_cast<int>(sent[0].size())));
+    EXPECT_EQ(envelope.service(), RPC_SERVICE_CRYPTO);
+    EXPECT_EQ(envelope.schema_version(), EYIL_RPC_SCHEMA_VERSION);
+    EXPECT_NE(envelope.request_id(), 0u);
+
     ::CryptoRequest proto;
-    ASSERT_TRUE(proto.ParseFromArray(sent[0].data(), static_cast<int>(sent[0].size())));
+    ASSERT_TRUE(proto.ParseFromString(envelope.payload()));
     EXPECT_EQ(proto.operation(), ::CRYPTO_OPERATION_LOAD_KEY);
     EXPECT_EQ(proto.load_key().locator(), "key-locator-123");
 }
@@ -72,9 +118,7 @@ TEST(CryptoClient, ResponseCompletesOperation) {
     ::CryptoResponse response;
     response.set_error(::CRYPTO_ERROR_NONE);
     response.mutable_load_key()->set_key_id(77);
-    std::string serialized;
-    response.SerializeToString(&serialized);
-    transport->deliver(std::vector<uint8_t>(serialized.begin(), serialized.end()));
+    transport->deliverResponse(response);
 
     ASSERT_TRUE(op.isComplete());
     EXPECT_FALSE(op.getError().has_value());
@@ -105,9 +149,7 @@ TEST(CryptoClient, TypedThenFiresOnCompletion) {
     ::CryptoResponse response;
     response.set_error(::CRYPTO_ERROR_NONE);
     response.mutable_load_key()->set_key_id(55);
-    std::string serialized;
-    response.SerializeToString(&serialized);
-    transport->deliver(std::vector<uint8_t>(serialized.begin(), serialized.end()));
+    transport->deliverResponse(response);
 
     EXPECT_TRUE(called);
     EXPECT_EQ(keyId, 55u);
@@ -130,15 +172,240 @@ TEST(CryptoClient, ErrorResponseSurfacesCryptoError) {
     ::CryptoResponse response;
     response.set_error(::CRYPTO_ERROR_INVALID_KEY_NAME);
     response.mutable_load_key();
-    std::string serialized;
-    response.SerializeToString(&serialized);
-    transport->deliver(std::vector<uint8_t>(serialized.begin(), serialized.end()));
+    transport->deliverResponse(response);
 
     EXPECT_TRUE(op.isComplete());
     ASSERT_TRUE(op.getError().has_value());
     EXPECT_EQ(*op.getError(), fc::CryptoError::INVALID_KEY_NAME);
     EXPECT_TRUE(errorCalled);
     EXPECT_EQ(error, fc::CryptoError::INVALID_KEY_NAME);
+}
+
+TEST(CryptoClient, RpcEnvelopeErrorStatusMapsToCryptoError) {
+    auto transport = std::make_shared<MockBufferTransport>();
+    fc::CryptoClient client(transport);
+    auto crypto = client.getCryptoInterfaceV1();
+
+    auto op = crypto->loadKey(fc::LoadKeyRequest{"key", std::nullopt});
+    transport->deliverResponse(::CryptoResponse{}, RPC_STATUS_INTERNAL);
+
+    ASSERT_TRUE(op.isComplete());
+    ASSERT_TRUE(op.getError().has_value());
+    EXPECT_EQ(*op.getError(), fc::CryptoError::OPERATION_FAILED);
+
+    auto op2 = crypto->loadKey(fc::LoadKeyRequest{"key", std::nullopt});
+    transport->deliverResponse(::CryptoResponse{}, RPC_STATUS_MALFORMED_REQUEST);
+
+    ASSERT_TRUE(op2.isComplete());
+    ASSERT_TRUE(op2.getError().has_value());
+    EXPECT_EQ(*op2.getError(), fc::CryptoError::INVALID_PARAMETERS);
+}
+
+TEST(CryptoClient, NonCryptoServiceResponseIsIgnored) {
+    auto transport = std::make_shared<MockBufferTransport>();
+    fc::CryptoClient client(transport);
+    auto crypto = client.getCryptoInterfaceV1();
+
+    auto op = crypto->loadKey(fc::LoadKeyRequest{"key", std::nullopt});
+
+    // A response for another service must not complete the crypto operation.
+    RpcResponse foreign;
+    foreign.set_request_id(1);
+    foreign.set_service(RPC_SERVICE_CORE);
+    foreign.set_schema_version(EYIL_RPC_SCHEMA_VERSION);
+    foreign.set_status(RPC_STATUS_OK);
+    const std::string wire = foreign.SerializeAsString();
+    transport->deliver(std::vector<uint8_t>(wire.begin(), wire.end()));
+
+    EXPECT_FALSE(op.isComplete());
+
+    ::CryptoResponse response;
+    response.set_error(::CRYPTO_ERROR_NONE);
+    response.mutable_load_key()->set_key_id(9);
+    transport->deliverResponse(response);
+    ASSERT_TRUE(op.isComplete());
+}
+
+TEST(CryptoClient, ConcurrentDispatchCannotMisorderResponses) {
+    auto transport = std::make_shared<GatedTransport>();
+    fc::CryptoClient client(transport);
+    auto crypto = client.getCryptoInterfaceV1();
+
+    std::optional<fc::LoadKeyOperation> opA;
+    std::optional<fc::LoadKeyOperation> opB;
+
+    // t1 dispatches first; its gated send holds the dispatch lock, so t2 can
+    // only enqueue+send after t1's send returns.
+    std::thread t1([&] {
+        opA = crypto->loadKey(fc::LoadKeyRequest{"key-a", std::nullopt});
+    });
+    while (transport->sentRequests().empty()) std::this_thread::yield();
+
+    std::thread t2([&] {
+        opB = crypto->loadKey(fc::LoadKeyRequest{"key-b", std::nullopt});
+    });
+
+    // Give t2 every chance to (incorrectly) enqueue+send while t1 is blocked.
+    // Serialization must keep it at one in-flight send.
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    EXPECT_EQ(transport->sentRequests().size(), 1u);
+
+    transport->releaseSend();
+    while (transport->sentRequests().size() < 2u) std::this_thread::yield();
+
+    // Responses are matched FIFO; each op must get its own result.
+    ::CryptoResponse respA;
+    respA.set_error(::CRYPTO_ERROR_NONE);
+    respA.mutable_load_key()->set_key_id(11);
+    transport->deliverResponse(respA);
+
+    transport->releaseSend();
+    ::CryptoResponse respB;
+    respB.set_error(::CRYPTO_ERROR_NONE);
+    respB.mutable_load_key()->set_key_id(22);
+    transport->deliverResponse(respB);
+
+    t1.join();
+    t2.join();
+
+    ASSERT_TRUE(opA->isComplete());
+    ASSERT_TRUE(opB->isComplete());
+    uint8_t buf[64];
+    size_t size = sizeof(buf);
+    ASSERT_TRUE(opA->get(buf, &size, 1000));
+    ::LoadKeyResponse payloadA;
+    ASSERT_TRUE(payloadA.ParseFromArray(buf, static_cast<int>(size)));
+    EXPECT_EQ(payloadA.key_id(), 11u);
+    size = sizeof(buf);
+    ASSERT_TRUE(opB->get(buf, &size, 1000));
+    ::LoadKeyResponse payloadB;
+    ASSERT_TRUE(payloadB.ParseFromArray(buf, static_cast<int>(size)));
+    EXPECT_EQ(payloadB.key_id(), 22u);
+}
+
+TEST(CryptoClient, MismatchedSuccessPayloadFailsOperation) {
+    auto transport = std::make_shared<MockBufferTransport>();
+    fc::CryptoClient client(transport);
+    auto crypto = client.getCryptoInterfaceV1();
+
+    // Pending op is loadKey; a successful generate_random payload must not
+    // complete it with a default LoadKeyResult.
+    auto op = crypto->loadKey(fc::LoadKeyRequest{"key", std::nullopt});
+
+    ::CryptoResponse wrong;
+    wrong.set_error(::CRYPTO_ERROR_NONE);
+    wrong.mutable_generate_random()->set_random_value("abc");
+    transport->deliverResponse(wrong);
+
+    ASSERT_TRUE(op.isComplete());
+    ASSERT_TRUE(op.getError().has_value());
+    EXPECT_EQ(*op.getError(), fc::CryptoError::OPERATION_FAILED);
+
+    // Same for a success response with no payload at all.
+    auto op2 = crypto->loadKey(fc::LoadKeyRequest{"key", std::nullopt});
+    transport->deliverResponse(::CryptoResponse{});
+
+    ASSERT_TRUE(op2.isComplete());
+    ASSERT_TRUE(op2.getError().has_value());
+    EXPECT_EQ(*op2.getError(), fc::CryptoError::OPERATION_FAILED);
+}
+
+TEST(CryptoClient, RawThenRegisteredAfterSuccessFiresImmediately) {
+    auto transport = std::make_shared<MockBufferTransport>();
+    fc::CryptoClient client(transport);
+    auto crypto = client.getCryptoInterfaceV1();
+
+    auto op = crypto->loadKey(fc::LoadKeyRequest{"key", std::nullopt});
+
+    ::CryptoResponse response;
+    response.set_error(::CRYPTO_ERROR_NONE);
+    response.mutable_load_key()->set_key_id(42);
+    transport->deliverResponse(response);
+    ASSERT_TRUE(op.isComplete());
+
+    // Synchronous transports complete the op inside the call that created
+    // it, so the raw-byte Then overload must fire for late registrations.
+    bool called = false;
+    size_t size = 0;
+    op.Then([&](const uint8_t* data, size_t len) {
+        called = true;
+        size = len;
+        ::LoadKeyResponse payload;
+        EXPECT_TRUE(payload.ParseFromArray(data, static_cast<int>(len)));
+        EXPECT_EQ(payload.key_id(), 42u);
+    });
+    EXPECT_TRUE(called);
+    EXPECT_GT(size, 0u);
+}
+
+TEST(CryptoClient, OnErrorRegisteredAfterFailureFiresImmediately) {
+    auto transport = std::make_shared<MockBufferTransport>();
+    fc::CryptoClient client(transport);
+    auto crypto = client.getCryptoInterfaceV1();
+
+    auto op = crypto->loadKey(fc::LoadKeyRequest{"missing", std::nullopt});
+
+    ::CryptoResponse response;
+    response.set_error(::CRYPTO_ERROR_INVALID_KEY_NAME);
+    response.mutable_load_key();
+    transport->deliverResponse(response);
+    ASSERT_TRUE(op.isComplete());
+
+    bool called = false;
+    fc::CryptoError error = fc::CryptoError::NONE;
+    op.OnError([&](fc::CryptoError e) {
+        called = true;
+        error = e;
+    });
+    EXPECT_TRUE(called);
+    EXPECT_EQ(error, fc::CryptoError::INVALID_KEY_NAME);
+}
+
+TEST(CryptoClient, OnErrorFiresWhenSendFailsBeforeHandleReturned) {
+    auto transport = std::make_shared<MockBufferTransport>();
+    transport->setConnected(false);
+    fc::CryptoClient client(transport);
+    auto crypto = client.getCryptoInterfaceV1();
+
+    // send() fails inside dispatch, so the operation is already complete
+    // with OPERATION_FAILED by the time the caller receives the handle.
+    auto op = crypto->loadKey(fc::LoadKeyRequest{"key", std::nullopt});
+    ASSERT_TRUE(op.isComplete());
+
+    bool called = false;
+    fc::CryptoError error = fc::CryptoError::NONE;
+    op.OnError([&](fc::CryptoError e) {
+        called = true;
+        error = e;
+    });
+    EXPECT_TRUE(called);
+    EXPECT_EQ(error, fc::CryptoError::OPERATION_FAILED);
+}
+
+TEST(CryptoClient, PendingOpsFailWhenClientDestroyed) {
+    auto transport = std::make_shared<MockBufferTransport>();
+    std::shared_ptr<fc::IFireboltCrypto> crypto;
+    fc::LoadKeyOperation op;
+    {
+        fc::CryptoClient client(transport);
+        crypto = client.getCryptoInterfaceV1();
+        op = crypto->loadKey(fc::LoadKeyRequest{"key", std::nullopt});
+        ASSERT_FALSE(op.isComplete());
+    }
+
+    // The interface is retained but the client is gone: the pending op must
+    // fail rather than hang or complete against the destroyed client.
+    ASSERT_TRUE(op.isComplete());
+    ASSERT_TRUE(op.getError().has_value());
+    EXPECT_EQ(*op.getError(), fc::CryptoError::OPERATION_FAILED);
+
+    // A late response must not resurrect or alter the failed operation.
+    ::CryptoResponse late;
+    late.set_error(::CRYPTO_ERROR_NONE);
+    late.mutable_load_key()->set_key_id(1);
+    transport->deliverResponse(late);
+    EXPECT_TRUE(op.isComplete());
+    EXPECT_EQ(*op.getError(), fc::CryptoError::OPERATION_FAILED);
 }
 
 TEST(CryptoClient, InterfaceOperationsFailAfterClientDestruction) {

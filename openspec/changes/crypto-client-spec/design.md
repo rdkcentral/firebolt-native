@@ -344,7 +344,6 @@ public:
 private:
     class Impl;
     std::unique_ptr<Impl> m_impl;
-    std::weak_ptr<IFireboltCrypto> m_v1Interface;
 };
 
 } // namespace firebolt::crypto
@@ -362,6 +361,20 @@ private:
 **Alternatives Considered**:
 - Default visibility: leaks internals, no enforcement of the public-header contract
 - Version script instead of attribute annotations: harder to keep in sync with headers across platforms
+
+### Decision 9: RPC Envelope and Response Correlation
+
+**Choice**: `CryptoRequest`/`CryptoResponse` payloads travel inside the shared `RpcRequest`/`RpcResponse` envelope (`service = RPC_SERVICE_CRYPTO`, `schema_version = EYIL_RPC_SCHEMA_VERSION`), matching `eyil-secure-gateway/apis/proto/rpc.proto`. Responses are matched to pending operations FIFO; `dispatch()` serializes the (enqueue, send) pair with a recursive mutex.
+
+**Rationale**:
+- `client_send_request()` (behind `SecureTransport`) parses input as `RpcRequest` and rejects `service == UNSPECIFIED`; the gateway requires `request_id != 0`, `schema_version == 1`, `service == RPC_SERVICE_CRYPTO`, and dispatches `payload` to `CryptoServiceAdapter`. Bare `CryptoRequest` bytes are not wire-compatible.
+- `RpcResponse.request_id` cannot be used for client-side correlation: `client_send_request()` replaces `request_id`/`schema_version` with clientlib-internal values, so the echoed id cannot be mapped back to an operation.
+- `SecureTransport::send()` is synchronous — the response callback runs inside `send()` on the sending thread — so serializing (enqueue, send) keeps pending-queue order equal to wire order. The mutex is recursive because user `Then` callbacks may issue further operations re-entrantly.
+- Non-OK `RpcStatus` maps to `CRYPTO_ERROR_INVALID_PARAMETERS` (INVALID_REQUEST/MALFORMED_REQUEST) or `CRYPTO_ERROR_OPERATION_FAILED` (all others); crypto-level errors still arrive as `RPC_STATUS_OK` + `CryptoResponse.error`.
+
+**Alternatives Considered**:
+- Correlate by `RpcResponse.request_id`: impossible over `client_send_request()` (ids are clientlib-owned); only works on transports that pass bytes verbatim
+- Async transport API returning the response directly: `IFireboltBufferTransport` is callback-based; changing it is out of scope
 
 ## Risks / Trade-offs
 
