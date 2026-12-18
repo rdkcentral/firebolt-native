@@ -21,11 +21,24 @@
 #include "OperationImpl.h"
 #include "firebolt/crypto/CryptoOperation.h"
 
+#include <chrono>
+#include <thread>
+
 using namespace firebolt::crypto;
 
 namespace {
 
 using LoadKeyImpl = TypedOperationImpl<LoadKeyResult, std::function<void(const LoadKeyResult&)>>;
+
+// Completion callbacks run on the client's callback dispatcher thread, so
+// tests must wait for them rather than assuming they ran inline.
+template <typename Pred>
+void waitFor(Pred&& pred, std::chrono::milliseconds timeout = std::chrono::seconds(5)) {
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    while (!pred() && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::yield();
+    }
+}
 
 TEST(OperationPattern, SuccessCompletesAndInvokesCallbacks) {
     auto impl = std::make_shared<LoadKeyImpl>();
@@ -49,6 +62,7 @@ TEST(OperationPattern, SuccessCompletesAndInvokesCallbacks) {
 
     EXPECT_TRUE(op.isComplete());
     EXPECT_FALSE(op.getError().has_value());
+    waitFor([&] { return typedCalled && rawCalled; });
     EXPECT_TRUE(typedCalled);
     EXPECT_EQ(typedKeyId, 42u);
     EXPECT_TRUE(rawCalled);
@@ -70,6 +84,7 @@ TEST(OperationPattern, ErrorCompletionInvokesOnError) {
     EXPECT_TRUE(op.isComplete());
     ASSERT_TRUE(op.getError().has_value());
     EXPECT_EQ(*op.getError(), CryptoError::INVALID_KEY_ID);
+    waitFor([&] { return errorCalled; });
     EXPECT_TRUE(errorCalled);
     EXPECT_EQ(received, CryptoError::INVALID_KEY_ID);
 }
@@ -110,6 +125,7 @@ TEST(OperationPattern, VoidOperationTypedThen) {
     op.Then([&]() { called = true; });
 
     impl->complete(VoidResult{}, {});
+    waitFor([&] { return called; });
     EXPECT_TRUE(called);
     EXPECT_TRUE(op.isComplete());
 }
@@ -123,6 +139,7 @@ TEST(OperationPattern, DoubleCompleteIsIgnored) {
     impl->complete(LoadKeyResult{sizeof(LoadKeyResult), 2}, {});
     impl->completeError(CryptoError::OPERATION_FAILED);
 
+    waitFor([&] { return calls == 1; });
     EXPECT_EQ(calls, 1);
     EXPECT_FALSE(impl->getError().has_value());
 }

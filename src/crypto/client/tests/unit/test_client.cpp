@@ -32,6 +32,7 @@
 #include <condition_variable>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <thread>
 
 namespace fc = firebolt::crypto;
@@ -85,6 +86,56 @@ private:
     std::function<void()> m_sendHook;
     int m_permits = 0;
     size_t m_completed = 0;
+};
+
+// Transport whose send() delivers the response synchronously inside the
+// call, modelling SecureTransport's inline request/response. The first send
+// waits on a gate so the test can register callbacks while in flight; the
+// gate stays open afterwards so follow-up sends complete immediately.
+class SyncRespondTransport : public MockBufferTransport {
+public:
+    bool send(const std::vector<uint8_t>& data) override {
+        if (!MockBufferTransport::send(data)) return false;
+        {
+            std::unique_lock<std::mutex> lock(m_gateMutex);
+            m_gateCv.wait(lock, [this] { return m_open; });
+        }
+        ::CryptoResponse response;
+        response.set_error(::CRYPTO_ERROR_NONE);
+        response.mutable_load_key()->set_key_id(42);
+        deliverResponse(response);
+        return true;
+    }
+
+    void openGate() {
+        {
+            std::lock_guard<std::mutex> lock(m_gateMutex);
+            m_open = true;
+        }
+        m_gateCv.notify_all();
+    }
+
+private:
+    std::mutex m_gateMutex;
+    std::condition_variable m_gateCv;
+    bool m_open = false;
+};
+
+// Transport whose next send() throws, modelling a transport that raises
+// instead of returning false.
+class ThrowingSendTransport : public MockBufferTransport {
+public:
+    bool send(const std::vector<uint8_t>& data) override {
+        if (m_throwOnce.exchange(false)) {
+            throw std::runtime_error("send failed");
+        }
+        return MockBufferTransport::send(data);
+    }
+
+    void armThrow() { m_throwOnce.store(true); }
+
+private:
+    std::atomic<bool> m_throwOnce {false};
 };
 
 // Sends run on the client's dispatcher thread, so tests must wait for them
@@ -171,8 +222,8 @@ TEST(CryptoClient, TypedThenFiresOnCompletion) {
     bool called = false;
     uint32_t keyId = 0;
     op.Then([&](const fc::LoadKeyResult& result) {
-        called = true;
         keyId = result.keyId;
+        called = true;
     });
 
     ::CryptoResponse response;
@@ -180,6 +231,8 @@ TEST(CryptoClient, TypedThenFiresOnCompletion) {
     response.mutable_load_key()->set_key_id(55);
     transport->deliverResponse(response);
 
+    // Callbacks run on the client's callback dispatcher, not inline.
+    waitFor([&] { return called; });
     EXPECT_TRUE(called);
     EXPECT_EQ(keyId, 55u);
 }
@@ -194,8 +247,8 @@ TEST(CryptoClient, ErrorResponseSurfacesCryptoError) {
     bool errorCalled = false;
     fc::CryptoError error = fc::CryptoError::NONE;
     op.OnError([&](fc::CryptoError e) {
-        errorCalled = true;
         error = e;
+        errorCalled = true;
     });
 
     ::CryptoResponse response;
@@ -206,6 +259,7 @@ TEST(CryptoClient, ErrorResponseSurfacesCryptoError) {
     EXPECT_TRUE(op.isComplete());
     ASSERT_TRUE(op.getError().has_value());
     EXPECT_EQ(*op.getError(), fc::CryptoError::INVALID_KEY_NAME);
+    waitFor([&] { return errorCalled; });
     EXPECT_TRUE(errorCalled);
     EXPECT_EQ(error, fc::CryptoError::INVALID_KEY_NAME);
 }
@@ -385,8 +439,9 @@ TEST(CryptoClient, ThenCallbackCanDispatchAnotherOperation) {
     fc::LoadKeyOperation opB;
     bool thenBCalled = false;
     opA.Then([&](const fc::LoadKeyResult&) {
-        // This callback runs inside the transport receive callback; issuing
-        // another operation must queue the request, not call send() inline.
+        // This callback runs on the client's callback dispatcher thread;
+        // issuing another operation must queue the request, not call
+        // send() inline.
         opB = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key-b", std::nullopt});
         opB.Then([&](const fc::LoadKeyResult&) { thenBCalled = true; });
     });
@@ -409,6 +464,86 @@ TEST(CryptoClient, ThenCallbackCanDispatchAnotherOperation) {
 
     waitFor([&] { return thenBCalled; });
     EXPECT_TRUE(thenBCalled);
+    EXPECT_FALSE(opB.getError().has_value());
+}
+
+TEST(CryptoClient, BlockingFollowUpGetInsideThenDoesNotStallSender) {
+    auto transport = std::make_shared<SyncRespondTransport>();
+    fc::CryptoClient client(transport);
+    auto crypto = client.getCryptoInterfaceV1();
+
+    auto opA = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key-a", std::nullopt});
+
+    // The sender thread is blocked inside A's gated send(); registering the
+    // callback now guarantees it is stored, not fired via the late path.
+    bool followUpDone = false;
+    opA.Then([&](const fc::LoadKeyResult&) {
+        // Blocks until the follow-up completes. If callbacks ran inline on
+        // the completing thread this would be the sole sender thread, the
+        // follow-up could never be transmitted, and get() would time out.
+        auto opB = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key-b", std::nullopt});
+        uint8_t buffer[64];
+        size_t size = sizeof(buffer);
+        followUpDone = opB.get(buffer, &size, 2000);
+    });
+
+    transport->openGate();
+    waitFor([&] { return followUpDone; });
+    EXPECT_TRUE(followUpDone);
+}
+
+TEST(CryptoClient, ThrowingSendFailsOperationAndSenderSurvives) {
+    auto transport = std::make_shared<ThrowingSendTransport>();
+    fc::CryptoClient client(transport);
+    auto crypto = client.getCryptoInterfaceV1();
+
+    transport->armThrow();
+    auto opA = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key-a", std::nullopt});
+
+    // The throw is contained: the op fails and the sender thread lives on.
+    waitFor([&] { return opA.isComplete(); });
+    ASSERT_TRUE(opA.isComplete());
+    ASSERT_TRUE(opA.getError().has_value());
+    EXPECT_EQ(*opA.getError(), fc::CryptoError::OPERATION_FAILED);
+
+    auto opB = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key-b", std::nullopt});
+    waitFor([&] { return transport->sentRequests().size() >= 1u; });
+    ::CryptoResponse response;
+    response.set_error(::CRYPTO_ERROR_NONE);
+    response.mutable_load_key()->set_key_id(5);
+    transport->deliverResponse(response);
+
+    ASSERT_TRUE(opB.isComplete());
+    EXPECT_FALSE(opB.getError().has_value());
+}
+
+TEST(CryptoClient, ThrowingThenCallbackDoesNotKillCallbackDispatcher) {
+    auto transport = std::make_shared<MockBufferTransport>();
+    fc::CryptoClient client(transport);
+    auto crypto = client.getCryptoInterfaceV1();
+
+    auto opA = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key-a", std::nullopt});
+    opA.Then([](const fc::LoadKeyResult&) { throw std::runtime_error("boom"); });
+
+    ::CryptoResponse respA;
+    respA.set_error(::CRYPTO_ERROR_NONE);
+    respA.mutable_load_key()->set_key_id(1);
+    transport->deliverResponse(respA);
+    ASSERT_TRUE(opA.isComplete());
+
+    // The throwing task ran (and was contained) on the dispatcher thread;
+    // a later operation's callback must still be invoked.
+    auto opB = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key-b", std::nullopt});
+    bool bCalled = false;
+    opB.Then([&](const fc::LoadKeyResult&) { bCalled = true; });
+
+    ::CryptoResponse respB;
+    respB.set_error(::CRYPTO_ERROR_NONE);
+    respB.mutable_load_key()->set_key_id(2);
+    transport->deliverResponse(respB);
+
+    waitFor([&] { return bCalled; });
+    EXPECT_TRUE(bCalled);
     EXPECT_FALSE(opB.getError().has_value());
 }
 
@@ -716,9 +851,12 @@ TEST(CryptoClient, StaleReplyForCanceledSendDoesNotConsumeNextOperation) {
     waitFor([&] { return transport->sentRequests().size() >= 1u; });
 
     fc::LoadKeyOperation opB;
+    std::atomic<bool> opBDispatched {false};
     opA.OnError([&](fc::CryptoError) {
-        // Queued from A's failure callback while A's send is still in flight.
+        // Queued from A's failure callback while A's send is still in
+        // flight. Callbacks run on the callback dispatcher thread.
         opB = crypto->loadKey(fc::LoadKeyRequest{sizeof(fc::LoadKeyRequest), "key-b", std::nullopt});
+        opBDispatched.store(true, std::memory_order_release);
     });
 
     // Disconnect drains A; B is enqueued but has not been sent.
@@ -730,6 +868,7 @@ TEST(CryptoClient, StaleReplyForCanceledSendDoesNotConsumeNextOperation) {
     // Deliver A's stale untagged reply inside its still-blocked send().
     fireHook.store(true, std::memory_order_release);
     waitFor([&] { return hookDelivered.load(std::memory_order_acquire); });
+    waitFor([&] { return opBDispatched.load(std::memory_order_acquire); });
 
     // The stale reply must be discarded, not consumed by B's pending slot.
     EXPECT_FALSE(opB.isComplete());

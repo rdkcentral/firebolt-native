@@ -113,6 +113,15 @@ private:
 
     void handleMessage(const std::vector<uint8_t>& data);
 
+    /**
+     * Invokes a pending operation's response handler with exceptions
+     * contained. Handlers run on the sender thread (inside transport->send()
+     * for synchronous transports), the transport receive callback, and
+     * teardown paths; a throwing handler must not escape into any of them.
+     */
+    void invokeHandler(const std::shared_ptr<PendingOp>& pending,
+                       const ::CryptoResponse& response);
+
     /** A serialized RpcRequest envelope plus the operation it belongs to. */
     struct SendJob {
         std::vector<uint8_t> wire;

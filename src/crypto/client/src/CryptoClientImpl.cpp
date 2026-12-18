@@ -91,6 +91,16 @@ bool requestLayoutOk(const Request& request) {
 
 } // namespace
 
+void CryptoClientImpl::invokeHandler(const std::shared_ptr<PendingOp>& pending,
+                                     const ::CryptoResponse& response) {
+    try {
+        pending->handler(response);
+    } catch (...) {
+        // Handler exceptions (e.g. from response adapters) must not escape
+        // into transport callbacks or detached threads.
+    }
+}
+
 CryptoClientImpl::CryptoClientImpl(std::shared_ptr<IFireboltBufferTransport> transport,
                                    std::weak_ptr<int> lifetime)
     : m_transport(std::move(transport))
@@ -134,7 +144,7 @@ void CryptoClientImpl::dispatch(::CryptoRequest&& request,
     if (!request.SerializeToString(&serialized)) {
         ::CryptoResponse errorResponse;
         errorResponse.set_error(::CRYPTO_ERROR_OPERATION_FAILED);
-        pending->handler(errorResponse);
+        invokeHandler(pending, errorResponse);
         return;
     }
     SendJob job{wrapRequest(serialized, pending->requestId), pending};
@@ -158,7 +168,7 @@ void CryptoClientImpl::dispatch(::CryptoRequest&& request,
     if (!clientAlive) {
         ::CryptoResponse errorResponse;
         errorResponse.set_error(::CRYPTO_ERROR_OPERATION_FAILED);
-        pending->handler(errorResponse);
+        invokeHandler(pending, errorResponse);
         return;
     }
     m_sendCv.notify_one();
@@ -197,7 +207,15 @@ void CryptoClientImpl::senderLoop() {
             std::lock_guard<std::mutex> lock(m_mutex);
             m_activeSend = job.pending;
         }
-        const bool delivered = m_transport->send(job.wire);
+        bool delivered = false;
+        try {
+            delivered = m_transport->send(job.wire);
+        } catch (...) {
+            // A throwing transport is a failed send. m_activeSend is still
+            // cleared below, and the pending check decides whether the job
+            // needs failing: its response may already have been delivered
+            // inline before the throw.
+        }
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             m_activeSend.reset();
@@ -219,7 +237,7 @@ void CryptoClientImpl::senderLoop() {
         if (orphaned) {
             ::CryptoResponse errorResponse;
             errorResponse.set_error(::CRYPTO_ERROR_OPERATION_FAILED);
-            orphaned->handler(errorResponse);
+            invokeHandler(orphaned, errorResponse);
         }
     }
 }
@@ -286,7 +304,7 @@ void CryptoClientImpl::handleMessage(const std::vector<uint8_t>& data) {
         static_cast<int>(response.payload_case()) != pending->expectedPayloadCase) {
         response.set_error(::CRYPTO_ERROR_OPERATION_FAILED);
     }
-    pending->handler(response);
+    invokeHandler(pending, response);
 }
 
 void CryptoClientImpl::failAllPending() {
@@ -302,7 +320,7 @@ void CryptoClientImpl::failAllPending() {
     for (auto& entry : pending) {
         ::CryptoResponse errorResponse;
         errorResponse.set_error(::CRYPTO_ERROR_OPERATION_FAILED);
-        entry->handler(errorResponse);
+        invokeHandler(entry, errorResponse);
     }
 }
 

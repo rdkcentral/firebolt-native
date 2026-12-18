@@ -28,15 +28,81 @@
 #include <condition_variable>
 #include <cstdint>
 #include <cstring>
+#include <deque>
 #include <functional>
 #include <mutex>
 #include <optional>
+#include <thread>
 #include <type_traits>
 #include <utility>
 #include <vector>
 
 namespace firebolt {
 namespace crypto {
+
+namespace detail {
+
+/**
+ * Runs user callbacks on a dedicated thread, off whatever thread completed
+ * the operation.
+ *
+ * Synchronous transports (e.g. SecureTransport) deliver the response inside
+ * transport->send(), which the client's sender thread performs; operation
+ * completion — and therefore user Then/OnError callbacks — would otherwise
+ * run inline on that sole sender. A callback that blocks (for example in
+ * get() waiting on a follow-up operation) would stall every later request.
+ *
+ * A single thread keeps per-operation callback ordering and bounds the
+ * thread count; the accepted trade-off is that a blocking callback delays
+ * callbacks of later completions.
+ */
+class CallbackDispatcher {
+public:
+    static CallbackDispatcher& instance() {
+        // Leaked on purpose: a function-local static would be destroyed at
+        // process exit while the detached thread may still be posting.
+        static CallbackDispatcher* dispatcher = new CallbackDispatcher();
+        return *dispatcher;
+    }
+
+    void post(std::function<void()> task) {
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_queue.push_back(std::move(task));
+        }
+        m_cv.notify_one();
+    }
+
+private:
+    CallbackDispatcher() {
+        std::thread([this] { run(); }).detach();
+    }
+
+    void run() {
+        for (;;) {
+            std::function<void()> task;
+            {
+                std::unique_lock<std::mutex> lock(m_mutex);
+                m_cv.wait(lock, [this] { return !m_queue.empty(); });
+                task = std::move(m_queue.front());
+                m_queue.pop_front();
+            }
+            // A throwing user callback must not unwind into this detached
+            // thread: that would terminate the whole process. The operation
+            // is already complete, so the exception is simply dropped.
+            try {
+                task();
+            } catch (...) {
+            }
+        }
+    }
+
+    std::mutex m_mutex;
+    std::condition_variable m_cv;
+    std::deque<std::function<void()> > m_queue;
+};
+
+} // namespace detail
 
 /** Marker result type for operations that produce no payload. */
 struct VoidResult {};
@@ -151,9 +217,28 @@ public:
             onError = std::move(m_onError);
         }
         m_cv.notify_all();
-        invokeThen(typedThen);
-        if (rawThen) rawThen(m_payload.data(), m_payload.size());
-        (void)onError;
+        if (!typedThen && !rawThen && !onError) return;
+        // User callbacks run on the dispatcher thread, not on the completing
+        // thread: for synchronous transports completion happens inside
+        // transport->send() on the sender thread, and a blocking callback
+        // (e.g. get() on a follow-up) must not stall it. Result and payload
+        // are copied into the task so they stay valid after this impl dies.
+        detail::CallbackDispatcher::instance().post(
+            [typedThen = std::move(typedThen),
+             rawThen = std::move(rawThen),
+             onError = std::move(onError),
+             result = m_result,
+             payload = m_payload]() mutable {
+                if (typedThen) {
+                    if constexpr (std::is_same_v<ThenCallback, std::function<void()>>) {
+                        typedThen();
+                    } else {
+                        typedThen(result);
+                    }
+                }
+                if (rawThen) rawThen(payload.data(), payload.size());
+                (void)onError;
+            });
     }
 
     /** Completes the operation with a gateway-reported error. */
@@ -175,7 +260,11 @@ public:
         m_cv.notify_all();
         (void)typedThen;
         (void)rawThen;
-        if (onError) onError(error);
+        if (!onError) return;
+        detail::CallbackDispatcher::instance().post(
+            [onError = std::move(onError), error]() mutable {
+                onError(error);
+            });
     }
 
 private:

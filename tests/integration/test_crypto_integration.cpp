@@ -35,6 +35,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstring>
 #include <functional>
@@ -222,15 +223,17 @@ TEST_F(CryptoIntegration, AsyncThenOnErrorAndGetPatterns) {
     response.set_error(::CRYPTO_ERROR_NONE);
     response.mutable_generate_random()->set_random_value(std::string(16, '\x5A'));
 
-    bool thenCalled = false;
+    std::atomic<bool> thenCalled {false};
     firebolt::crypto::GenerateRandomResult result;
     op.Then([&](const firebolt::crypto::GenerateRandomResult& r) {
-        thenCalled = true;
         result = r;
+        thenCalled.store(true, std::memory_order_release);
     });
     m_transport->deliver(&response);
 
-    EXPECT_TRUE(thenCalled);
+    // Callbacks run on the client's callback dispatcher, not inline.
+    waitFor([&] { return thenCalled.load(std::memory_order_acquire); });
+    EXPECT_TRUE(thenCalled.load(std::memory_order_acquire));
     ASSERT_EQ(result.randomValue.size(), 16u);
     EXPECT_EQ(result.randomValue[0], 0x5A);
     EXPECT_TRUE(op.isComplete());
