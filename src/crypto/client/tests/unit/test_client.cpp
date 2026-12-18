@@ -595,6 +595,25 @@ TEST(CryptoClient, CorruptResponsePayloadConsumesPendingOp) {
     EXPECT_EQ(payload.key_id(), 77u);
 }
 
+TEST(CryptoClient, SmallerRequestLayoutIsRejectedBeforeAdapting) {
+    auto transport = std::make_shared<MockBufferTransport>();
+    fc::CryptoClient client(transport);
+    auto crypto = client.getCryptoInterfaceV1();
+
+    // A caller built against an older, smaller struct layout advertises a
+    // size below this build's sizeof(); the operation must fail without the
+    // adapter reading members past the caller's object (ABI rule CPP13).
+    fc::LoadKeyRequest request;
+    request.size = 0;
+    request.keyName = "key";
+    auto op = crypto->loadKey(request);
+
+    ASSERT_TRUE(op.isComplete());
+    ASSERT_TRUE(op.getError().has_value());
+    EXPECT_EQ(*op.getError(), fc::CryptoError::INVALID_PARAMETERS);
+    EXPECT_TRUE(transport->sentRequests().empty());
+}
+
 TEST(CryptoClient, TaggedRequestIdsCorrelateOutOfOrderResponses) {
     auto transport = std::make_shared<MockBufferTransport>();
     fc::CryptoClient client(transport);

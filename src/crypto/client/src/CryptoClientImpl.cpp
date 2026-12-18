@@ -79,6 +79,16 @@ std::vector<uint8_t> wrapRequest(const std::string& payload, uint64_t requestId)
     }
 }
 
+// ABI rule CPP13: a request's size member records the caller's struct layout.
+// A size smaller than this build's sizeof() means the caller compiled against
+// older headers, so reading members could go past the caller's object — the
+// operation fails instead. A larger size is tolerated: the implementation
+// only reads the members it knows.
+template <typename Request>
+bool requestLayoutOk(const Request& request) {
+    return request.size >= sizeof(Request);
+}
+
 } // namespace
 
 CryptoClientImpl::CryptoClientImpl(std::shared_ptr<IFireboltBufferTransport> transport,
@@ -303,6 +313,10 @@ void CryptoClientImpl::failAllPending() {
 LoadKeyOperation CryptoClientImpl::loadKey(const LoadKeyRequest& request) {
     using ImplT = TypedOperationImpl<LoadKeyResult, std::function<void(const LoadKeyResult&)>>;
     auto impl = std::make_shared<ImplT>();
+    if (!requestLayoutOk(request)) {
+        impl->completeError(CryptoError::INVALID_PARAMETERS);
+        return LoadKeyOperation(impl);
+    }
     dispatch(adapter::toProto(request), [impl](const ::CryptoResponse& response) {
         if (response.error() != ::CRYPTO_ERROR_NONE) {
             impl->completeError(adapter::fromProto(response.error()));
@@ -317,6 +331,10 @@ LoadKeyOperation CryptoClientImpl::loadKey(const LoadKeyRequest& request) {
 KeyExistsOperation CryptoClientImpl::keyExists(const KeyExistsRequest& request) {
     using ImplT = TypedOperationImpl<KeyExistsResult, std::function<void(const KeyExistsResult&)>>;
     auto impl = std::make_shared<ImplT>();
+    if (!requestLayoutOk(request)) {
+        impl->completeError(CryptoError::INVALID_PARAMETERS);
+        return KeyExistsOperation(impl);
+    }
     dispatch(adapter::toProto(request), [impl](const ::CryptoResponse& response) {
         if (response.error() != ::CRYPTO_ERROR_NONE) {
             impl->completeError(adapter::fromProto(response.error()));
@@ -362,6 +380,18 @@ GenerateKeyPairOperation CryptoClientImpl::generateKeyPair(const GenerateKeyPair
     using ImplT = TypedOperationImpl<GenerateKeyPairResult,
                                      std::function<void(const GenerateKeyPairResult&)>>;
     auto impl = std::make_shared<ImplT>();
+    // Nested parameter structs carry their own size stamps; each engaged
+    // level must also cover this build's layout before it is read.
+    const bool layoutOk =
+        requestLayoutOk(request) &&
+        (!request.parameters.has_value() ||
+         (request.parameters->size >= sizeof(GenerateKeyPairParameters) &&
+          (!request.parameters->authDh.has_value() ||
+           request.parameters->authDh->size >= sizeof(AuthDhParameters))));
+    if (!layoutOk) {
+        impl->completeError(CryptoError::INVALID_PARAMETERS);
+        return GenerateKeyPairOperation(impl);
+    }
     dispatch(adapter::toProto(request), [impl](const ::CryptoResponse& response) {
         if (response.error() != ::CRYPTO_ERROR_NONE) {
             impl->completeError(adapter::fromProto(response.error()));
@@ -377,6 +407,10 @@ DeriveSessionKeysOperation CryptoClientImpl::deriveSessionKeys(const DeriveSessi
     using ImplT = TypedOperationImpl<DeriveSessionKeysResult,
                                      std::function<void(const DeriveSessionKeysResult&)>>;
     auto impl = std::make_shared<ImplT>();
+    if (!requestLayoutOk(request)) {
+        impl->completeError(CryptoError::INVALID_PARAMETERS);
+        return DeriveSessionKeysOperation(impl);
+    }
     dispatch(adapter::toProto(request), [impl](const ::CryptoResponse& response) {
         if (response.error() != ::CRYPTO_ERROR_NONE) {
             impl->completeError(adapter::fromProto(response.error()));
@@ -391,6 +425,10 @@ DeriveSessionKeysOperation CryptoClientImpl::deriveSessionKeys(const DeriveSessi
 GenerateKeyOperation CryptoClientImpl::generateKey(const GenerateKeyRequest& request) {
     using ImplT = TypedOperationImpl<GenerateKeyResult, std::function<void(const GenerateKeyResult&)>>;
     auto impl = std::make_shared<ImplT>();
+    if (!requestLayoutOk(request)) {
+        impl->completeError(CryptoError::INVALID_PARAMETERS);
+        return GenerateKeyOperation(impl);
+    }
     dispatch(adapter::toProto(request), [impl](const ::CryptoResponse& response) {
         if (response.error() != ::CRYPTO_ERROR_NONE) {
             impl->completeError(adapter::fromProto(response.error()));
@@ -423,6 +461,10 @@ GetKeyInfoOperation CryptoClientImpl::getKeyInfo(uint32_t keyId) {
 ImportKeyOperation CryptoClientImpl::importKey(const ImportKeyRequest& request) {
     using ImplT = TypedOperationImpl<ImportKeyResult, std::function<void(const ImportKeyResult&)>>;
     auto impl = std::make_shared<ImplT>();
+    if (!requestLayoutOk(request)) {
+        impl->completeError(CryptoError::INVALID_PARAMETERS);
+        return ImportKeyOperation(impl);
+    }
     dispatch(adapter::toProto(request), [impl](const ::CryptoResponse& response) {
         if (response.error() != ::CRYPTO_ERROR_NONE) {
             impl->completeError(adapter::fromProto(response.error()));
@@ -437,6 +479,10 @@ ImportKeyOperation CryptoClientImpl::importKey(const ImportKeyRequest& request) 
 ExportKeyOperation CryptoClientImpl::exportKey(const ExportKeyRequest& request) {
     using ImplT = TypedOperationImpl<ExportKeyResult, std::function<void(const ExportKeyResult&)>>;
     auto impl = std::make_shared<ImplT>();
+    if (!requestLayoutOk(request)) {
+        impl->completeError(CryptoError::INVALID_PARAMETERS);
+        return ExportKeyOperation(impl);
+    }
     dispatch(adapter::toProtoExportKey(request), [impl](const ::CryptoResponse& response) {
         if (response.error() != ::CRYPTO_ERROR_NONE) {
             impl->completeError(adapter::fromProto(response.error()));
@@ -455,6 +501,10 @@ ExportKeyOperation CryptoClientImpl::exportKey(const ExportKeyRequest& request) 
 SignOperation CryptoClientImpl::sign(const SignRequest& request) {
     using ImplT = TypedOperationImpl<SignResult, std::function<void(const SignResult&)>>;
     auto impl = std::make_shared<ImplT>();
+    if (!requestLayoutOk(request)) {
+        impl->completeError(CryptoError::INVALID_PARAMETERS);
+        return SignOperation(impl);
+    }
     dispatch(adapter::toProto(request), [impl](const ::CryptoResponse& response) {
         if (response.error() != ::CRYPTO_ERROR_NONE) {
             impl->completeError(adapter::fromProto(response.error()));
@@ -469,6 +519,10 @@ SignOperation CryptoClientImpl::sign(const SignRequest& request) {
 VerifyOperation CryptoClientImpl::verify(const VerifyRequest& request) {
     using ImplT = TypedOperationImpl<bool, std::function<void(bool)>>;
     auto impl = std::make_shared<ImplT>();
+    if (!requestLayoutOk(request)) {
+        impl->completeError(CryptoError::INVALID_PARAMETERS);
+        return VerifyOperation(impl);
+    }
     dispatch(adapter::toProto(request), [impl](const ::CryptoResponse& response) {
         if (response.error() != ::CRYPTO_ERROR_NONE) {
             impl->completeError(adapter::fromProto(response.error()));
@@ -483,6 +537,10 @@ VerifyOperation CryptoClientImpl::verify(const VerifyRequest& request) {
 EncryptOperation CryptoClientImpl::encrypt(const EncryptRequest& request) {
     using ImplT = TypedOperationImpl<EncryptResult, std::function<void(const EncryptResult&)>>;
     auto impl = std::make_shared<ImplT>();
+    if (!requestLayoutOk(request)) {
+        impl->completeError(CryptoError::INVALID_PARAMETERS);
+        return EncryptOperation(impl);
+    }
     dispatch(adapter::toProto(request), [impl](const ::CryptoResponse& response) {
         if (response.error() != ::CRYPTO_ERROR_NONE) {
             impl->completeError(adapter::fromProto(response.error()));
@@ -497,6 +555,10 @@ EncryptOperation CryptoClientImpl::encrypt(const EncryptRequest& request) {
 DecryptOperation CryptoClientImpl::decrypt(const DecryptRequest& request) {
     using ImplT = TypedOperationImpl<DecryptResult, std::function<void(const DecryptResult&)>>;
     auto impl = std::make_shared<ImplT>();
+    if (!requestLayoutOk(request)) {
+        impl->completeError(CryptoError::INVALID_PARAMETERS);
+        return DecryptOperation(impl);
+    }
     dispatch(adapter::toProto(request), [impl](const ::CryptoResponse& response) {
         if (response.error() != ::CRYPTO_ERROR_NONE) {
             impl->completeError(adapter::fromProto(response.error()));

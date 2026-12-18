@@ -150,7 +150,7 @@ enum class CipherAlgorithm : int32_t {
  * @since 0.1.0
  */
 struct AuthDhParameters {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(AuthDhParameters);
     /** DH prime modulus, most-significant byte first. */
     std::vector<uint8_t> primeP;
@@ -163,7 +163,7 @@ struct AuthDhParameters {
  * @since 0.1.0
  */
 struct GenerateKeyPairParameters {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(GenerateKeyPairParameters);
     std::optional<AuthDhParameters> authDh;
 };
@@ -173,7 +173,7 @@ struct GenerateKeyPairParameters {
  * @since 0.1.0
  */
 struct LoadKeyRequest {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(LoadKeyRequest);
     /** Key name/locator for the pre-provisioned key (proto: locator). */
     std::string keyName;
@@ -185,7 +185,7 @@ struct LoadKeyRequest {
  * @since 0.1.0
  */
 struct KeyExistsRequest {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(KeyExistsRequest);
     std::string keyName;
 };
@@ -195,7 +195,7 @@ struct KeyExistsRequest {
  * @since 0.1.0
  */
 struct GenerateKeyPairRequest {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(GenerateKeyPairRequest);
     std::optional<KeyPairAlgorithm> algorithm;
     std::optional<GenerateKeyPairParameters> parameters;
@@ -206,7 +206,7 @@ struct GenerateKeyPairRequest {
  * @since 0.1.0
  */
 struct DeriveSessionKeysRequest {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(DeriveSessionKeysRequest);
     KeyPairAlgorithm algorithm = KeyPairAlgorithm::UNSPECIFIED;
     uint32_t privateKeyId = 0;
@@ -220,7 +220,7 @@ struct DeriveSessionKeysRequest {
  * @since 0.1.0
  */
 struct GenerateKeyRequest {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(GenerateKeyRequest);
     /** Algorithm for key generation (proto: algorithm). */
     GenerateKeyAlgorithm keyParam = GenerateKeyAlgorithm::UNSPECIFIED;
@@ -233,7 +233,7 @@ struct GenerateKeyRequest {
  * @since 0.1.0
  */
 struct ImportKeyRequest {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(ImportKeyRequest);
     KeyType keyType = KeyType::UNSPECIFIED;
     std::optional<ImportExportType> importExportType;
@@ -245,7 +245,7 @@ struct ImportKeyRequest {
  * @since 0.1.0
  */
 struct ExportKeyRequest {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(ExportKeyRequest);
     /** Key ID to export. */
     uint32_t keyId = 0;
@@ -258,7 +258,7 @@ struct ExportKeyRequest {
  * @since 0.1.0
  */
 struct SignRequest {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(SignRequest);
     /** Shared buffer containing input data; signature is written into it. */
     SharedBuffer buffer;
@@ -274,7 +274,7 @@ struct SignRequest {
  * @since 0.1.0
  */
 struct VerifyRequest {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(VerifyRequest);
     SharedBuffer buffer;
     SignatureAlgorithm algorithm = SignatureAlgorithm::UNSPECIFIED;
@@ -291,7 +291,7 @@ struct VerifyRequest {
  * @since 0.1.0
  */
 struct EncryptRequest {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(EncryptRequest);
     SharedBuffer buffer;
     CipherAlgorithm cipherAlgorithm = CipherAlgorithm::UNSPECIFIED;
@@ -309,7 +309,7 @@ struct EncryptRequest {
  * @since 0.1.0
  */
 struct DecryptRequest {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(DecryptRequest);
     SharedBuffer buffer;
     CipherAlgorithm algorithm = CipherAlgorithm::UNSPECIFIED;
@@ -329,7 +329,7 @@ struct DecryptRequest {
  * @since 0.1.0
  */
 struct LoadKeyResult {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(LoadKeyResult);
     uint32_t keyId = 0;
 };
@@ -339,7 +339,7 @@ struct LoadKeyResult {
  * @since 0.1.0
  */
 struct KeyExistsResult {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(KeyExistsResult);
     bool exists = false;
     uint32_t keyId = 0;
@@ -350,7 +350,7 @@ struct KeyExistsResult {
  * @since 0.1.0
  */
 struct GenerateKeyPairResult {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(GenerateKeyPairResult);
     uint32_t privateKeyId = 0;
     uint32_t publicKeyId = 0;
@@ -361,7 +361,7 @@ struct GenerateKeyPairResult {
  * @since 0.1.0
  */
 struct DeriveSessionKeysResult {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(DeriveSessionKeysResult);
     uint32_t encryptionKeyId = 0;
     uint32_t hmacKeyId = 0;
@@ -373,7 +373,7 @@ struct DeriveSessionKeysResult {
  * @since 0.1.0
  */
 struct GenerateKeyResult {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(GenerateKeyResult);
     uint32_t keyId = 0;
 };
@@ -383,7 +383,7 @@ struct GenerateKeyResult {
  * @since 0.1.0
  */
 struct GetKeyInfoResult {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(GetKeyInfoResult);
     KeyType keyType = KeyType::UNSPECIFIED;
     std::vector<KeyUsage> keyUsage;
@@ -395,7 +395,7 @@ struct GetKeyInfoResult {
  * @since 0.1.0
  */
 struct ImportKeyResult {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(ImportKeyResult);
     uint32_t keyId = 0;
 };
@@ -405,7 +405,7 @@ struct ImportKeyResult {
  * @since 0.1.0
  */
 struct ExportKeyResult {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(ExportKeyResult);
     std::vector<uint8_t> keyBlob;
 };
@@ -415,7 +415,7 @@ struct ExportKeyResult {
  * @since 0.1.0
  */
 struct GenerateRandomResult {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(GenerateRandomResult);
     std::vector<uint8_t> randomValue;
 };
@@ -425,7 +425,7 @@ struct GenerateRandomResult {
  * @since 0.1.0
  */
 struct SignResult {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(SignResult);
     uint32_t outputDataOffset = 0;
     uint32_t outputDataLength = 0;
@@ -436,7 +436,7 @@ struct SignResult {
  * @since 0.1.0
  */
 struct EncryptResult {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(EncryptResult);
     uint32_t encryptDataOffset = 0;
     uint32_t encryptDataLength = 0;
@@ -447,7 +447,7 @@ struct EncryptResult {
  * @since 0.1.0
  */
 struct DecryptResult {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(DecryptResult);
     uint32_t outputDataOffset = 0;
     uint32_t outputDataLength = 0;
@@ -458,7 +458,7 @@ struct DecryptResult {
  * @since 0.1.0
  */
 struct AllocateSharedBufferResult {
-    /** Size of this structure as compiled by the caller; the implementation reads members only up to this size (ABI rule CPP13). */
+    /** Layout stamp recording sizeof of this structure at compile time; used to detect layout mismatches across the boundary (ABI rule CPP13). */
     uint32_t size = sizeof(AllocateSharedBufferResult);
     SharedBuffer buffer;
 };

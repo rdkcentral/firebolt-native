@@ -30,24 +30,32 @@ namespace crypto {
 #define FIREBOLT_CRYPTO_OPERATION_DEFS(ClassName)                              \
 bool ClassName::Then(                                                          \
     std::function<void(const uint8_t* data, size_t size)> callback) {          \
-    if (!m_impl) return false;                                                 \
-    m_impl->Then(std::move(callback));                                         \
+    /* Copy m_impl: the callback may run synchronously and release the last    \
+       handle, which must not destroy the impl (and its payload) mid-call. */  \
+    auto impl = m_impl;                                                        \
+    if (!impl) return false;                                                   \
+    impl->Then(std::move(callback));                                           \
     return true;                                                               \
 }                                                                              \
 bool ClassName::OnError(std::function<void(CryptoError error)> callback) {     \
-    if (!m_impl) return false;                                                 \
-    m_impl->OnError(std::move(callback));                                      \
+    auto impl = m_impl;                                                        \
+    if (!impl) return false;                                                   \
+    impl->OnError(std::move(callback));                                        \
     return true;                                                               \
 }                                                                              \
 bool ClassName::get(uint8_t* outData, size_t* outSize, uint32_t timeoutMs) {    \
-    return m_impl && m_impl->get(outData, outSize, timeoutMs);                 \
+    /* Local copy also keeps the impl alive while get() blocks. */             \
+    auto impl = m_impl;                                                        \
+    return impl && impl->get(outData, outSize, timeoutMs);                     \
 }                                                                              \
 bool ClassName::isComplete() const {                                          \
-    return m_impl && m_impl->isComplete();                                    \
+    auto impl = m_impl;                                                        \
+    return impl && impl->isComplete();                                         \
 }                                                                              \
 std::optional<CryptoError> ClassName::getError() const {                      \
-    if (!m_impl) return CryptoError::OPERATION_FAILED;                        \
-    return m_impl->getError();                                                \
+    auto impl = m_impl;                                                        \
+    if (!impl) return CryptoError::OPERATION_FAILED;                          \
+    return impl->getError();                                                   \
 }
 
 FIREBOLT_CRYPTO_OPERATION_DEFS(LoadKeyOperation)
