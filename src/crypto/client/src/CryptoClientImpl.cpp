@@ -461,14 +461,25 @@ AllocateSharedBufferOperation CryptoClientImpl::allocateSharedBuffer(uint32_t re
     using ImplT = TypedOperationImpl<AllocateSharedBufferResult,
                                      std::function<void(const AllocateSharedBufferResult&)>>;
     auto impl = std::make_shared<ImplT>();
+    auto weakSelf = weak_from_this();
     dispatch(adapter::toProtoAllocateSharedBuffer(requestedSize),
-             [impl](const ::CryptoResponse& response) {
+             [impl, weakSelf](const ::CryptoResponse& response) {
         if (response.error() != ::CRYPTO_ERROR_NONE) {
             impl->completeError(adapter::fromProto(response.error()));
             return;
         }
         auto result = adapter::fromProto(response.allocate_shared_buffer());
         if (!result.buffer.isOpen()) {
+            // The gateway allocation succeeded but the local mapping failed;
+            // release the gateway-side buffer best-effort so repeated
+            // failures cannot leak shared memory.
+            if (auto self = weakSelf.lock()) {
+                const std::string& bufferId = result.buffer.bufferId();
+                if (!bufferId.empty()) {
+                    self->dispatch(adapter::toProtoReleaseSharedBuffer(bufferId),
+                                   [](const ::CryptoResponse&) {});
+                }
+            }
             impl->completeError(CryptoError::OPERATION_FAILED);
             return;
         }

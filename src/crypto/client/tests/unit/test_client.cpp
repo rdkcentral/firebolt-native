@@ -561,6 +561,38 @@ TEST(CryptoClient, TeardownDuringInFlightDispatchFailsOperation) {
     EXPECT_EQ(*op->getError(), fc::CryptoError::OPERATION_FAILED);
 }
 
+TEST(CryptoClient, FailedLocalMappingReleasesGatewayBuffer) {
+    auto transport = std::make_shared<MockBufferTransport>();
+    fc::CryptoClient client(transport);
+    auto crypto = client.getCryptoInterfaceV1();
+
+    auto op = crypto->allocateSharedBuffer(4096);
+
+    // The gateway reports success but the shm name does not exist locally,
+    // so the buffer can be neither opened nor mapped.
+    ::CryptoResponse response;
+    response.set_error(::CRYPTO_ERROR_NONE);
+    auto* alloc = response.mutable_allocate_shared_buffer();
+    alloc->set_buffer_id("buf-orphaned-1");
+    alloc->set_name("/firebolt-test-missing-shm");
+    alloc->set_size(4096);
+    transport->deliverResponse(response);
+
+    ASSERT_TRUE(op.isComplete());
+    ASSERT_TRUE(op.getError().has_value());
+    EXPECT_EQ(*op.getError(), fc::CryptoError::OPERATION_FAILED);
+
+    // A best-effort release for the orphaned gateway allocation must follow.
+    auto sent = transport->sentRequests();
+    ASSERT_EQ(sent.size(), 2u);
+    RpcRequest envelope;
+    ASSERT_TRUE(envelope.ParseFromArray(sent[1].data(), static_cast<int>(sent[1].size())));
+    ::CryptoRequest proto;
+    ASSERT_TRUE(proto.ParseFromString(envelope.payload()));
+    EXPECT_EQ(proto.operation(), ::CRYPTO_OPERATION_RELEASE_SHARED_BUFFER);
+    EXPECT_EQ(proto.release_shared_buffer().buffer_id(), "buf-orphaned-1");
+}
+
 TEST(CryptoClient, InterfaceOperationsFailAfterClientDestruction) {
     auto transport = std::make_shared<MockBufferTransport>();
     std::shared_ptr<fc::IFireboltCrypto> crypto;
