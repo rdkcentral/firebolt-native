@@ -73,9 +73,10 @@ public:
 
     /** Wraps a CryptoResponse in an RpcResponse envelope and delivers it. */
     void deliverResponse(const ::CryptoResponse& response,
-                         RpcStatus status = RPC_STATUS_OK) {
+                         RpcStatus status = RPC_STATUS_OK,
+                         uint64_t requestId = 0) {
         RpcResponse envelope;
-        envelope.set_request_id(1);
+        envelope.set_request_id(requestId);
         envelope.set_service(RPC_SERVICE_CRYPTO);
         envelope.set_schema_version(EYIL_RPC_SCHEMA_VERSION);
         envelope.set_status(status);

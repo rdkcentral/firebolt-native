@@ -90,14 +90,17 @@ private:
         // request/response oneofs in crypto.proto are mirrored field-for-field,
         // so this is captured from CryptoRequest::payload_case() at dispatch.
         int expectedPayloadCase = 0;
+        // Tagged RpcRequest.request_id; echoed back verbatim by transports
+        // that preserve the envelope (client_send_request() rewrites it).
+        uint64_t requestId = 0;
     };
 
     /**
-     * Wraps the request in an RpcRequest envelope (service RPC_SERVICE_CRYPTO),
-     * queues the response handler, and sends it. Neither crypto.proto nor the
-     * transport exposes a usable correlation id (client_send_request() owns
-     * RpcRequest.request_id), so responses are matched FIFO; the serialized
-     * (enqueue, send) pair keeps queue order equal to wire order.
+     * Wraps the request in an RpcRequest envelope (service RPC_SERVICE_CRYPTO)
+     * with a tagged request_id, queues the response handler, and sends it.
+     * Responses matching a tagged id are correlated exactly; untagged ids
+     * (client_send_request() rewrites them) fall back to FIFO, kept correct
+     * by the serialized (enqueue, send) pair.
      */
     void dispatch(::CryptoRequest&& request,
                   std::function<void(const ::CryptoResponse&)> onResponse);

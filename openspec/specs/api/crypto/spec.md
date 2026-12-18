@@ -220,7 +220,7 @@ actions:
           items:
             type: KeyUsage
           description: Allowed key usages
-        - name: keyAlgo
+        - name: keyAlgorithm
           type: KeyAlgorithm
           description: Key algorithm
     examples:
@@ -230,7 +230,7 @@ actions:
         result:
           keyType: "SYMMETRIC"
           keyUsage: ["ENCRYPT", "DECRYPT"]
-          keyAlgo: "AES_CBC"
+          keyAlgorithm: "AES_CBC"
 
   - name: importKey
     description: Import a key from a blob.

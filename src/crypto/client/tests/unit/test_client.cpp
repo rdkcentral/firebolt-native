@@ -408,6 +408,159 @@ TEST(CryptoClient, PendingOpsFailWhenClientDestroyed) {
     EXPECT_EQ(*op.getError(), fc::CryptoError::OPERATION_FAILED);
 }
 
+TEST(CryptoClient, CorruptResponsePayloadConsumesPendingOp) {
+    auto transport = std::make_shared<MockBufferTransport>();
+    fc::CryptoClient client(transport);
+    auto crypto = client.getCryptoInterfaceV1();
+
+    auto opA = crypto->loadKey(fc::LoadKeyRequest{"key-a", std::nullopt});
+    auto opB = crypto->loadKey(fc::LoadKeyRequest{"key-b", std::nullopt});
+
+    // RPC envelope is valid but the CryptoResponse payload is not parseable.
+    RpcResponse corrupt;
+    corrupt.set_request_id(1);
+    corrupt.set_service(RPC_SERVICE_CRYPTO);
+    corrupt.set_schema_version(EYIL_RPC_SCHEMA_VERSION);
+    corrupt.set_status(RPC_STATUS_OK);
+    corrupt.set_payload("\x08", 1);  // truncated varint field: unparseable
+    const std::string wire = corrupt.SerializeAsString();
+    transport->deliver(std::vector<uint8_t>(wire.begin(), wire.end()));
+
+    // The corrupt response belongs to opA (FIFO): it fails rather than
+    // hanging, and must not shift opB's correlation.
+    ASSERT_TRUE(opA.isComplete());
+    ASSERT_TRUE(opA.getError().has_value());
+    EXPECT_EQ(*opA.getError(), fc::CryptoError::OPERATION_FAILED);
+    EXPECT_FALSE(opB.isComplete());
+
+    ::CryptoResponse responseB;
+    responseB.set_error(::CRYPTO_ERROR_NONE);
+    responseB.mutable_load_key()->set_key_id(77);
+    transport->deliverResponse(responseB);
+
+    ASSERT_TRUE(opB.isComplete());
+    EXPECT_FALSE(opB.getError().has_value());
+    uint8_t buf[64];
+    size_t size = sizeof(buf);
+    ASSERT_TRUE(opB.get(buf, &size, 1000));
+    ::LoadKeyResponse payload;
+    ASSERT_TRUE(payload.ParseFromArray(buf, static_cast<int>(size)));
+    EXPECT_EQ(payload.key_id(), 77u);
+}
+
+TEST(CryptoClient, TaggedRequestIdsCorrelateOutOfOrderResponses) {
+    auto transport = std::make_shared<MockBufferTransport>();
+    fc::CryptoClient client(transport);
+    auto crypto = client.getCryptoInterfaceV1();
+
+    auto opA = crypto->loadKey(fc::LoadKeyRequest{"key-a", std::nullopt});
+    auto opB = crypto->loadKey(fc::LoadKeyRequest{"key-b", std::nullopt});
+
+    // Recover the tagged request ids the client put on the wire.
+    auto sent = transport->sentRequests();
+    ASSERT_EQ(sent.size(), 2u);
+    uint64_t idA = 0, idB = 0;
+    for (size_t i = 0; i < sent.size(); ++i) {
+        RpcRequest envelope;
+        ASSERT_TRUE(envelope.ParseFromArray(sent[i].data(), static_cast<int>(sent[i].size())));
+        if (i == 0) idA = envelope.request_id(); else idB = envelope.request_id();
+    }
+    ASSERT_NE(idA, idB);
+    EXPECT_TRUE(idA & (1ULL << 63));
+    EXPECT_TRUE(idB & (1ULL << 63));
+
+    // Responses arrive in reverse order; each must reach its own operation.
+    ::CryptoResponse respB;
+    respB.set_error(::CRYPTO_ERROR_NONE);
+    respB.mutable_load_key()->set_key_id(22);
+    transport->deliverResponse(respB, RPC_STATUS_OK, idB);
+    ASSERT_TRUE(opB.isComplete());
+    EXPECT_FALSE(opA.isComplete());
+
+    ::CryptoResponse respA;
+    respA.set_error(::CRYPTO_ERROR_NONE);
+    respA.mutable_load_key()->set_key_id(11);
+    transport->deliverResponse(respA, RPC_STATUS_OK, idA);
+    ASSERT_TRUE(opA.isComplete());
+
+    uint8_t buf[64];
+    size_t size = sizeof(buf);
+    ASSERT_TRUE(opA.get(buf, &size, 1000));
+    ::LoadKeyResponse payloadA;
+    ASSERT_TRUE(payloadA.ParseFromArray(buf, static_cast<int>(size)));
+    EXPECT_EQ(payloadA.key_id(), 11u);
+    size = sizeof(buf);
+    ASSERT_TRUE(opB.get(buf, &size, 1000));
+    ::LoadKeyResponse payloadB;
+    ASSERT_TRUE(payloadB.ParseFromArray(buf, static_cast<int>(size)));
+    EXPECT_EQ(payloadB.key_id(), 22u);
+}
+
+TEST(CryptoClient, StaleTaggedResponseIsDropped) {
+    auto transport = std::make_shared<MockBufferTransport>();
+    fc::CryptoClient client(transport);
+    auto crypto = client.getCryptoInterfaceV1();
+
+    auto op = crypto->loadKey(fc::LoadKeyRequest{"key", std::nullopt});
+
+    // A tagged id that matches no pending operation must not complete it.
+    ::CryptoResponse stale;
+    stale.set_error(::CRYPTO_ERROR_NONE);
+    stale.mutable_load_key()->set_key_id(99);
+    transport->deliverResponse(stale, RPC_STATUS_OK, (1ULL << 63) | 0xDEAD);
+    EXPECT_FALSE(op.isComplete());
+
+    ::CryptoResponse real;
+    real.set_error(::CRYPTO_ERROR_NONE);
+    real.mutable_load_key()->set_key_id(5);
+    transport->deliverResponse(real);  // untagged -> FIFO fallback
+    ASSERT_TRUE(op.isComplete());
+    uint8_t buf[64];
+    size_t size = sizeof(buf);
+    ASSERT_TRUE(op.get(buf, &size, 1000));
+    ::LoadKeyResponse payload;
+    ASSERT_TRUE(payload.ParseFromArray(buf, static_cast<int>(size)));
+    EXPECT_EQ(payload.key_id(), 5u);
+}
+
+TEST(CryptoClient, TeardownDuringInFlightDispatchFailsOperation) {
+    auto transport = std::make_shared<GatedTransport>();
+    std::shared_ptr<fc::IFireboltCrypto> crypto;
+    std::optional<fc::LoadKeyOperation> op;
+    std::thread t;
+
+    {
+        fc::CryptoClient client(transport);
+        crypto = client.getCryptoInterfaceV1();
+
+        // Dispatch blocks inside the gated send() while holding the queue
+        // entry; destroying the client must fail the operation even though
+        // its send has not returned yet.
+        t = std::thread([&] {
+            op = crypto->loadKey(fc::LoadKeyRequest{"key", std::nullopt});
+        });
+        while (transport->sentRequests().empty()) std::this_thread::yield();
+        // Client is destroyed at scope exit while t is still inside send().
+    }
+
+    // The send is still gated; release it so dispatch can return. The op
+    // handle only materializes now, already failed by teardown.
+    transport->releaseSend();
+    t.join();
+    ASSERT_TRUE(op.has_value());
+
+    ASSERT_TRUE(op->isComplete());
+    ASSERT_TRUE(op->getError().has_value());
+    EXPECT_EQ(*op->getError(), fc::CryptoError::OPERATION_FAILED);
+
+    // A late response for the dead request must not resurrect it.
+    ::CryptoResponse late;
+    late.set_error(::CRYPTO_ERROR_NONE);
+    late.mutable_load_key()->set_key_id(1);
+    transport->deliverResponse(late);
+    EXPECT_EQ(*op->getError(), fc::CryptoError::OPERATION_FAILED);
+}
+
 TEST(CryptoClient, InterfaceOperationsFailAfterClientDestruction) {
     auto transport = std::make_shared<MockBufferTransport>();
     std::shared_ptr<fc::IFireboltCrypto> crypto;

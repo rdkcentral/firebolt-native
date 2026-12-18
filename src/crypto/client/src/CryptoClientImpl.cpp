@@ -40,16 +40,25 @@ namespace {
 // gateway rejects bare crypto messages, and client_send_request() requires a
 // serialized RpcRequest as input.
 //
-// request_id correlation is NOT usable here: client_send_request() replaces
-// request_id/schema_version with clientlib-internal values, so the id echoed
-// in RpcResponse cannot be mapped back to an operation. Responses are instead
-// matched FIFO, which is safe because dispatch() serializes (enqueue, send)
-// and SecureTransport::send() is synchronous.
+// Response correlation is two-tiered:
+//  - Our request ids carry kOwnRequestIdTag in the high bit. A transport that
+//    preserves the envelope (anything but client_send_request(), which
+//    rewrites request_id) echoes it back, so the response is matched to the
+//    exact pending operation regardless of arrival order.
+//  - client_send_request() replaces request_id with small sequential
+//    clientlib ids, which never carry the tag. Those fall back to FIFO
+//    matching, which stays correct because dispatch() serializes
+//    (enqueue, send) and SecureTransport::send() is synchronous.
+constexpr uint64_t kOwnRequestIdTag = 1ULL << 63;
 std::atomic<uint64_t> g_nextRequestId {1};
 
-std::vector<uint8_t> wrapRequest(const std::string& payload) {
+uint64_t nextRequestId() {
+    return g_nextRequestId.fetch_add(1) | kOwnRequestIdTag;
+}
+
+std::vector<uint8_t> wrapRequest(const std::string& payload, uint64_t requestId) {
     RpcRequest envelope;
-    envelope.set_request_id(g_nextRequestId.fetch_add(1));
+    envelope.set_request_id(requestId);
     envelope.set_service(RPC_SERVICE_CRYPTO);
     envelope.set_schema_version(EYIL_RPC_SCHEMA_VERSION);
     envelope.set_payload(payload);
@@ -100,6 +109,7 @@ void CryptoClientImpl::dispatch(::CryptoRequest&& request,
     auto pending = std::make_shared<PendingOp>();
     pending->handler = std::move(onResponse);
     pending->expectedPayloadCase = static_cast<int>(request.payload_case());
+    pending->requestId = nextRequestId();
 
     // crypto.proto has no request correlation id and client_send_request()
     // owns RpcRequest.request_id, so responses are matched to pending
@@ -114,18 +124,23 @@ void CryptoClientImpl::dispatch(::CryptoRequest&& request,
     bool delivered = false;
     {
         std::lock_guard<std::recursive_mutex> dispatchLock(m_dispatchMutex);
-        // Check the lifetime before enqueueing: an expired client must never
-        // enter the FIFO queue, where a late response could consume its slot
-        // and complete it with a mismatched payload.
-        if (!m_lifetime.expired()) {
-            {
-                std::lock_guard<std::mutex> lock(m_mutex);
-                m_pending.push_back(pending);
-            }
+        // The lifetime check and enqueue must be atomic with respect to
+        // failAllPending()'s queue drain (both under m_mutex): an operation
+        // enqueued after the drain would hang forever or complete against a
+        // destroyed client. ~Impl resets the token before draining, so an
+        // enqueue that observes a live token is always drained+failed, and
+        // one that observes an expired token is never queued.
+        bool clientAlive;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            clientAlive = !m_lifetime.expired();
+            if (clientAlive) m_pending.push_back(pending);
+        }
 
+        if (clientAlive) {
             std::string serialized;
             delivered = request.SerializeToString(&serialized) &&
-                        m_transport->send(wrapRequest(serialized));
+                        m_transport->send(wrapRequest(serialized, pending->requestId));
 
             if (!delivered) {
                 // Send failed: drop the queued entry if the response did not
@@ -155,15 +170,33 @@ void CryptoClientImpl::handleMessage(const std::vector<uint8_t>& data) {
     if (envelope.status() != RPC_STATUS_OK) {
         response.set_error(mapRpcStatus(envelope.status()));
     } else if (!response.ParseFromString(envelope.payload())) {
-        return;
+        // A well-formed crypto response arrived but its payload is corrupt:
+        // consume the pending slot and fail that operation rather than
+        // leaving it queued to swallow the next response.
+        response.set_error(::CRYPTO_ERROR_OPERATION_FAILED);
     }
 
     std::shared_ptr<PendingOp> pending;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         if (m_pending.empty()) return;
-        pending = m_pending.front();
-        m_pending.pop_front();
+        if (envelope.request_id() & kOwnRequestIdTag) {
+            // The transport preserved our request id: match the exact pending
+            // operation regardless of arrival order. An unmatched tagged id is
+            // a stale response for an already-completed operation - drop it.
+            auto it = std::find_if(m_pending.begin(), m_pending.end(),
+                                   [&](const auto& entry) {
+                                       return entry->requestId == envelope.request_id();
+                                   });
+            if (it == m_pending.end()) return;
+            pending = *it;
+            m_pending.erase(it);
+        } else {
+            // client_send_request() owns the id space: fall back to FIFO,
+            // which serialized dispatch keeps aligned with wire order.
+            pending = m_pending.front();
+            m_pending.pop_front();
+        }
     }
 
     // A success response must carry the payload matching the pending
