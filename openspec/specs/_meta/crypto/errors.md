@@ -1,7 +1,7 @@
 # Error Handling: Versioned Enum Mirroring crypto.proto
 
 **Requirement**: *Error Handling with Versioned Enum* — `CryptoError` is a
-scoped enum in the versioned namespace whose values match `CRYPTO_ERROR_*`
+scoped enum in `firebolt::crypto` whose values match `CRYPTO_ERROR_*`
 exactly; errors pass through unchanged.
 
 ## Why
@@ -14,10 +14,10 @@ proto makes the adapter a trivial cast and eliminates translation bugs.
 ## Enum
 
 ```cpp
-// include/firebolt/crypto/v1/Errors.h
+// include/firebolt/crypto/Errors.h
 #pragma once
 
-namespace firebolt::crypto::v1 {
+namespace firebolt::crypto {
 
 enum class CryptoError : int32_t {
     NONE = 0,                          // CRYPTO_ERROR_NONE
@@ -38,7 +38,7 @@ enum class CryptoError : int32_t {
 
 const char* toString(CryptoError error);
 
-} // namespace firebolt::crypto::v1
+} // namespace firebolt::crypto
 ```
 
 Values are taken verbatim from `crypto.proto` (`CRYPTO_ERROR_*`). If the proto
@@ -90,7 +90,7 @@ const char* toString(CryptoError e) {
 
 ## Rules
 
-- `enum class`, `int32_t` underlying type, versioned namespace.
+- `enum class`, `int32_t` underlying type, `firebolt::crypto` namespace.
 - Numeric parity with proto is mandatory — verify against `crypto.proto`.
 - Errors surface via `OnError` callback / `getError()` / `get()` return —
   never via C++ exceptions for gateway-reported failures.

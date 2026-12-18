@@ -18,7 +18,7 @@ per-operation.
 ## Base Class
 
 ```cpp
-// include/firebolt/crypto/v1/CryptoOperation.h
+// include/firebolt/crypto/CryptoOperation.h
 #pragma once
 
 #include <cstdint>
@@ -26,7 +26,7 @@ per-operation.
 #include <optional>
 #include "Errors.h"
 
-namespace firebolt::crypto::v1 {
+namespace firebolt::crypto {
 
 class CryptoOperation {
 public:
@@ -46,14 +46,14 @@ public:
     virtual std::optional<CryptoError> getError() const = 0;
 };
 
-} // namespace firebolt::crypto::v1
+} // namespace firebolt::crypto
 ```
 
 ## Typed Subclass
 
 ```cpp
-// include/firebolt/crypto/v1/CryptoOperation.h (continued)
-namespace firebolt::crypto::v1 {
+// include/firebolt/crypto/CryptoOperation.h (continued)
+namespace firebolt::crypto {
 
 struct LoadKeyResult { uint32_t key_id; };
 
@@ -70,7 +70,7 @@ public:
     virtual void Then(std::function<void(const SignResult& result)> callback) = 0;
 };
 
-} // namespace firebolt::crypto::v1
+} // namespace firebolt::crypto
 ```
 
 Note: subclasses override/hide the base `Then` with a typed overload. The
@@ -94,7 +94,7 @@ if (op.getError()) { /* CryptoError */ }
 
 ## Rules
 
-- One typed subclass per proto operation (17 total for crypto v1).
+- One typed subclass per proto operation (17 total for the baseline interface).
 - Subclasses add **no** new state machinery — only typed `Then` and result
   storage.
 - Errors arrive via `OnError` / `getError()` as `CryptoError` — never as

@@ -15,9 +15,8 @@ pointer whose target type is invisible to consumers.
 ```
 include/firebolt/crypto/
 ├── CryptoClient.h            # public: declarations only
-└── v1/
-    ├── IFireboltCrypto.h     # public interface
-    └── ...
+├── IFireboltCrypto.h         # public interface (v1 baseline)
+└── ...
 
 src/crypto/client/
 ├── CryptoClient.cpp          # public class + Impl definition
@@ -35,7 +34,7 @@ src/crypto/client/
 namespace firebolt::crypto {
 
 class IFireboltBufferTransport;   // forward declaration only
-namespace v1 { class IFireboltCrypto; }
+class IFireboltCrypto;
 
 class CryptoClient {
 public:
@@ -46,12 +45,11 @@ public:
     CryptoClient& operator=(const CryptoClient&) = delete;
 
     // Cached; invalid once this client is destroyed.
-    std::shared_ptr<v1::IFireboltCrypto> getCryptoInterface();
+    std::shared_ptr<IFireboltCrypto> getCryptoInterfaceV1();
 
 private:
     class Impl;                            // incomplete type — ABI stable
     std::unique_ptr<Impl> m_impl;
-    std::weak_ptr<v1::IFireboltCrypto> m_v1Interface;
 };
 
 } // namespace firebolt::crypto
@@ -65,7 +63,7 @@ private:
 
 #include "firebolt/crypto/CryptoClient.h"
 #include "firebolt/IFireboltBufferTransport.h"
-#include "firebolt/crypto/v1/IFireboltCrypto.h"
+#include "firebolt/crypto/IFireboltCrypto.h"
 
 namespace firebolt::crypto {
 
@@ -73,11 +71,11 @@ class CryptoClient::Impl {
 public:
     explicit Impl(std::shared_ptr<IFireboltBufferTransport> transport);
 
-    std::shared_ptr<v1::IFireboltCrypto> cryptoInterface();
+    std::shared_ptr<IFireboltCrypto> cryptoInterfaceV1();
 
 private:
     std::shared_ptr<IFireboltBufferTransport> m_transport;
-    std::shared_ptr<v1::IFireboltCrypto> m_interface;
+    std::shared_ptr<IFireboltCrypto> m_interface;
     // ... anything else; consumers never see this header
 };
 
@@ -97,12 +95,8 @@ CryptoClient::CryptoClient(std::shared_ptr<IFireboltBufferTransport> transport)
 
 CryptoClient::~CryptoClient() = default;   // Impl complete here → safe
 
-std::shared_ptr<v1::IFireboltCrypto> CryptoClient::getCryptoInterface() {
-    if (auto cached = m_v1Interface.lock())
-        return cached;
-    auto iface = m_impl->cryptoInterface();
-    m_v1Interface = iface;
-    return iface;
+std::shared_ptr<IFireboltCrypto> CryptoClient::getCryptoInterfaceV1() {
+    return m_impl->cryptoInterfaceV1();   // impl caches the instance
 }
 
 } // namespace firebolt::crypto

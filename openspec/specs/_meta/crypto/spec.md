@@ -19,8 +19,8 @@ All crypto client implementations SHALL use the Pimpl (Pointer to Implementation
 - **THEN** consumers cannot access or depend on implementation-specific members
 - **AND** changes to the implementation do not require recompilation of consumer code
 
-### Requirement: Versioned Namespace and Interface Inheritance
-Crypto client implementations SHALL use versioned namespaces (e.g., `firebolt::crypto::v1`) and provide versioned interface classes (e.g., `IFireboltCrypto`). Future versions SHALL inherit from previous versions to maintain backward compatibility.
+### Requirement: Flat Namespace and Suffixed Versioning
+Crypto client implementations SHALL use the flat namespace `firebolt::crypto` (no per-version namespace). The first released interface is the unversioned baseline `IFireboltCrypto`, obtained via `getCryptoInterfaceV1()`. Future versions SHALL use suffixed names in the same namespace — `IFireboltCryptoV2`, `TypesV2.h`, `getCryptoInterfaceV2()` — and SHALL inherit from the previous interface to maintain backward compatibility.
 
 #### Scenario: Version 1 interface is complete
 - **WHEN** the version 1 interface is examined
@@ -29,9 +29,9 @@ Crypto client implementations SHALL use versioned namespaces (e.g., `firebolt::c
 
 #### Scenario: Future version inherits from previous version
 - **WHEN** a version 2 interface is created
-- **THEN** it inherits from version 1 interface
+- **THEN** it is named `IFireboltCryptoV2` in `firebolt::crypto` and inherits from `IFireboltCrypto`
 - **AND** new methods are added without breaking existing method signatures
-- **AND** existing consumers can continue to use version 1 interface without modification
+- **AND** existing consumers can continue to use the v1 interface without modification
 
 ### Requirement: Operation Pattern with Base Class and Typed Subclasses
 Crypto operations SHALL follow a non-templated base class pattern with typed subclasses for each operation type. The base class SHALL provide common functionality for async callbacks, error handling, and sync waiting.
@@ -75,7 +75,7 @@ Crypto error handling SHALL use a versioned enum class that closely matches the 
 - **WHEN** the error enum is examined
 - **THEN** it contains all error codes from crypto.proto
 - **AND** the numeric values match the protobuf enum values
-- **AND** the enum is scoped within the versioned namespace
+- **AND** the enum is scoped within the `firebolt::crypto` namespace
 
 #### Scenario: Error enum provides string representation
 - **WHEN** an error code is converted to string
@@ -97,25 +97,25 @@ Crypto client implementations SHALL include an adapter layer that converts betwe
 - **AND** the result is delivered to the caller via callback or sync return
 - **AND** protobuf types are not exposed to callers
 
-### Requirement: Header Organization by Version
-Crypto client headers SHALL be organized by version in a dedicated directory structure. Each version SHALL have separate headers for types, errors, interface, operations, and shared buffer management.
+### Requirement: Header Organization with Suffixed Versions
+Crypto client headers SHALL live flat under `include/firebolt/crypto/` — one header per concern (`Types.h`, `Errors.h`, `IFireboltCrypto.h`, `CryptoOperation.h`, `SharedBuffer.h`, `CryptoClient.h`). A shipped header is frozen: breaking type changes ship in a new suffixed header (e.g., `TypesV2.h`) rather than mutating the published one.
 
-#### Scenario: Headers are organized by version
+#### Scenario: Headers are organized flat by concern
 - **WHEN** the crypto client headers are examined
-- **THEN** they are located in versioned directories (e.g., `include/firebolt/crypto/v1/`)
+- **THEN** they are located directly under `include/firebolt/crypto/`
 - **AND** types, errors, interface, operations, and shared buffer have separate headers
-- **AND** the main client header is at the top level
+- **AND** the main client header sits at the same level
 
-#### Scenario: Version headers can be included independently
-- **WHEN** a consumer includes only the v1 interface header
-- **THEN** it can use v1 functionality without including v2 headers
-- **AND** version dependencies are clearly separated
+#### Scenario: New versions use suffixed headers
+- **WHEN** a breaking change to request/response types is needed
+- **THEN** it ships in a new suffixed header (e.g., `TypesV2.h`)
+- **AND** the published header remains unchanged for existing consumers
 
 ### Requirement: Interface Retrieval with Client Lifetime
-The crypto client SHALL provide access to versioned interfaces via `getCryptoInterface()` methods. The returned interface SHALL become invalid when the client is destroyed.
+The crypto client SHALL provide access to versioned interfaces via `getCryptoInterfaceVN()` methods (`getCryptoInterfaceV1()`, `getCryptoInterfaceV2()`, ...). The returned interface SHALL become invalid when the client is destroyed.
 
 #### Scenario: Interface is retrieved and cached
-- **WHEN** `getCryptoInterface()` is called
+- **WHEN** `getCryptoInterfaceV1()` is called
 - **THEN** it returns a `std::shared_ptr` to the versioned interface
 - **AND** subsequent calls return the same cached instance
 - **AND** the interface is thread-safe for concurrent access

@@ -28,22 +28,27 @@ SharedBuffer object                 client shm_open(name) + mmap()
         ├── caller reads output via data()[outputOffset..]
         │
         ├── releaseSharedBuffer(bufferId)   gateway frees shm
-        └── ~SharedBuffer()                 client munmap/close (RAII)
+        └── ~SharedBuffer()                 last copy: client munmap/close (RAII)
 ```
 
 ## Class Shape
 
 ```cpp
-// include/firebolt/crypto/v1/SharedBuffer.h
-namespace firebolt::crypto::v1 {
+// include/firebolt/crypto/SharedBuffer.h
+namespace firebolt::crypto {
 
 class SharedBuffer {
 public:
     SharedBuffer() = default;
-    ~SharedBuffer();                    // auto-close if still open (RAII)
+    ~SharedBuffer();                    // auto-close when the last copy dies (RAII)
 
-    SharedBuffer(const SharedBuffer&) = delete;
-    SharedBuffer& operator=(const SharedBuffer&) = delete;
+    // Copies share one underlying mapping (shared ownership): copying does
+    // not double-munmap — cleanup runs when the last copy is destroyed,
+    // and close() on any copy closes the mapping for all copies.
+    SharedBuffer(const SharedBuffer&);
+    SharedBuffer& operator=(const SharedBuffer&);
+    SharedBuffer(SharedBuffer&&) noexcept;
+    SharedBuffer& operator=(SharedBuffer&&) noexcept;
 
     bool open(const std::string& shmName);   // shm_open + mmap
     bool map();
@@ -54,19 +59,15 @@ public:
     const std::string& bufferId() const; // proto buffer_id (wire identity)
     const std::string& name() const;     // POSIX shm name
 
-    void close();                       // manual: munmap + close fd
+    bool close();                       // manual: munmap + close fd (all copies)
     bool isOpen() const;
 
 private:
-    int m_fd = -1;
-    uint8_t* m_mappedData = nullptr;
-    size_t m_size = 0;
-    std::string m_bufferId;
-    std::string m_shmName;
-    bool m_closed = false;
+    class Impl;                         // pimpl: fd, mapping, ids, closed flag
+    std::shared_ptr<Impl> m_impl;       // shared by every copy of the handle
 };
 
-} // namespace firebolt::crypto::v1
+} // namespace firebolt::crypto
 ```
 
 ## Usage
@@ -102,6 +103,10 @@ buf.close();                                // optional — dtor would do it
 
 - `close()` must be idempotent; operations on a closed buffer fail cleanly.
 - The destructor must release `mmap`/`fd` even if `close()` was never called.
-- `SharedBuffer` is move-only — copying would double-`munmap`.
+- `SharedBuffer` has **shared ownership**: copies share one `Impl` (one
+  `mmap`, one fd). Copying is safe — there is no double-`munmap` because
+  cleanup runs when the last copy is destroyed. Calling `close()` on any
+  copy releases the mapping for every copy (verified by the
+  `CopiesShareMapping` test).
 - `releaseSharedBuffer` frees the **gateway** allocation; `close()`/`~` only
   releases the **local** mapping. Both are needed for full cleanup.

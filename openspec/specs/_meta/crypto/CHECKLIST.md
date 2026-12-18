@@ -16,13 +16,14 @@ requirement in `spec.md`.
 
 ## Versioning
 
-- [ ] All public types live in a versioned namespace
-      (`firebolt::crypto::v1`).
-- [ ] Interface is named `IFireboltCrypto` inside the version namespace.
-- [ ] New API versions inherit the previous interface
-      (`IFireboltCryptoV2 : public v1::IFireboltCrypto`).
-- [ ] Versioned headers live under `include/firebolt/crypto/vN/` and can be
-      included independently.
+- [ ] All public types live in the flat `firebolt::crypto` namespace.
+- [ ] The baseline interface is the unversioned `IFireboltCrypto`, obtained
+      via `getCryptoInterfaceV1()`.
+- [ ] New API versions use suffixed names in the same namespace
+      (`IFireboltCryptoV2 : public IFireboltCrypto`, `TypesV2.h`,
+      `getCryptoInterfaceV2()`).
+- [ ] Published headers are frozen; breaking type changes ship in new
+      suffixed headers, never by mutating a shipped one.
 
 ## Operation Pattern
 
@@ -47,8 +48,7 @@ requirement in `spec.md`.
 
 ## Errors
 
-- [ ] `CryptoError` is a scoped enum (`enum class`) in the versioned
-      namespace.
+- [ ] `CryptoError` is a scoped enum (`enum class`) in `firebolt::crypto`.
 - [ ] Numeric values match `crypto.proto` `CRYPTO_ERROR_*` exactly.
 - [ ] `toString(CryptoError)` (or equivalent) exists for debugging.
 - [ ] Proto error values pass through to callers unchanged — no remapping or
@@ -64,17 +64,15 @@ requirement in `spec.md`.
 
 ## Header Organization
 
-- [ ] Headers live under `include/firebolt/crypto/vN/` with separate headers
-      for `Types.h`, `Errors.h`, `IFireboltCrypto.h`, `CryptoOperation.h`,
-      `SharedBuffer.h`.
-- [ ] The main client header (`CryptoClient.h`) sits at
-      `include/firebolt/crypto/` top level.
+- [ ] Headers live flat under `include/firebolt/crypto/` with separate
+      headers for `Types.h`, `Errors.h`, `IFireboltCrypto.h`,
+      `CryptoOperation.h`, `SharedBuffer.h`, `CryptoClient.h`.
 - [ ] A consumer can include only the headers it needs (e.g., just
-      `IFireboltCrypto.h`) without pulling in unrelated versions.
+      `IFireboltCrypto.h`) without pulling in unrelated types.
 
 ## Interface Lifetime
 
-- [ ] `getCryptoInterface()` returns `std::shared_ptr<IFireboltCrypto>` and
+- [ ] `getCryptoInterfaceV1()` returns `std::shared_ptr<IFireboltCrypto>` and
       caches the instance.
 - [ ] Interface cannot outlive the `CryptoClient` (weak_ptr or equivalent
       guard).
@@ -82,5 +80,6 @@ requirement in `spec.md`.
 ## General
 
 - [ ] No `#include` of firebolt-common headers anywhere in crypto client code.
-- [ ] New crypto features follow the same header layout under `vN/`.
+- [ ] New crypto features follow the same flat header layout; breaking type
+      changes use suffixed headers (`TypesV2.h`).
 - [ ] Public API docs/comments accompany new methods.

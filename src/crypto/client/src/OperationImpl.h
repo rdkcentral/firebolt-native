@@ -59,7 +59,11 @@ public:
                     size = m_payload.size();
                 }
             } else {
-                m_rawThen = std::move(callback);
+                // Swap rather than assign: the replaced callback's captures
+                // are destroyed with the parameter after the lock is released.
+                // Destroying them under m_mutex can re-enter completeError()
+                // through teardown and deadlock.
+                m_rawThen.swap(callback);
             }
         }
         if (toInvoke) toInvoke(data, size);
@@ -77,7 +81,7 @@ public:
                     error = *m_error;
                 }
             } else {
-                m_onError = std::move(callback);
+                m_onError.swap(callback);
             }
         }
         if (toInvoke) toInvoke(error);
@@ -125,7 +129,7 @@ public:
                     toInvoke = std::move(callback);
                 }
             } else {
-                m_typedThen = std::move(callback);
+                m_typedThen.swap(callback);
             }
         }
         invokeThen(toInvoke);
