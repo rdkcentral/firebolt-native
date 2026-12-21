@@ -49,3 +49,13 @@ to the include path.
 
 See the [`EnvelopeWrapper`](../../../../src/secure/core/client/include/firebolt/secure/core/EnvelopeWrapper.h)
 header for the envelope format.
+
+## Message Routing
+
+The secure client distinguishes between responses and events based on the JSON-RPC structure:
+
+- **Responses**: JSON messages with an `id` field AND either a `result` or `error` field
+- **ID-based Events**: JSON messages with an `id` field but NO `result` or `error` field (subscription notifications)
+- **Method-based Events**: JSON messages with `method` and `params` fields but NO `id` field
+
+This routing ensures that subscription events (which carry the subscription request ID) are correctly delivered to event listeners rather than being treated as request responses.

@@ -94,6 +94,30 @@ specFiles.forEach(specFile => {
 
   console.log(`Processing module: ${moduleName}`);
 
+  // The Crypto module is served by the firebolt::crypto client library
+  // (CryptoClient + IFireboltCrypto operation objects), not the
+  // FireboltResult<T> pattern used by core/extension modules.
+  const isCryptoModule = moduleName === 'Crypto';
+  const cryptoCalls = {
+    loadKey:              { params: 'req',             thenArg: 'const firebolt::crypto::LoadKeyResult& result',             result: 'firebolt::crypto::LoadKeyResult' },
+    keyExists:            { params: 'req',             thenArg: 'const firebolt::crypto::KeyExistsResult& result',           result: 'firebolt::crypto::KeyExistsResult' },
+    unloadKey:            { params: 'keyId',           thenArg: '',                                                          result: null },
+    flushKeys:            { params: '',                thenArg: '',                                                          result: null },
+    generateKeyPair:      { params: 'req',             thenArg: 'const firebolt::crypto::GenerateKeyPairResult& result',     result: 'firebolt::crypto::GenerateKeyPairResult' },
+    deriveSessionKeys:    { params: 'req',             thenArg: 'const firebolt::crypto::DeriveSessionKeysResult& result',   result: 'firebolt::crypto::DeriveSessionKeysResult' },
+    generateKey:          { params: 'req',             thenArg: 'const firebolt::crypto::GenerateKeyResult& result',         result: 'firebolt::crypto::GenerateKeyResult' },
+    getKeyInfo:           { params: 'keyId',           thenArg: 'const firebolt::crypto::GetKeyInfoResult& result',          result: 'firebolt::crypto::GetKeyInfoResult' },
+    importKey:            { params: 'req',             thenArg: 'const firebolt::crypto::ImportKeyResult& result',           result: 'firebolt::crypto::ImportKeyResult' },
+    exportKey:            { params: 'req',             thenArg: 'const firebolt::crypto::ExportKeyResult& result',           result: 'firebolt::crypto::ExportKeyResult' },
+    generateRandom:       { params: 'numOfBytes',      thenArg: 'const firebolt::crypto::GenerateRandomResult& result',      result: 'firebolt::crypto::GenerateRandomResult' },
+    sign:                 { params: 'req',             thenArg: 'const firebolt::crypto::SignResult& result',                result: 'firebolt::crypto::SignResult' },
+    verify:               { params: 'req',             thenArg: 'bool valid',                                                result: 'bool' },
+    encrypt:              { params: 'req',             thenArg: 'const firebolt::crypto::EncryptResult& result',             result: 'firebolt::crypto::EncryptResult' },
+    decrypt:              { params: 'req',             thenArg: 'const firebolt::crypto::DecryptResult& result',             result: 'firebolt::crypto::DecryptResult' },
+    allocateSharedBuffer: { params: 'requestedSize',   thenArg: 'const firebolt::crypto::AllocateSharedBufferResult& result', result: 'firebolt::crypto::AllocateSharedBufferResult' },
+    releaseSharedBuffer:  { params: 'bufferId',        thenArg: '',                                                          result: null },
+  };
+
   // Determine module type and path info
   const specPathParts = specFile.split(path.sep);
   const apiIndex = specPathParts.indexOf('api');
@@ -220,28 +244,50 @@ description: "${sanitizedDescription}"
     const maxVersion = getModuleMaxVersion(frontmatter, baseline);
     const isVersioned = maxVersion > baseline;
 
-    // Don't link to core/index - the sidebar provides navigation
-    markdown += `See the Core APIs documentation for CMake setup, transport initialization, and client instantiation.\n\n`;
-    const headerPath = moduleType === 'extension' ? `extension/${moduleName}/${moduleNameLower}.h` : `core/${moduleName}.h`;
-    markdown += `\`\`\`cpp\n#include "firebolt/${headerPath}"\n\n`;
-    markdown += `using namespace firebolt::${moduleType === 'extension' ? 'extension' : 'core'}::${moduleNameLower};\nusing firebolt::common::FireboltResult;\n\n`;
-
-    // For versioned modules, show version selection
-    if (isVersioned) {
-      markdown += `### Version Selection\n\n`;
-      markdown += `This module has multiple API versions. Choose the version that matches your needs:\n\n`;
-      markdown += `#### V1 API (Baseline)\n`;
-      markdown += `\`\`\`cpp\n`;
-      markdown += `auto& ${moduleNameLower} = ${getHandleName(moduleName, baseline, baseline)}(client);\n`;
-      markdown += `\`\`\`\n\n`;
-      markdown += `#### V2 API (Enhanced)\n`;
-      markdown += `\`\`\`cpp\n`;
-      markdown += `auto& ${moduleNameLower}V2 = ${getHandleName(moduleName, maxVersion, baseline)}(client);\n`;
-      markdown += `\`\`\`\n\n`;
-      markdown += `Use V2 if you need V2-specific features. V2 includes all V1 features via inheritance.\n\n`;
+    if (isCryptoModule) {
+      markdown += `\`\`\`cpp\n#include "firebolt/crypto/CryptoClient.h"\n#include "firebolt/crypto/IFireboltCrypto.h"\n#include "firebolt/transport/SecureTransport.h"\n\n`;
+      markdown += `// Any firebolt::IFireboltBufferTransport implementation works;\n`;
+      markdown += `// SecureTransport talks to the secure gateway over UDS.\n`;
+      markdown += `auto transport = std::make_shared<firebolt::transport::SecureTransport>();\n`;
+      markdown += `transport->open();\n\n`;
+      markdown += `auto client = std::make_shared<firebolt::crypto::CryptoClient>(transport);\n`;
+      if (isVersioned) {
+        markdown += `\`\`\`\n\n`;
+        markdown += `### Version Selection\n\n`;
+        markdown += `This module has multiple API versions. Choose the version that matches your needs:\n\n`;
+        markdown += `#### V1 API (Baseline)\n`;
+        markdown += `\`\`\`cpp\nauto crypto = client->getCryptoInterface${baseline}();\n\`\`\`\n\n`;
+        markdown += `#### V2 API (Enhanced)\n`;
+        markdown += `\`\`\`cpp\nauto cryptoV2 = client->getCryptoInterface${maxVersion}();\n\`\`\`\n\n`;
+        markdown += `Use V2 if you need V2-specific features. V2 includes all V1 features via inheritance.\n\n`;
+      } else {
+        markdown += `auto crypto = client->getCryptoInterface${baseline}();\n\`\`\`\n\n`;
+      }
     } else {
-      // Single version - use baseline handle
-      markdown += `auto& ${moduleNameLower} = ${getHandleName(moduleName, baseline, baseline)}(client);\n\`\`\`\n\n`;
+      // Don't link to core/index - the sidebar provides navigation
+      markdown += `See the Core APIs documentation for CMake setup, transport initialization, and client instantiation.\n\n`;
+      const headerPath = moduleType === 'extension' ? `extension/${moduleName}/${moduleNameLower}.h` : `core/${moduleName}.h`;
+      markdown += `\`\`\`cpp\n#include "firebolt/${headerPath}"\n\n`;
+      markdown += `using namespace firebolt::${moduleType === 'extension' ? 'extension' : 'core'}::${moduleNameLower};\nusing firebolt::common::FireboltResult;\n\n`;
+
+      // For versioned modules, show version selection
+      if (isVersioned) {
+        markdown += `\`\`\`\n\n`;
+        markdown += `### Version Selection\n\n`;
+        markdown += `This module has multiple API versions. Choose the version that matches your needs:\n\n`;
+        markdown += `#### V1 API (Baseline)\n`;
+        markdown += `\`\`\`cpp\n`;
+        markdown += `auto& ${moduleNameLower} = ${getHandleName(moduleName, baseline, baseline)}(client);\n`;
+        markdown += `\`\`\`\n\n`;
+        markdown += `#### V2 API (Enhanced)\n`;
+        markdown += `\`\`\`cpp\n`;
+        markdown += `auto& ${moduleNameLower}V2 = ${getHandleName(moduleName, maxVersion, baseline)}(client);\n`;
+        markdown += `\`\`\`\n\n`;
+        markdown += `Use V2 if you need V2-specific features. V2 includes all V1 features via inheritance.\n\n`;
+      } else {
+        // Single version - use baseline handle
+        markdown += `auto& ${moduleNameLower} = ${getHandleName(moduleName, baseline, baseline)}(client);\n\`\`\`\n\n`;
+      }
     }
   }
 
@@ -962,35 +1008,68 @@ description: "${sanitizedDescription}"
       const v1Actions = frontmatter.actions || [];
       if (v1Actions.length > 0) {
         v1Actions.forEach(action => {
-          const displayName = toTypeCase(action.name);
+          const displayName = isCryptoModule
+            ? action.name
+            : toTypeCase(action.name);
           markdown += `### ${displayName}\n\n`;
           const cleanDescription = sanitizeText((action.description || '').replace(/\n/g, ' '));
           markdown += `${cleanDescription}\n\n`;
+          // Filter out V2-only parameters from V1 section
+          const v1Params = action.params ? action.params.filter(param => parseVersionTag(param, baseline) === baseline) : [];
           if (action.params && action.params.length > 0) {
             markdown += `**Parameters:**\n\n`;
-            markdown += `| Parameter | Type | Description |\n`;
-            markdown += `|-----------|------|-------------|\n`;
-            // Filter out V2-only parameters from V1 section
-            const v1Params = action.params.filter(param => parseVersionTag(param, baseline) === baseline);
-            
-            // If there are multiple parameters, use a single Params type deeplink
-            if (v1Params.length > 1) {
-              const paramsTypeName = `${toTypeCase(action.name)}Params`;
+            if (v1Params.length === 1) {
+              // Single parameter (required or optional)
+              const param = v1Params[0];
+              const paramType = formatReturnType(param, param.name);
+
+              // Check if this is an inline object with properties
+              const isInlineObject = paramType === 'object' || paramType === '[object Object]' ||
+                                     (param.type === 'object' && param.properties && param.properties.length > 0);
+
+              let displayType;
+              let paramsTypeName;
+
+              if (isInlineObject && param.properties && param.properties.length > 0) {
+                // Generate request model type name matching header generator: {ActionName}Params{ParamName}
+                const actionNameCapitalized = toTypeCase(action.name);
+                const paramNameCapitalized = param.name.charAt(0).toUpperCase() + param.name.slice(1);
+                paramsTypeName = `${actionNameCapitalized}Params${paramNameCapitalized}`;
+                displayType = `[${paramsTypeName}](#type-${paramsTypeName.toLowerCase()})`;
+
+                // Collect this inline type for documentation
+                const inlineTypeKey = `${action.name}_${param.name}`;
+                inlineTypes.set(inlineTypeKey, {
+                  name: paramsTypeName,
+                  kind: 'object',
+                  properties: param.properties
+                });
+              } else {
+                displayType = paramType === 'object' ? 'FireboltObject' : paramType;
+              }
+
+              const cleanParamDescription = sanitizeText((param.description || '').replace(/\n/g, ' '));
+              markdown += `| Parameter | Type | Description |\n`;
+              markdown += `|-----------|------|-------------|\n`;
+              markdown += `| ${param.name} | ${displayType} | ${cleanParamDescription} |\n`;
+            } else if (v1Params.length > 1) {
+              // Multiple parameters - show as object
+              const paramsTypeName = `${toTypeCase(action.name)}${isCryptoModule ? 'Request' : 'Params'}`;
+              markdown += `| Parameter | Type | Description |\n`;
+              markdown += `|-----------|------|-------------|\n`;
               markdown += `| params | [${paramsTypeName}](#type-${paramsTypeName.toLowerCase()}) | Request parameters object |\n`;
-            } else {
-              // Single parameter - show it directly
-              v1Params.forEach(param => {
-                const paramType = formatReturnType(param, param.name);
-                const displayType = paramType === 'object' || paramType === '[object Object]' ? 'FireboltObject' : paramType;
-                const cleanParamDescription = sanitizeText((param.description || '').replace(/\n/g, ' '));
-                markdown += `| ${param.name} | ${displayType} | ${cleanParamDescription} |\n`;
-              });
             }
             markdown += `\n`;
           }
           if (action.result) {
-            const returnType = formatReturnType(action.result, null, action.name);
+            const cryptoResult = isCryptoModule && cryptoCalls[action.name]
+              ? cryptoCalls[action.name].result
+              : null;
+            const returnType = isCryptoModule
+              ? (cryptoResult || 'void')
+              : formatReturnType(action.result, null, action.name);
             const displayType = returnType === '[object Object]' ? 'object' : returnType;
+            // Don't wrap in backticks if it's a link (contains markdown link syntax)
             if (displayType.includes('[') && displayType.includes('](')) {
               markdown += `**Returns:** ${displayType}\n\n`;
             } else {
@@ -1005,27 +1084,70 @@ description: "${sanitizedDescription}"
           const actionReturnVar = getReturnVarName(actionCppType);
           let paramCode = '';
           // Use only V1 parameters for code examples
-          const v1Params = action.params ? action.params.filter(param => parseVersionTag(param, baseline) === baseline) : [];
-          if (v1Params.length > 0) {
+          if (v1Params.length === 1) {
+            // Single parameter (required or optional) - use as direct argument
             const param = v1Params[0];
             const paramName = param.name;
-            const paramType = getCppType(param, param.name);
+
+            // Check if this is an inline object with properties
+            const isInlineObject = (param.type === 'object' && param.properties && param.properties.length > 0);
+
+            let paramType;
+            let paramsTypeName;
+
+            if (isInlineObject) {
+              // Generate request model type name matching header generator: {ActionName}Params{ParamName}
+              const actionNameCapitalized = toTypeCase(action.name);
+              const paramNameCapitalized = param.name.charAt(0).toUpperCase() + param.name.slice(1);
+              paramsTypeName = `${actionNameCapitalized}Params${paramNameCapitalized}`;
+              paramType = paramsTypeName;
+            } else {
+              paramType = getCppType(param, param.name);
+            }
+
+            // Use example value if available
             let paramValue = '/* value */';
             if (action.examples && action.examples.length > 0 && action.examples[0].params) {
               const exampleValue = action.examples[0].params[paramName];
               if (exampleValue !== undefined) {
-                if (typeof exampleValue === 'string') {
-                  paramValue = `"${exampleValue}"`;
+                if (Array.isArray(exampleValue)) {
+                  // Handle array values - serialize as C++ initializer list
+                  const items = exampleValue.map(item => {
+                    if (typeof item === 'string') {
+                      return `"${item}"`;
+                    }
+                    return String(item);
+                  });
+                  paramValue = `{${items.join(', ')}}`;
+                } else if (typeof exampleValue === 'string') {
+                  // Check if this is an enum parameter
+                  const enumType = (frontmatter.types || []).find(type =>
+                    type.kind === 'enum' && sanitizeIdentifier(type.name) === paramType
+                  );
+                  if (enumType) {
+                    // Emit enum value: EnumType::Value
+                    paramValue = `${paramType}::${sanitizeIdentifier(exampleValue)}`;
+                  } else {
+                    paramValue = `"${exampleValue}"`;
+                  }
+                } else if (paramType === 'FireboltObject' && typeof exampleValue === 'object') {
+                  paramValue = `/* JSON object */`;
                 } else {
                   paramValue = String(exampleValue);
                 }
               }
             }
+            // For optional parameters, show default value
             if (!param.required) {
               paramValue = 'std::nullopt';
             }
             paramCode = `${paramValue}`;
+          } else if (v1Params.length > 1) {
+            // Multiple parameters - use object
+            const paramsTypeName = `${toTypeCase(action.name)}${isCryptoModule ? 'Request' : 'Params'}`;
+            paramCode = `/* ${paramsTypeName} object */`;
           }
+
           const actionCall = `${moduleNameLower}.${actionMethodName}(${paramCode})`;
           const asyncSuccess = actionCppType === 'void'
             ? '    // Action completed successfully\n'
@@ -1033,10 +1155,24 @@ description: "${sanitizedDescription}"
           const syncSuccess = actionCppType === 'void'
             ? '  // Action completed successfully\n'
             : `  auto value = result.Value();\n  // Use value\n`;
-          markdown += `**Async usage:**\n\n`;
-          markdown += `\`\`\`cpp\n${actionCall}.Then([](const firebolt::common::FireboltResult<${actionCppType}>& result) {\n  if (result.IsSuccess()) {\n${asyncSuccess}  }\n});\n\`\`\`\n\n`;
-          markdown += `**Sync usage:**\n\n`;
-          markdown += `\`\`\`cpp\nauto result = ${actionCall}.Get(std::chrono::milliseconds(5000));\nif (result.IsSuccess()) {\n${syncSuccess}}\n\`\`\`\n\n`;
+
+          if (isCryptoModule) {
+            const sig = cryptoCalls[action.name] || { params: 'req', thenArg: '', result: null };
+            const cryptoCall = `crypto->${action.name}(${sig.params})`;
+            const thenParam = sig.thenArg ? `${sig.thenArg}` : '';
+            const thenBody = sig.thenArg
+              ? '  // Use result\n'
+              : '  // Operation completed\n';
+            markdown += `**Async usage:**\n\n`;
+            markdown += `\`\`\`cpp\nauto op = ${cryptoCall};\nop.Then([](${thenParam}) {\n${thenBody}});\nop.OnError([](firebolt::crypto::CryptoError error) {\n  // Handle error: firebolt::crypto::toString(error)\n});\n\`\`\`\n\n`;
+            markdown += `**Sync usage:**\n\n`;
+            markdown += `\`\`\`cpp\nauto op = ${cryptoCall};\nuint8_t payload[4096];\nsize_t size = sizeof(payload);\nif (op.get(payload, &size, 5000)) {\n  // Success; payload holds the raw response bytes\n} else if (auto err = op.getError()) {\n  // Failed: firebolt::crypto::toString(*err)\n}\n\`\`\`\n\n`;
+          } else {
+            markdown += `**Async usage:**\n\n`;
+            markdown += `\`\`\`cpp\n${actionCall}.Then([](const firebolt::common::FireboltResult<${actionCppType}>& result) {\n  if (result.IsSuccess()) {\n${asyncSuccess}  }\n});\n\`\`\`\n\n`;
+            markdown += `**Sync usage:**\n\n`;
+            markdown += `\`\`\`cpp\nauto result = ${actionCall}.Get(std::chrono::milliseconds(5000));\nif (result.IsSuccess()) {\n${syncSuccess}}\n\`\`\`\n\n`;
+          }
         });
       }
 
@@ -1056,6 +1192,11 @@ description: "${sanitizedDescription}"
             dataType = formatReturnType(event.payload || event.result, null, null);
           }
           let displayDataType = dataType === '[object Object]' ? 'object' : dataType;
+          // If this is an inline object payload, link to the payload type
+          if (event.payload && event.payload.type === 'object' && event.payload.properties) {
+            const payloadTypeName = getPayloadModelName(event.name);
+            displayDataType = `[${payloadTypeName}](#type-${payloadTypeName.toLowerCase()})`;
+          }
           markdown += `| data | ${displayDataType} | Event payload data |\n`;
           markdown += `| cancelled | bool | True if the listener was cancelled by the platform |\n`;
           markdown += `\n`;
@@ -1113,11 +1254,14 @@ description: "${sanitizedDescription}"
       const v2Actions = filterByVersion(frontmatter.actions, maxVersion, baseline);
       if (v2Actions.length > 0) {
         v2Actions.forEach(action => {
-          const displayName = toTypeCase(action.name);
+          const displayName = isCryptoModule
+            ? action.name
+            : toTypeCase(action.name);
           const actionVersion = parseVersionTag(action, baseline);
           const badge = actionVersion === maxVersion ? ' [V2 only]' : '';
           // For V2 actions, use versioned action name (e.g., WatchedV2)
-          const versionedActionName = actionVersion === maxVersion ? `${displayName}V2` : displayName;
+          // Crypto interface methods keep their names across versions
+          const versionedActionName = actionVersion === maxVersion && !isCryptoModule ? `${displayName}V2` : displayName;
           markdown += `### ${versionedActionName}${badge}\n\n`;
           const cleanDescription = sanitizeText((action.description || '').replace(/\n/g, ' '));
           markdown += `${cleanDescription}\n\n`;
@@ -1128,7 +1272,8 @@ description: "${sanitizedDescription}"
             
             // If there are multiple parameters, use a single Params type deeplink
             if (action.params.length > 1) {
-              const paramsTypeName = actionVersion === maxVersion ? `${toTypeCase(action.name)}ParamsV2` : `${toTypeCase(action.name)}Params`;
+              const paramsSuffix = isCryptoModule ? 'Request' : 'Params';
+              const paramsTypeName = actionVersion === maxVersion ? `${toTypeCase(action.name)}${paramsSuffix}V2` : `${toTypeCase(action.name)}${paramsSuffix}`;
               markdown += `| params | [${paramsTypeName}](#type-${paramsTypeName.toLowerCase()}) | Request parameters object |\n`;
             } else {
               // Single parameter - show it directly
@@ -1152,7 +1297,12 @@ description: "${sanitizedDescription}"
             markdown += `\n`;
           }
           if (action.result) {
-            const returnType = formatReturnType(action.result, null, action.name);
+            const cryptoResult = isCryptoModule && cryptoCalls[action.name]
+              ? cryptoCalls[action.name].result
+              : null;
+            const returnType = isCryptoModule
+              ? (cryptoResult || 'void')
+              : formatReturnType(action.result, null, action.name);
             const displayType = returnType === '[object Object]' ? 'object' : returnType;
             if (displayType.includes('[') && displayType.includes('](')) {
               markdown += `**Returns:** ${displayType}\n\n`;
@@ -1174,10 +1324,24 @@ description: "${sanitizedDescription}"
           const syncSuccess = actionCppType === 'void'
             ? '  // Action completed successfully\n'
             : `  auto value = result.Value();\n  // Use value\n`;
-          markdown += `**Async usage:**\n\n`;
-          markdown += `\`\`\`cpp\n${actionCall}.Then([](const firebolt::common::FireboltResult<${actionCppType}>& result) {\n  if (result.IsSuccess()) {\n${asyncSuccess}  }\n});\n\`\`\`\n\n`;
-          markdown += `**Sync usage:**\n\n`;
-          markdown += `\`\`\`cpp\nauto result = ${actionCall}.Get(std::chrono::milliseconds(5000));\nif (result.IsSuccess()) {\n${syncSuccess}}\n\`\`\`\n\n`;
+
+          if (isCryptoModule) {
+            const sig = cryptoCalls[action.name] || { params: 'req', thenArg: '', result: null };
+            const cryptoCall = `cryptoV2->${action.name}(${sig.params})`;
+            const thenParam = sig.thenArg ? `${sig.thenArg}` : '';
+            const thenBody = sig.thenArg
+              ? '  // Use result\n'
+              : '  // Operation completed\n';
+            markdown += `**Async usage:**\n\n`;
+            markdown += `\`\`\`cpp\nauto op = ${cryptoCall};\nop.Then([](${thenParam}) {\n${thenBody}});\nop.OnError([](firebolt::crypto::CryptoError error) {\n  // Handle error: firebolt::crypto::toString(error)\n});\n\`\`\`\n\n`;
+            markdown += `**Sync usage:**\n\n`;
+            markdown += `\`\`\`cpp\nauto op = ${cryptoCall};\nuint8_t payload[4096];\nsize_t size = sizeof(payload);\nif (op.get(payload, &size, 5000)) {\n  // Success; payload holds the raw response bytes\n} else if (auto err = op.getError()) {\n  // Failed: firebolt::crypto::toString(*err)\n}\n\`\`\`\n\n`;
+          } else {
+            markdown += `**Async usage:**\n\n`;
+            markdown += `\`\`\`cpp\n${actionCall}.Then([](const firebolt::common::FireboltResult<${actionCppType}>& result) {\n  if (result.IsSuccess()) {\n${asyncSuccess}  }\n});\n\`\`\`\n\n`;
+            markdown += `**Sync usage:**\n\n`;
+            markdown += `\`\`\`cpp\nauto result = ${actionCall}.Get(std::chrono::milliseconds(5000));\nif (result.IsSuccess()) {\n${syncSuccess}}\n\`\`\`\n\n`;
+          }
         });
       }
 
@@ -1197,6 +1361,11 @@ description: "${sanitizedDescription}"
             dataType = formatReturnType(event.payload || event.result, null, null);
           }
           let displayDataType = dataType === '[object Object]' ? 'object' : dataType;
+          // If this is an inline object payload, link to the payload type
+          if (event.payload && event.payload.type === 'object' && event.payload.properties) {
+            const payloadTypeName = getPayloadModelName(event.name);
+            displayDataType = `[${payloadTypeName}](#type-${payloadTypeName.toLowerCase()})`;
+          }
           markdown += `| data | ${displayDataType} | Event payload data |\n`;
           markdown += `| cancelled | bool | True if the listener was cancelled by the platform |\n`;
           markdown += `\n`;
@@ -1260,58 +1429,152 @@ description: "${sanitizedDescription}"
       // Process actions
       if (hasActions) {
         frontmatter.actions.forEach(action => {
-          const displayName = action.name.charAt(0).toUpperCase() + action.name.slice(1).toLowerCase();
+          const displayName = isCryptoModule
+            ? action.name
+            : action.name.charAt(0).toUpperCase() + action.name.slice(1).toLowerCase();
           markdown += `### ${displayName}\n\n`;
+          // Replace newlines in description with spaces and sanitize special chars
           const cleanDescription = sanitizeText((action.description || '').replace(/\n/g, ' '));
           markdown += `${cleanDescription}\n\n`;
           if (action.params && action.params.length > 0) {
             markdown += `**Parameters:**\n\n`;
-            markdown += `| Parameter | Type | Description |\n`;
-            markdown += `|-----------|------|-------------|\n`;
-            action.params.forEach(param => {
+
+            // Determine parameter pattern based on new header structure
+            if (action.params.length === 1) {
+              // Single parameter (required or optional)
+              const param = action.params[0];
               const paramType = formatReturnType(param, param.name);
-              const displayType = paramType === 'object' || paramType === '[object Object]' ? 'FireboltObject' : paramType;
+
+              // Check if this is an inline object with properties
+              const isInlineObject = paramType === 'object' || paramType === '[object Object]' ||
+                                     (param.type === 'object' && param.properties && param.properties.length > 0);
+
+              let displayType;
+              let paramsTypeName;
+
+              if (isInlineObject && param.properties && param.properties.length > 0) {
+                // Generate request model type name matching header generator: {ActionName}Params{ParamName}
+                const actionNameCapitalized = action.name.charAt(0).toUpperCase() + action.name.slice(1);
+                const paramNameCapitalized = param.name.charAt(0).toUpperCase() + param.name.slice(1);
+                paramsTypeName = `${actionNameCapitalized}Params${paramNameCapitalized}`;
+                displayType = `[${paramsTypeName}](#type-${paramsTypeName.toLowerCase()})`;
+
+                // Collect this inline type for documentation
+                const inlineTypeKey = `${action.name}_${param.name}`;
+                inlineTypes.set(inlineTypeKey, {
+                  name: paramsTypeName,
+                  kind: 'object',
+                  properties: param.properties
+                });
+              } else {
+                displayType = paramType === 'object' ? 'FireboltObject' : paramType;
+              }
+
               const cleanParamDescription = sanitizeText((param.description || '').replace(/\n/g, ' '));
+              markdown += `| Parameter | Type | Description |\n`;
+              markdown += `|-----------|------|-------------|\n`;
               markdown += `| ${param.name} | ${displayType} | ${cleanParamDescription} |\n`;
-            });
+            } else {
+              // Multiple parameters - show as object
+              const paramsTypeName = `${toTypeCase(action.name)}${isCryptoModule ? 'Request' : 'Params'}`;
+              markdown += `| Parameter | Type | Description |\n`;
+              markdown += `|-----------|------|-------------|\n`;
+              markdown += `| params | [${paramsTypeName}](#type-${paramsTypeName.toLowerCase()}) | Request parameters object |\n`;
+            }
             markdown += `\n`;
           }
           if (action.result) {
-            const returnType = formatReturnType(action.result, null, action.name);
+            const cryptoResult = isCryptoModule && cryptoCalls[action.name]
+              ? cryptoCalls[action.name].result
+              : null;
+            const returnType = isCryptoModule
+              ? (cryptoResult || 'void')
+              : formatReturnType(action.result, null, action.name);
             const displayType = returnType === '[object Object]' ? 'object' : returnType;
+            // Don't wrap in backticks if it's a link (contains markdown link syntax)
             if (displayType.includes('[') && displayType.includes('](')) {
               markdown += `**Returns:** ${displayType}\n\n`;
             } else {
               markdown += `**Returns:** \`${displayType}\`\n\n`;
             }
           }
+          // Generate C++ usage example
           const actionMethodName = toPascalCase(action.name);
+          // Use named result model for inline object results
           const actionCppType = action.result && action.result.type === 'object' &&
                                 action.result.properties && action.result.properties.length > 0
                                 ? getResultModelName(action.name)
                                 : mapResultType(action.result, frontmatter.types || []);
           const actionReturnVar = getReturnVarName(actionCppType);
+
+          // Generate parameter code
           let paramCode = '';
           if (action.params && action.params.length > 0) {
-            const param = action.params[0];
-            const paramName = param.name;
-            const paramType = getCppType(param, param.name);
-            let paramValue = '/* value */';
-            if (action.examples && action.examples.length > 0 && action.examples[0].params) {
-              const exampleValue = action.examples[0].params[paramName];
-              if (exampleValue !== undefined) {
-                if (typeof exampleValue === 'string') {
-                  paramValue = `"${exampleValue}"`;
-                } else {
-                  paramValue = String(exampleValue);
+            if (action.params.length === 1) {
+              // Single parameter (required or optional) - use as direct argument
+              const param = action.params[0];
+              const paramName = param.name;
+
+              // Check if this is an inline object with properties
+              const isInlineObject = (param.type === 'object' && param.properties && param.properties.length > 0);
+
+              let paramType;
+              let paramsTypeName;
+
+              if (isInlineObject) {
+                // Generate request model type name matching header generator: {ActionName}Params{ParamName}
+                const actionNameCapitalized = action.name.charAt(0).toUpperCase() + action.name.slice(1);
+                const paramNameCapitalized = param.name.charAt(0).toUpperCase() + param.name.slice(1);
+                paramsTypeName = `${actionNameCapitalized}Params${paramNameCapitalized}`;
+                paramType = paramsTypeName;
+              } else {
+                paramType = getCppType(param, param.name);
+              }
+
+              // Use example value if available
+              let paramValue = '/* value */';
+              if (action.examples && action.examples.length > 0 && action.examples[0].params) {
+                const exampleValue = action.examples[0].params[paramName];
+                if (exampleValue !== undefined) {
+                  if (Array.isArray(exampleValue)) {
+                    // Handle array values - serialize as C++ initializer list
+                    const items = exampleValue.map(item => {
+                      if (typeof item === 'string') {
+                        return `"${item}"`;
+                      }
+                      return String(item);
+                    });
+                    paramValue = `{${items.join(', ')}}`;
+                  } else if (typeof exampleValue === 'string') {
+                    // Check if this is an enum parameter
+                    const enumType = (frontmatter.types || []).find(type =>
+                      type.kind === 'enum' && sanitizeIdentifier(type.name) === paramType
+                    );
+                    if (enumType) {
+                      // Emit enum value: EnumType::Value
+                      paramValue = `${paramType}::${sanitizeIdentifier(exampleValue)}`;
+                    } else {
+                      paramValue = `"${exampleValue}"`;
+                    }
+                  } else if (paramType === 'FireboltObject' && typeof exampleValue === 'object') {
+                    paramValue = `/* JSON object */`;
+                  } else {
+                    paramValue = String(exampleValue);
+                  }
                 }
               }
+              // For optional parameters, show default value
+              if (!param.required) {
+                paramValue = 'std::nullopt';
+              }
+              paramCode = `${paramValue}`;
+            } else {
+              // Multiple parameters - use object
+              const paramsTypeName = `${toTypeCase(action.name)}${isCryptoModule ? 'Request' : 'Params'}`;
+              paramCode = `/* ${paramsTypeName} object */`;
             }
-            if (!param.required) {
-              paramValue = 'std::nullopt';
-            }
-            paramCode = `${paramValue}`;
           }
+
           const actionCall = `${moduleNameLower}.${actionMethodName}(${paramCode})`;
           const asyncSuccess = actionCppType === 'void'
             ? '    // Action completed successfully\n'
@@ -1319,36 +1582,63 @@ description: "${sanitizedDescription}"
           const syncSuccess = actionCppType === 'void'
             ? '  // Action completed successfully\n'
             : `  auto value = result.Value();\n  // Use value\n`;
-          markdown += `**Async usage:**\n\n`;
-          markdown += `\`\`\`cpp\n${actionCall}.Then([](const firebolt::common::FireboltResult<${actionCppType}>& result) {\n  if (result.IsSuccess()) {\n${asyncSuccess}  }\n});\n\`\`\`\n\n`;
-          markdown += `**Sync usage:**\n\n`;
-          markdown += `\`\`\`cpp\nauto result = ${actionCall}.Get(std::chrono::milliseconds(5000));\nif (result.IsSuccess()) {\n${syncSuccess}}\n\`\`\`\n\n`;
+
+          if (isCryptoModule) {
+            const sig = cryptoCalls[action.name] || { params: 'req', thenArg: '', result: null };
+            const cryptoCall = `crypto->${action.name}(${sig.params})`;
+            const thenParam = sig.thenArg ? `${sig.thenArg}` : '';
+            const thenBody = sig.thenArg
+              ? '  // Use result\n'
+              : '  // Operation completed\n';
+            markdown += `**Async usage:**\n\n`;
+            markdown += `\`\`\`cpp\nauto op = ${cryptoCall};\nop.Then([](${thenParam}) {\n${thenBody}});\nop.OnError([](firebolt::crypto::CryptoError error) {\n  // Handle error: firebolt::crypto::toString(error)\n});\n\`\`\`\n\n`;
+            markdown += `**Sync usage:**\n\n`;
+            markdown += `\`\`\`cpp\nauto op = ${cryptoCall};\nuint8_t payload[4096];\nsize_t size = sizeof(payload);\nif (op.get(payload, &size, 5000)) {\n  // Success; payload holds the raw response bytes\n} else if (auto err = op.getError()) {\n  // Failed: firebolt::crypto::toString(*err)\n}\n\`\`\`\n\n`;
+          } else {
+            markdown += `**Async usage:**\n\n`;
+            markdown += `\`\`\`cpp\n${actionCall}.Then([](const firebolt::common::FireboltResult<${actionCppType}>& result) {\n  if (result.IsSuccess()) {\n${asyncSuccess}  }\n});\n\`\`\`\n\n`;
+            markdown += `**Sync usage:**\n\n`;
+            markdown += `\`\`\`cpp\nauto result = ${actionCall}.Get(std::chrono::milliseconds(5000));\nif (result.IsSuccess()) {\n${syncSuccess}}\n\`\`\`\n\n`;
+          }
         });
       }
 
-      // Process events
+      // Process events (only explicit events from the spec)
       if (hasEvents) {
         frontmatter.events.forEach(event => {
           const displayName = event.name.charAt(0).toUpperCase() + event.name.slice(1).toLowerCase();
           markdown += `### ${displayName}\n\n`;
+          // Replace newlines in description with spaces and sanitize special chars
           const cleanDescription = sanitizeText((event.description || '').replace(/\n/g, ' '));
           markdown += `${cleanDescription}\n\n`;
+          // Always show data and cancelled parameters for events
           markdown += `**Parameters:**\n\n`;
           markdown += `| Parameter | Type | Description |\n`;
           markdown += `|-----------|------|-------------|\n`;
+          // Add data parameter
           let dataType = 'void';
-          if (event.result || event.payload) {
-            dataType = formatReturnType(event.payload || event.result, null, null);
+          if (event.result) {
+            dataType = formatReturnType(event.payload, null, null);
+          } else if (event.payload) {
+            dataType = formatReturnType(event.payload, null, null);
           }
           let displayDataType = dataType === '[object Object]' ? 'object' : dataType;
+          // If this is an inline object payload, link to the payload type
+          if (event.payload && event.payload.type === 'object' && event.payload.properties) {
+            const payloadTypeName = getPayloadModelName(event.name);
+            displayDataType = `[${payloadTypeName}](#type-${payloadTypeName.toLowerCase()})`;
+          }
           markdown += `| data | ${displayDataType} | Event payload data |\n`;
+          // Add cancelled parameter
           markdown += `| cancelled | bool | True if the listener was cancelled by the platform |\n`;
           markdown += `\n`;
+          // Use named payload model for inline object payloads
           const payload = event.payload || event.result;
           const codeDataType = payload && payload.type === 'object' &&
                                 payload.properties && payload.properties.length > 0
                                 ? getPayloadModelName(event.name)
                                 : getCppType(payload);
+          // Generate C++ usage example
           markdown += `**Async usage:**\n\n`;
           markdown += `\`\`\`cpp\nauto subscription = ${moduleNameLower}.${toEventMethod(event.name)}([](const ${codeDataType}& data, bool cancelled) {\n  if (!cancelled) {\n    // Handle event\n  }\n});\n\`\`\`\n\n`;
           markdown += `**Sync usage:**\n\n`;
@@ -1374,7 +1664,7 @@ description: "${sanitizedDescription}"
         
         // Only create a Params type if there are multiple params or optional params
         if (hasMultipleParams || hasOptionalParams) {
-          const paramsTypeName = `${toTypeCase(action.name)}Params`;
+          const paramsTypeName = `${toTypeCase(action.name)}${isCryptoModule ? 'Request' : 'Params'}`;
           
           if (!inlineTypes.has(paramsTypeName)) {
             // For baseline Params type, filter out V2-only parameters
@@ -1395,7 +1685,8 @@ description: "${sanitizedDescription}"
           // For versioned modules, also create V2 parameter type
           const actionVersion = parseVersionTag(action, baseline);
           if (actionVersion === maxVersion && maxVersion > baseline) {
-            const paramsTypeNameV2 = `${toTypeCase(action.name)}ParamsV2`;
+            const paramsSuffix = isCryptoModule ? 'Request' : 'Params';
+            const paramsTypeNameV2 = `${toTypeCase(action.name)}${paramsSuffix}V2`;
             
             if (!inlineTypes.has(paramsTypeNameV2)) {
               inlineTypes.set(paramsTypeNameV2, {

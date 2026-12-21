@@ -169,6 +169,7 @@ auto subscription = device.OnNameChanged([](const std::string& name, bool cancel
 - [App Session](api/app-session) - Application lifecycle and session management
 - [Audio](api/audio) - Audio playback and control
 - [Audio Output](api/audio-output) - Audio output device management
+- [Crypto](api/crypto) - Cryptographic operations via the secure gateway
 - [Device](api/device) - Device information and capabilities
 - [Discovery](api/discovery) - Device discovery and advertising
 - [Display](api/display) - Display settings and capabilities

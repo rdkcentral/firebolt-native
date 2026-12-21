@@ -100,6 +100,9 @@ The easiest way to build and test the project is using Docker with the provided 
 # Build Eyil protocol implementation (requires eyil-secure-gateway)
 ./docker-build.sh build-eyil
 
+# Test Eyil protocol implementation (requires build-eyil first)
+./docker-build.sh test-eyil
+
 # Open interactive shell in container
 ./docker-build.sh shell
 ```
@@ -272,6 +275,7 @@ docker-compose run shell
 ./docker-build.sh build-ws     # Build websocket transport
 ./docker-build.sh test-ws      # Test websocket transport
 ./docker-build.sh build-eyil   # Build eyil protocol (requires eyil-secure-gateway)
+./docker-build.sh test-eyil    # Test eyil protocol (requires build-eyil first)
 ./docker-build.sh shell        # Open interactive shell
 ./docker-build.sh help         # Show help message
 ```
@@ -290,18 +294,24 @@ The easiest way to run tests is using the helper scripts:
 ./docker-build.sh test-ws
 ```
 
-For eyil protocol tests, build first then run ctest:
+For eyil protocol tests, use the helper script:
 
 ```bash
 # Build with eyil
 ./docker-build.sh build-eyil
 
-# Run tests in the container
+# Run tests with eyil
+./docker-build.sh test-eyil
+```
+
+Or manually run ctest in the container:
+
+```bash
 docker run --rm \
     -v $(pwd):/workspace/firebolt-native \
     -v "$(pwd)/build-eyil":/workspace/build \
-    firebolt-native-ws \
-    bash -c "cd /workspace/build/firebolt-native && ctest --output-on-failure"
+    firebolt-native-eyil \
+    bash -c "cd /workspace/build/firebolt-native && LD_LIBRARY_PATH=/workspace/build/eyil-gateway ctest --output-on-failure"
 ```
 
 #### Running Tests Locally
@@ -357,6 +367,7 @@ firebolt::core::FireboltClient client(transport);
 
 std::shared_ptr<firebolt::IFireboltBufferTransport> secureTransport = MakeBufferTransport();
 firebolt::secure::core::FireboltSecureClient secureClient(secureTransport);
+// The secure client correctly routes ID-based events (with no result/error) to listeners
 ```
 
 This enables:
@@ -364,6 +375,7 @@ This enables:
 - Partner extensibility with custom transports
 - Flexible protocol selection at runtime
 - Type-safe separation between text and binary protocols
+- Proper event routing in secure protocol (distinguishing responses from events by result/error presence)
 
 ## Adding a New Surface
 
@@ -605,7 +617,7 @@ The documentation is organized as:
 - **Landing page** - CMake setup, transport initialization, and client instantiation
 - **Core APIs** - Device, Display, Metrics, Network, and more
 - **Extension APIs** - NRDP, Larboard, and custom extensions
-- **Secure APIs** - Secure client (coming soon)
+- **Secure APIs** - Crypto client (`firebolt::crypto`, see [api/crypto](docs/api/crypto.md) and `openspec/specs/api/crypto/spec.md`)
 
 ### Auto-Generation
 
@@ -629,4 +641,25 @@ Documentation is automatically deployed to GitHub Pages via GitHub Actions when 
 ```
 https://rdkcentral.github.io/firebolt-native/api-docs/
 ```
+
+## Crypto Implementation Standards
+
+Crypto client code (`src/crypto/`) must follow the implementation standards
+defined in the OpenSpec meta-spec at
+[`openspec/specs/_meta/crypto/`](openspec/specs/_meta/crypto/README.md).
+
+These standards cover ABI compatibility (Pimpl), versioned namespaces and
+interface inheritance, the async operation pattern, shared buffer management,
+error handling, protobuf adaptation, and header organization. They are
+normative — every crypto implementation must satisfy them.
+
+**When implementing crypto features:**
+
+1. Read `openspec/specs/_meta/crypto/spec.md` for the requirements.
+2. Use the reference docs (`patterns.md`, `operations.md`,
+   `shared-buffer.md`, `versioning.md`, `errors.md`) for code examples.
+3. Before submitting, walk `CHECKLIST.md` — it maps to every requirement.
+
+The API surface itself (method names, parameters, types) is specified
+separately and is not covered by this meta-spec.
 
