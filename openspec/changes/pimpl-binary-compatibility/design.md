@@ -158,6 +158,8 @@ The surface-so-versioning spec already provides SO_VERSION infrastructure for tr
 
 ### Decision 9: Update code generators for Pimpl models with accessors
 
+**Status: SUPERSEDED** — generation strategy moved to `meta-specs` (`_meta/common` + `_meta/core` standards) and `unified-client-llm-generation` (meta-spec-driven agent generation + deterministic verification). The Pimpl targets described below remain the requirement; only the mechanism (Python template updates) changed. Retained for rationale.
+
 **Choice:** Modify spec-header-generator to produce Pimpl-compatible model headers with typed accessor methods and separate .cpp files containing Impl structs.
 
 **Rationale:**

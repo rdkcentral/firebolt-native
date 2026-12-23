@@ -1,18 +1,18 @@
 # Crypto Implementation Review Checklist
 
 Use this checklist when reviewing any crypto client code. Each item maps to a
-requirement in `spec.md`.
+requirement in `spec.md`. Shared standards (Pimpl/ABI, header hygiene,
+transport injection, no-templates, testing baseline) are owned by
+`_meta/common` — run `_meta/common/CHECKLIST.md` first; this file covers only
+crypto-specific items.
 
-## Pimpl / ABI Compatibility
+## Pimpl / ABI Compatibility (crypto-specific application)
 
-- [ ] Public headers contain only declarations, forward declarations, and
-      standard library types — no implementation members or private headers.
 - [ ] `CryptoClient` holds implementation behind `class Impl;` +
-      `std::unique_ptr<Impl>` (or equivalent indirection).
-- [ ] Implementation class is defined in a private/internal header, not
-      installed publicly.
-- [ ] No STL types with unstable ABI (e.g., `std::string` is fine; avoid
-      exposing `std::filesystem::path` etc. across the boundary where avoidable).
+      `std::unique_ptr<Impl>`; `Impl` lives in a private header under
+      `src/crypto/client/src/`, never installed publicly.
+- [ ] `SharedBuffer` hides fd/mapping/ids behind its own Pimpl `Impl`.
+- [ ] (Common Pimpl/header-hygiene items: see `_meta/common/CHECKLIST.md`)
 
 ## Versioning
 

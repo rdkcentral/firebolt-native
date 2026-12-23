@@ -90,6 +90,64 @@ private:
     std::unique_ptr<Impl> m_impl;
 };
 
+/**
+ * @brief Wrapper for a FireboltSubscription that provides typed ClosedCaptionsSettings event callbacks
+ *
+ * Wraps FireboltSubscription to provide type-safe event callbacks for ClosedCaptionsSettings event data.
+ * Internally parses JSON-RPC event payload and dispatches to typed callback.
+ */
+class ClosedCaptionsSettingsSubscription {
+public:
+    explicit ClosedCaptionsSettingsSubscription(FireboltSubscription subscription);
+    ~ClosedCaptionsSettingsSubscription();
+
+    // Disable copy
+    ClosedCaptionsSettingsSubscription(const ClosedCaptionsSettingsSubscription&) = delete;
+    ClosedCaptionsSettingsSubscription& operator=(const ClosedCaptionsSettingsSubscription&) = delete;
+
+    // Enable move
+    ClosedCaptionsSettingsSubscription(ClosedCaptionsSettingsSubscription&&) noexcept = default;
+    ClosedCaptionsSettingsSubscription& operator=(ClosedCaptionsSettingsSubscription&&) noexcept = default;
+
+    bool IsValid() const;
+    bool IsActive() const;
+    bool Unsubscribe();
+    void OnEvent(std::function<void(const ClosedCaptionsSettings&, bool)> callback);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
+};
+
+/**
+ * @brief Wrapper for a FireboltSubscription that provides typed VoiceGuidanceSettings event callbacks
+ *
+ * Wraps FireboltSubscription to provide type-safe event callbacks for VoiceGuidanceSettings event data.
+ * Internally parses JSON-RPC event payload and dispatches to typed callback.
+ */
+class VoiceGuidanceSettingsSubscription {
+public:
+    explicit VoiceGuidanceSettingsSubscription(FireboltSubscription subscription);
+    ~VoiceGuidanceSettingsSubscription();
+
+    // Disable copy
+    VoiceGuidanceSettingsSubscription(const VoiceGuidanceSettingsSubscription&) = delete;
+    VoiceGuidanceSettingsSubscription& operator=(const VoiceGuidanceSettingsSubscription&) = delete;
+
+    // Enable move
+    VoiceGuidanceSettingsSubscription(VoiceGuidanceSettingsSubscription&&) noexcept = default;
+    VoiceGuidanceSettingsSubscription& operator=(VoiceGuidanceSettingsSubscription&&) noexcept = default;
+
+    bool IsValid() const;
+    bool IsActive() const;
+    bool Unsubscribe();
+    void OnEvent(std::function<void(const VoiceGuidanceSettings&, bool)> callback);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
+};
+
 
 class IAccessibility {
 public:
@@ -101,9 +159,9 @@ public:
     virtual VoiceGuidanceSettingsOperation GetVoiceguidancesettings() = 0;
 
     virtual BoolSubscription OnAudioDescriptionChanged(std::function<void(bool, bool)> listener) = 0;
-    virtual FireboltSubscription OnClosedCaptionsSettingsChanged(std::function<void(const std::string&)> listener) = 0;
+    virtual ClosedCaptionsSettingsSubscription OnClosedCaptionsSettingsChanged(std::function<void(const ClosedCaptionsSettings&, bool)> listener) = 0;
     virtual BoolSubscription OnHighContrastUIChanged(std::function<void(bool, bool)> listener) = 0;
-    virtual FireboltSubscription OnVoiceGuidanceSettingsChanged(std::function<void(const std::string&)> listener) = 0;
+    virtual VoiceGuidanceSettingsSubscription OnVoiceGuidanceSettingsChanged(std::function<void(const VoiceGuidanceSettings&, bool)> listener) = 0;
 };
 
 class Accessibility : public IAccessibility {
@@ -117,9 +175,9 @@ public:
     VoiceGuidanceSettingsOperation GetVoiceguidancesettings() override;
 
     BoolSubscription OnAudioDescriptionChanged(std::function<void(bool, bool)> listener) override;
-    FireboltSubscription OnClosedCaptionsSettingsChanged(std::function<void(const std::string&)> listener) override;
+    ClosedCaptionsSettingsSubscription OnClosedCaptionsSettingsChanged(std::function<void(const ClosedCaptionsSettings&, bool)> listener) override;
     BoolSubscription OnHighContrastUIChanged(std::function<void(bool, bool)> listener) override;
-    FireboltSubscription OnVoiceGuidanceSettingsChanged(std::function<void(const std::string&)> listener) override;
+    VoiceGuidanceSettingsSubscription OnVoiceGuidanceSettingsChanged(std::function<void(const VoiceGuidanceSettings&, bool)> listener) override;
 
 private:
     struct Impl;

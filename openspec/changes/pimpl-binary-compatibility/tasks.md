@@ -153,17 +153,13 @@
 - [x] 7b.14 Create HdrCapabilitiesSubscription in Device.h with Pimpl pattern for onHdrChanged event
 - [x] 7b.15 Implement HdrCapabilitiesSubscription in Device.cpp with JSON parsing for HdrCapabilities object
 - [x] 7b.16 Update Device.OnHdrChanged() to return HdrCapabilitiesSubscription
-- [ ] 7b.17 Create ClosedCaptionsSettingsSubscription in Accessibility.h with Pimpl pattern for onClosedCaptionsSettingsChanged event
-- [ ] 7b.18 Implement ClosedCaptionsSettingsSubscription in Accessibility.cpp with JSON parsing for ClosedCaptionsSettings object
-- [ ] 7b.19 Update Accessibility.OnClosedCaptionsSettingsChanged() to return ClosedCaptionsSettingsSubscription
-- [ ] 7b.20 Create VoiceGuidanceSettingsSubscription in Accessibility.h with Pimpl pattern for onVoiceGuidanceSettingsChanged event
-- [ ] 7b.21 Implement VoiceGuidanceSettingsSubscription in Accessibility.cpp with JSON parsing for VoiceGuidanceSettings object
-- [ ] 7b.22 Update Accessibility.OnVoiceGuidanceSettingsChanged() to return VoiceGuidanceSettingsSubscription
-- [ ] 7b.23 Build libfirebolt-core with all custom subscription types and verify no compilation errors
-- [ ] 7b.19 Create VoiceGuidanceSettingsSubscription in Accessibility.h with Pimpl pattern for onVoiceGuidanceSettingsChanged event
-- [ ] 7b.20 Implement VoiceGuidanceSettingsSubscription in Accessibility.cpp with JSON parsing for VoiceGuidanceSettings object
-- [ ] 7b.21 Update Accessibility.OnVoiceGuidanceSettingsChanged() to return VoiceGuidanceSettingsSubscription
-- [ ] 7b.22 Build libfirebolt-core with all custom subscription types and verify no compilation errors
+- [x] 7b.17 Create ClosedCaptionsSettingsSubscription in Accessibility.h with Pimpl pattern for onClosedCaptionsSettingsChanged event
+- [x] 7b.18 Implement ClosedCaptionsSettingsSubscription in Accessibility.cpp with JSON parsing for ClosedCaptionsSettings object
+- [x] 7b.19 Update Accessibility.OnClosedCaptionsSettingsChanged() to return ClosedCaptionsSettingsSubscription
+- [x] 7b.20 Create VoiceGuidanceSettingsSubscription in Accessibility.h with Pimpl pattern for onVoiceGuidanceSettingsChanged event
+- [x] 7b.21 Implement VoiceGuidanceSettingsSubscription in Accessibility.cpp with JSON parsing for VoiceGuidanceSettings object
+- [x] 7b.22 Update Accessibility.OnVoiceGuidanceSettingsChanged() to return VoiceGuidanceSettingsSubscription
+- [x] 7b.23 Build libfirebolt-core with all custom subscription types and verify no compilation errors
 
 ## 8. Model Infrastructure Updates
 
@@ -173,19 +169,14 @@
 - [x] 8.4 Update existing hand-written models to use Pimpl with typed accessor methods (optional - FireboltObject is now safe in headers)
 - [x] 8.5 Ensure model read()/write() methods are preserved for internal JSON handling and verify JSON parsing works
 - [x] 8.6 Remove JsonRpcResult.h (unused legacy header)
-- [ ] 8.7 Remove FireboltModel.h (BLOCKED - still used by extensions NRDP/Larboard and secure client Lifecycle)
+- [ ] 8.7 Remove FireboltModel.h (BLOCKED - still used by extensions NRDP/Larboard; secure client Lifecycle usage is removed by unified-client-llm-generation, extensions migration is a separate future change)
 
-## 9. Code Generator Updates
+## 9. Successor Changes (handoff - do not implement here)
 
-- [ ] 9.1 Review spec-header-generator source code and document current template structure
-- [ ] 9.2 Update generator templates to output Pimpl-compatible model headers (struct Impl; and std::unique_ptr<Impl>) and verify generated headers compile
-- [ ] 9.3 Update generator to output model .cpp files with Impl struct containing field storage and read()/write() methods and verify generated .cpp files compile
-- [ ] 9.4 Update generator to output public typed accessor methods (getState(), setState(), etc.) in model headers and verify accessors compile
-- [ ] 9.5 Update generator to output custom operation classes for module-specific return types
-- [ ] 9.6 Update generator to output interface headers that use common and custom operation types
-- [ ] 9.7 Update generator to use pointer to client in Impl instead of reference and verify generated code compiles
-- [ ] 9.8 Regenerate all core API models and interfaces using updated generator and verify all generated headers and .cpp files compile
-- [ ] 9.9 Build libfirebolt-core with regenerated models and interfaces and verify no compilation errors
+Code generation and client consolidation moved to dedicated changes that build on this change's completed Pimpl work:
+
+- [ ] 9.1 Apply `meta-specs` change: author `_meta/common` and `_meta/core` implementation standards and reorganize `_meta/crypto`
+- [ ] 9.2 Apply `unified-client-llm-generation` change: unified `FireboltClient` buffer-transport constructor, secure surface removal, and meta-spec-driven generation workflow
 
 ## 10. Testing and Verification
 

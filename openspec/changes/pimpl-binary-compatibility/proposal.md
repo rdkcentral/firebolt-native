@@ -18,7 +18,7 @@ The current header-only implementation exposes private members and template impl
 - Move generated interface implementations from inline headers to compiled .cpp files
 - Make FireboltObject internal to library (not in public headers)
 - Apply Pimpl to all module classes (Discovery, Device, Lifecycle, etc.)
-- Update code generators to produce Pimpl models with typed accessors, custom operation classes, and separate implementation files
+- Update code generators to produce Pimpl models with typed accessors, custom operation classes, and separate implementation files — **superseded**: moved to `meta-specs` + `unified-client-llm-generation` changes (meta-spec-driven generation replaces Python template updates)
 - Generated interface headers (Lifecycle.h, Discovery.h) use custom operation types for typed API
 
 ## Capabilities

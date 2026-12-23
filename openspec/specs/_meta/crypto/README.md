@@ -1,18 +1,20 @@
 # Firebolt Crypto Implementation Standards
 
-This directory contains the **meta-specification** for Firebolt crypto client
-implementations. It defines the architectural standards every crypto client
-must follow — not the API surface itself (that lives in
-`openspec/specs/api/crypto/spec.md`), but *how* the implementation must be
-structured.
+This directory contains the **crypto-surface meta-specification** — only the
+standards unique to crypto. Cross-surface standards (Pimpl/ABI, header
+hygiene, transport injection, no-templates, operation/subscription lifecycle,
+testing baseline, conventions) are owned by `_meta/common` and MUST also be
+followed; read `openspec/specs/_meta/common/spec.md` alongside this spec.
+
+The API surface itself lives in `openspec/specs/api/crypto/spec.md`.
 
 ## Contents
 
 | File | Purpose |
 |------|---------|
-| `spec.md` | The normative requirements (9 standards) |
-| `CHECKLIST.md` | Code-review checklist covering all requirements |
-| `patterns.md` | Pimpl pattern reference with code examples |
+| `spec.md` | The normative crypto-specific requirements |
+| `CHECKLIST.md` | Crypto-specific review items (pair with `_meta/common/CHECKLIST.md`) |
+| `patterns.md` | Pointer to `_meta/common` Pimpl reference + crypto application notes |
 | `operations.md` | Operation pattern (base class + typed subclasses) |
 | `shared-buffer.md` | Shared buffer management (manual + RAII) |
 | `versioning.md` | Flat namespace and suffixed interface versioning |

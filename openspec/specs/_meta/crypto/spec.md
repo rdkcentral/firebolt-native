@@ -6,19 +6,6 @@ Defines implementation standards and patterns for the Firebolt Crypto Client to 
 
 ## Requirements
 
-### Requirement: Pimpl Pattern for ABI Compatibility
-All crypto client implementations SHALL use the Pimpl (Pointer to Implementation) pattern to hide implementation details from the public interface. The public header SHALL NOT expose internal implementation classes, members, or dependencies that could break ABI compatibility across releases.
-
-#### Scenario: Public header contains no implementation details
-- **WHEN** a developer examines the public crypto header files
-- **THEN** the header contains only interface declarations, forward declarations, and standard library types
-- **AND** no implementation-specific details are exposed
-
-#### Scenario: Implementation class is hidden from public API
-- **WHEN** the crypto client class is used by consumers
-- **THEN** consumers cannot access or depend on implementation-specific members
-- **AND** changes to the implementation do not require recompilation of consumer code
-
 ### Requirement: Flat Namespace and Suffixed Versioning
 Crypto client implementations SHALL use the flat namespace `firebolt::crypto` (no per-version namespace). The first released interface is the unversioned baseline `IFireboltCrypto`, obtained via `getCryptoInterfaceV1()`. Future versions SHALL use suffixed names in the same namespace — `IFireboltCryptoV2`, `TypesV2.h`, `getCryptoInterfaceV2()` — and SHALL inherit from the previous interface to maintain backward compatibility.
 
@@ -125,18 +112,3 @@ The crypto client SHALL provide access to versioned interfaces via `getCryptoInt
 - **THEN** any previously returned interface becomes invalid
 - **AND** attempts to use the interface will fail appropriately
 - **AND** the interface does not outlive the client
-
-### Requirement: No Dependency on firebolt-common Templates
-Crypto client implementations SHALL NOT depend on firebolt-common template-based or header-only implementations. The client SHALL provide its own minimal async abstraction.
-
-#### Scenario: Client has no firebolt-common dependency
-- **WHEN** the crypto client implementation is examined
-- **THEN** it does not include or link against firebolt-common headers
-- **AND** it provides its own operation and async handling
-- **AND** it does not use firebolt-common template classes
-
-#### Scenario: Client provides minimal async abstraction
-- **WHEN** async operations are used
-- **THEN** the client provides its own operation base class
-- **AND** it does not rely on external async libraries
-- **AND** the async pattern is self-contained

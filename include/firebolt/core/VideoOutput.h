@@ -26,6 +26,7 @@
 #include <vector>
 
 #include <firebolt/core/FireboltClient.h>
+#include <firebolt/core/Device.h>
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
@@ -39,6 +40,7 @@ using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
 using common::StringOperation;
+using device::HdrCapabilities;
 
 // Primitive type definition
 using FireboltString = std::string;
