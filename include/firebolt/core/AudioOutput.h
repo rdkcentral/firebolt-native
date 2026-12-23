@@ -30,6 +30,7 @@
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
 #include <firebolt/common/operations/BoolOperation.h>
+#include <firebolt/common/operations/StringArrayOperation.h>
 #include <firebolt/common/subscriptions/BoolSubscription.h>
 #include <firebolt/common/subscriptions/StringArraySubscription.h>
 
@@ -41,6 +42,7 @@ using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
 using common::BoolOperation;
+using common::StringArrayOperation;
 using common::BoolSubscription;
 
 // Primitive type definition
@@ -63,7 +65,7 @@ class IAudioOutput {
 public:
     virtual ~IAudioOutput() = default;
 
-    virtual FireboltOperation GetConnectedports() = 0;
+    virtual StringArrayOperation GetConnectedports() = 0;
 
     virtual BoolOperation GetPassthrough() = 0;
 
@@ -80,7 +82,7 @@ public:
 
     ~AudioOutput();
 
-    FireboltOperation GetConnectedports() override;
+    StringArrayOperation GetConnectedports() override;
 
     BoolOperation GetPassthrough() override;
 

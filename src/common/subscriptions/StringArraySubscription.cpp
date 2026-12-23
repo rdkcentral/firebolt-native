@@ -19,7 +19,7 @@
 
 #include "firebolt/common/subscriptions/StringArraySubscription.h"
 
-#include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/detail/Payload.h>
 
 namespace firebolt {
 namespace common {
@@ -31,9 +31,11 @@ struct StringArraySubscription::Impl {
     explicit Impl(FireboltSubscription sub) : subscription(std::move(sub)) {}
 
     std::vector<std::string> parseStringArray(const std::string& json) const {
-        FireboltObject obj;
-        obj.fromString(json);
-        return obj.getStringVector("value");
+        auto node = detail::ExtractPayload(json);
+        if (node.is_object() && node.contains("value")) {
+            return node["value"].get<std::vector<std::string>>();
+        }
+        return node.get<std::vector<std::string>>();
     }
 };
 

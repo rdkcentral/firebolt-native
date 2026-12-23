@@ -19,9 +19,8 @@
 #include "firebolt/core/Stats.h"
 
 #include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/detail/Payload.h>
 #include <firebolt/common/FireboltOperation.h>
-#include <mutex>
-#include <unordered_map>
 
 namespace firebolt {
 namespace core {
@@ -52,6 +51,46 @@ void MemoryUsage::read(const FireboltObject& object) {
     }
 }
 
+
+// MemoryUsageOperation implementation
+struct MemoryUsageOperation::Impl {
+    FireboltOperation op;
+
+    explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
+
+    MemoryUsage parseMemoryUsage(const std::string& json) const {
+        auto node = common::detail::ExtractPayload(json);
+        FireboltObject obj;
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
+        MemoryUsage result;
+        result.read(obj);
+        return result;
+    }
+};
+
+MemoryUsageOperation::MemoryUsageOperation(FireboltOperation op)
+    : m_impl(std::make_shared<Impl>(std::move(op))) {
+}
+
+MemoryUsageOperation::~MemoryUsageOperation() = default;
+
+MemoryUsage MemoryUsageOperation::Get(std::chrono::milliseconds timeout) {
+    std::string json = m_impl->op.Get(timeout);
+    return m_impl->parseMemoryUsage(json);
+}
+
+void MemoryUsageOperation::Then(std::function<void(const MemoryUsage&)> callback) {
+    auto impl = m_impl;
+    m_impl->op.Then([callback, impl](const std::string& json) {
+        MemoryUsage result = impl->parseMemoryUsage(json);
+        callback(result);
+    });
+}
+
+void MemoryUsageOperation::OnError(std::function<void(const std::string&)> callback) {
+    m_impl->op.OnError(callback);
+}
+
 struct Stats::Impl {
     core::FireboltClient* client;
 
@@ -65,24 +104,17 @@ firebolt::core::stats::Stats::Stats(core::FireboltClient& client)
 
 firebolt::core::stats::Stats::~Stats() = default;
 
-FireboltOperation firebolt::core::stats::Stats::GetMemoryusage()
+MemoryUsageOperation firebolt::core::stats::Stats::GetMemoryusage()
 {
-    return m_impl->client->Send("stats.memoryUsage", "{}");
+    return MemoryUsageOperation(m_impl->client->Send("stats.memoryUsage", "{}"));
 }
 
 IStats& GetStatsHandle(core::FireboltClient& client)
 {
-    // Module manages its own instances, keyed by client pointer
-    static std::unordered_map<FireboltClient*, std::unique_ptr<Stats>> instances;
-    static std::mutex mutex;
-    
-    std::lock_guard<std::mutex> lock(mutex);
-    auto it = instances.find(&client);
-    if (it == instances.end()) {
-        auto [newIt, _] = instances.emplace(&client, std::make_unique<Stats>(client));
-        it = newIt;
-    }
-    return *it->second;
+    auto instance = client.GetInterface(typeid(IStats), [&client]() -> std::shared_ptr<void> {
+        return std::shared_ptr<Stats>(std::make_shared<Stats>(client));
+    });
+    return *static_cast<IStats*>(instance.get());
 }
 
 

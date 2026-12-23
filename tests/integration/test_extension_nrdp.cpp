@@ -4,7 +4,7 @@
 
 #include "firebolt/transport/ExampleTransport.h"
 #include "firebolt/core/FireboltClient.h"
-#include "firebolt/extension/NRDP/nrdp.h"
+#include "firebolt/extension/nrdp/NRDP.h"
 #include <gtest/gtest.h>
 #include <thread>
 #include <chrono>
@@ -122,8 +122,10 @@ TEST(NRDPIntegration, EventInjection_InterfaceDetailsChanged)
 
     ASSERT_TRUE(event_received);
     ASSERT_EQ(received_payload.name, "wlan0");
-    ASSERT_EQ(received_payload.ssid, "MyWiFi");
-    ASSERT_EQ(received_payload.bssid, "00:11:22:33:44:55");
+    ASSERT_TRUE(received_payload.ssid.has_value());
+    ASSERT_EQ(received_payload.ssid.value(), "MyWiFi");
+    ASSERT_TRUE(received_payload.bssid.has_value());
+    ASSERT_EQ(received_payload.bssid.value(), "00:11:22:33:44:55");
 }
 
 } // namespace test

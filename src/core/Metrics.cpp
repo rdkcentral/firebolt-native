@@ -20,8 +20,6 @@
 
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
-#include <mutex>
-#include <unordered_map>
 
 namespace firebolt {
 namespace core {
@@ -487,17 +485,10 @@ FireboltOperation firebolt::core::metrics::Metrics::Appinfo(AppInfoParamsBuild b
 
 IMetrics& GetMetricsHandle(core::FireboltClient& client)
 {
-    // Module manages its own instances, keyed by client pointer
-    static std::unordered_map<FireboltClient*, std::unique_ptr<Metrics>> instances;
-    static std::mutex mutex;
-    
-    std::lock_guard<std::mutex> lock(mutex);
-    auto it = instances.find(&client);
-    if (it == instances.end()) {
-        auto [newIt, _] = instances.emplace(&client, std::make_unique<Metrics>(client));
-        it = newIt;
-    }
-    return *it->second;
+    auto instance = client.GetInterface(typeid(IMetrics), [&client]() -> std::shared_ptr<void> {
+        return std::shared_ptr<Metrics>(std::make_shared<Metrics>(client));
+    });
+    return *static_cast<IMetrics*>(instance.get());
 }
 
 

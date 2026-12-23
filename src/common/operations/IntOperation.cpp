@@ -18,7 +18,7 @@
 
 #include "firebolt/common/operations/IntOperation.h"
 
-#include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/detail/Payload.h>
 
 namespace firebolt {
 namespace common {
@@ -29,14 +29,16 @@ struct IntOperation::Impl {
     explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
 
     int32_t parseInt(const std::string& json) const {
-        FireboltObject obj;
-        obj.fromString(json);
-        return obj.getInt32("value");
+        auto node = detail::ExtractPayload(json);
+        if (node.is_object() && node.contains("value")) {
+            return node["value"].get<int32_t>();
+        }
+        return node.get<int32_t>();
     }
 };
 
 IntOperation::IntOperation(FireboltOperation op)
-    : m_impl(std::make_unique<Impl>(std::move(op))) {
+    : m_impl(std::make_shared<Impl>(std::move(op))) {
 }
 
 IntOperation::~IntOperation() = default;
@@ -47,8 +49,9 @@ int32_t IntOperation::Get(std::chrono::milliseconds timeout) {
 }
 
 void IntOperation::Then(std::function<void(int32_t)> callback) {
-    m_impl->op.Then([callback, this](const std::string& json) {
-        int32_t value = m_impl->parseInt(json);
+    auto impl = m_impl;
+    m_impl->op.Then([callback, impl](const std::string& json) {
+        int32_t value = impl->parseInt(json);
         callback(value);
     });
 }

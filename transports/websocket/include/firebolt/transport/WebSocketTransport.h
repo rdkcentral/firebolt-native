@@ -57,7 +57,7 @@ namespace transport {
  * This transport provides text-based communication over WebSocket protocol
  * using WebSocket++ library with Asio for networking. It is configured via the
  * FIREBOLT_ENDPOINT environment variable and implements the IFireboltTextTransport
- * interface for use with FireboltCoreClient.
+ * interface for use with firebolt::core::FireboltClient.
  *
  * Configuration:
  * - The WebSocket URL is read from the FIREBOLT_ENDPOINT environment variable

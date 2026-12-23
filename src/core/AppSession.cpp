@@ -21,8 +21,6 @@
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/operations/BoolOperation.h>
-#include <mutex>
-#include <unordered_map>
 
 namespace firebolt {
 namespace core {
@@ -122,17 +120,10 @@ BoolOperation firebolt::core::appsession::AppSession::Setlowlatencymode(bool low
 
 IAppSession& GetAppSessionHandle(core::FireboltClient& client)
 {
-    // Module manages its own instances, keyed by client pointer
-    static std::unordered_map<FireboltClient*, std::unique_ptr<AppSession>> instances;
-    static std::mutex mutex;
-    
-    std::lock_guard<std::mutex> lock(mutex);
-    auto it = instances.find(&client);
-    if (it == instances.end()) {
-        auto [newIt, _] = instances.emplace(&client, std::make_unique<AppSession>(client));
-        it = newIt;
-    }
-    return *it->second;
+    auto instance = client.GetInterface(typeid(IAppSession), [&client]() -> std::shared_ptr<void> {
+        return std::shared_ptr<AppSession>(std::make_shared<AppSession>(client));
+    });
+    return *static_cast<IAppSession*>(instance.get());
 }
 
 

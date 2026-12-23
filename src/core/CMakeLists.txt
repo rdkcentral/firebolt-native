@@ -33,3 +33,15 @@ target_link_libraries(firebolt-core
     PUBLIC
         firebolt-common
 )
+
+# Buffer transport (protobuf envelope) support requires the Eyil protocol
+if(BUILD_WITH_EYIL)
+    target_link_libraries(firebolt-core
+        PRIVATE
+            EyilProtocol::EyilProtocol
+    )
+    target_compile_definitions(firebolt-core
+        PRIVATE
+            FIREBOLT_CLIENT_BUFFER_TRANSPORT
+    )
+endif()

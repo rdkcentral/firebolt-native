@@ -19,7 +19,7 @@
 
 #include "firebolt/common/subscriptions/UInt64Subscription.h"
 
-#include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/detail/Payload.h>
 
 namespace firebolt {
 namespace common {
@@ -31,9 +31,11 @@ struct UInt64Subscription::Impl {
     explicit Impl(FireboltSubscription sub) : subscription(std::move(sub)) {}
 
     uint64_t parseUInt64(const std::string& json) const {
-        FireboltObject obj;
-        obj.fromString(json);
-        return obj.getUint64("value");
+        auto node = detail::ExtractPayload(json);
+        if (node.is_object() && node.contains("value")) {
+            return node["value"].get<uint64_t>();
+        }
+        return node.get<uint64_t>();
     }
 };
 

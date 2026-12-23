@@ -80,10 +80,18 @@ add_subdirectory(src/common)
 # Surface clients
 # Add new versioned interface structure
 add_subdirectory(src/core)
-add_subdirectory(src/extension)
+# Extension libraries (NRDP/Larboard) build as independent shared libraries
+# consuming the unified FireboltClient; each is opt-in via FIREBOLT_BUILD_<MODULE>.
+option(FIREBOLT_BUILD_NRDP "Build the NRDP extension library" OFF)
+option(FIREBOLT_BUILD_LARBOARD "Build the Larboard extension library" OFF)
+if(FIREBOLT_BUILD_NRDP)
+    add_subdirectory(src/extension/nrdp)
+endif()
+if(FIREBOLT_BUILD_LARBOARD)
+    add_subdirectory(src/extension/larboard)
+endif()
 
 if(BUILD_WITH_EYIL)
-    add_subdirectory(src/secure/core/client)
     add_subdirectory(src/crypto)
     add_subdirectory(src/media)
 endif()
@@ -129,48 +137,28 @@ endif()
 
 # Integration tests (includes both Eyil-dependent and WebSocket-only tests)
 add_subdirectory(tests/integration)
+add_subdirectory(tests/unit)
 
-# Custom command to run the header generator
-# Usage: cmake --build . --target generate-headers
-add_custom_target(generate-headers
-    COMMAND ${CMAKE_COMMAND} -E env PYTHONPATH=${CMAKE_SOURCE_DIR}/scripts
-        ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/generate_headers.py
-        --spec-dir ${CMAKE_SOURCE_DIR}/openspec/specs/api/core
-        --output-dir ${CMAKE_SOURCE_DIR}/include/firebolt/core
-        --impl-dir ${CMAKE_SOURCE_DIR}/src/core
-        --test-dir ${CMAKE_SOURCE_DIR}/tests/integration
-    COMMENT "Generating C++ headers from OpenSpec specifications"
-    VERBATIM
-)
+# Module artifacts (core and extension surfaces) are generated via the
+# generate-module skill workflow (.devin/skills/generate-module) and verified
+# by scripts/verify_spec_coverage.py.
 
-# Extension header generation
-add_custom_target(generate-extensions
-    COMMAND ${CMAKE_COMMAND} -E env PYTHONPATH=${CMAKE_SOURCE_DIR}/scripts
-        ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/generate_headers.py
-        --surface extension
-        --impl-dir ${CMAKE_SOURCE_DIR}/src/extension
-        --spec-dir ${CMAKE_SOURCE_DIR}/openspec/specs/api/extension
-        --output-dir ${CMAKE_SOURCE_DIR}/include/firebolt/extension
-        --test-dir ${CMAKE_SOURCE_DIR}/tests/integration
-    COMMENT "Generating extension C++ headers from OpenSpec specifications"
-    VERBATIM
-)
-
-# CMake options for installing extension headers
+# CMake options for installing extension headers (libraries install from their
+# own module CMakeLists when the module is also built)
 option(FIREBOLT_INSTALL_NRDP "Install NRDP extension headers" OFF)
 option(FIREBOLT_INSTALL_LARBOARD "Install Larboard extension headers" OFF)
 
 # Install extension headers based on build flags
 if(FIREBOLT_INSTALL_NRDP)
-    install(FILES ${CMAKE_SOURCE_DIR}/include/firebolt/extension/NRDP/nrdp.h
-        DESTINATION include/firebolt/extension/NRDP
+    install(DIRECTORY ${CMAKE_SOURCE_DIR}/include/firebolt/extension/nrdp/
+        DESTINATION include/firebolt/extension/nrdp
         COMPONENT Development)
     message(STATUS "NRDP extension headers will be installed")
 endif()
 
 if(FIREBOLT_INSTALL_LARBOARD)
-    install(FILES ${CMAKE_SOURCE_DIR}/include/firebolt/extension/Larboard/larboard.h
-        DESTINATION include/firebolt/extension/Larboard
+    install(DIRECTORY ${CMAKE_SOURCE_DIR}/include/firebolt/extension/larboard/
+        DESTINATION include/firebolt/extension/larboard
         COMPONENT Development)
     message(STATUS "Larboard extension headers will be installed")
 endif()

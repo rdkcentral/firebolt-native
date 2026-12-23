@@ -19,8 +19,7 @@
 #include "firebolt/core/Device.h"
 
 #include <firebolt/common/FireboltObject.h>
-#include <mutex>
-#include <unordered_map>
+#include <firebolt/common/detail/Payload.h>
 #include <firebolt/common/operations/BoolOperation.h>
 #include <firebolt/common/operations/StringOperation.h>
 #include <firebolt/common/operations/UInt64Operation.h>
@@ -86,15 +85,16 @@ struct HdrCapabilitiesOperation::Impl {
 
     HdrCapabilities parseHdrCapabilities(const std::string& json) const {
         HdrCapabilities result;
+        auto node = common::detail::ExtractPayload(json);
         FireboltObject obj;
-        obj.fromString(json);
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
         result.read(obj);
         return result;
     }
 };
 
 HdrCapabilitiesOperation::HdrCapabilitiesOperation(FireboltOperation op)
-    : m_impl(std::make_unique<Impl>(std::move(op))) {
+    : m_impl(std::make_shared<Impl>(std::move(op))) {
 }
 
 HdrCapabilitiesOperation::~HdrCapabilitiesOperation() = default;
@@ -105,8 +105,9 @@ HdrCapabilities HdrCapabilitiesOperation::Get(std::chrono::milliseconds timeout)
 }
 
 void HdrCapabilitiesOperation::Then(std::function<void(const HdrCapabilities&)> callback) {
-    m_impl->op.Then([callback, this](const std::string& json) {
-        HdrCapabilities result = m_impl->parseHdrCapabilities(json);
+    auto impl = m_impl;
+    m_impl->op.Then([callback, impl](const std::string& json) {
+        HdrCapabilities result = impl->parseHdrCapabilities(json);
         callback(result);
     });
 }
@@ -119,8 +120,9 @@ struct HdrCapabilitiesSubscription::Impl {
 
     HdrCapabilities parseHdrCapabilities(const std::string& json) const {
         HdrCapabilities result;
+        auto node = common::detail::ExtractPayload(json);
         FireboltObject obj;
-        obj.fromString(json);
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
         result.read(obj);
         return result;
     }
@@ -215,45 +217,45 @@ StringOperation firebolt::core::device::Device::Manufacturer() {
 }
 
 StringSubscription firebolt::core::device::Device::OnNameChanged(std::function<void(const std::string&, bool)> listener) {
-    return StringSubscription(m_impl->client->Subscribe("device.onNameChanged", [listener](const std::string& value) {
-        // Note: The callback would need to parse the JSON string to string
-        // For now, this is a placeholder - the actual parsing would happen through
-        // the StringSubscription wrapper
-        listener(value, false);
+    return StringSubscription(m_impl->client->Subscribe("device.onNameChanged", [listener](const std::string& message) {
+        if (message.empty()) {
+            listener("", true);
+            return;
+        }
+        listener(common::detail::ExtractStringPayload(message), false);
     }));
 }
 
 HdrCapabilitiesSubscription firebolt::core::device::Device::OnHdrChanged(std::function<void(const HdrCapabilities&, bool)> listener) {
-    return HdrCapabilitiesSubscription(m_impl->client->Subscribe("device.onHdrChanged", [listener](const std::string& responseJson) {
-        // Note: The callback would need to parse the JSON string to HdrCapabilities
-        // For now, this is a placeholder - the actual parsing would happen through
-        // the HdrCapabilitiesSubscription wrapper
-        HdrCapabilities result{false, false, false, false};
+    return HdrCapabilitiesSubscription(m_impl->client->Subscribe("device.onHdrChanged", [listener](const std::string& message) {
+        if (message.empty()) {
+            listener(HdrCapabilities{}, true);
+            return;
+        }
+        auto node = common::detail::ExtractPayload(message);
+        FireboltObject obj;
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
+        HdrCapabilities result;
+        result.read(obj);
         listener(result, false);
     }));
 }
 
 BoolSubscription firebolt::core::device::Device::OnDolbyAtmosExperienceAvailableChanged(std::function<void(bool, bool)> listener) {
-    return BoolSubscription(m_impl->client->Subscribe("device.onDolbyAtmosExperienceAvailableChanged", [listener](const std::string& responseJson) {
-        FireboltObject obj;
-        obj.fromString(responseJson);
-        bool result = obj.getBool("value");
-        listener(result, false);
+    return BoolSubscription(m_impl->client->Subscribe("device.onDolbyAtmosExperienceAvailableChanged", [listener](const std::string& message) {
+        if (message.empty()) {
+            listener(false, true);
+            return;
+        }
+        listener(common::detail::ExtractBoolPayload(message), false);
     }));
 }
 
 IDevice& GetDeviceHandle(core::FireboltClient& client) {
-    // Module manages its own instances, keyed by client pointer
-    static std::unordered_map<FireboltClient*, std::unique_ptr<Device>> instances;
-    static std::mutex mutex;
-    
-    std::lock_guard<std::mutex> lock(mutex);
-    auto it = instances.find(&client);
-    if (it == instances.end()) {
-        auto [newIt, _] = instances.emplace(&client, std::make_unique<Device>(client));
-        it = newIt;
-    }
-    return *it->second;
+    auto instance = client.GetInterface(typeid(IDevice), [&client]() -> std::shared_ptr<void> {
+        return std::shared_ptr<Device>(std::make_shared<Device>(client));
+    });
+    return *static_cast<IDevice*>(instance.get());
 }
 
 } // namespace device

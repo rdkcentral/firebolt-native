@@ -18,7 +18,7 @@
 
 #include "firebolt/common/subscriptions/BoolSubscription.h"
 
-#include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/detail/Payload.h>
 
 namespace firebolt {
 namespace common {
@@ -30,9 +30,11 @@ struct BoolSubscription::Impl {
     explicit Impl(FireboltSubscription sub) : subscription(std::move(sub)) {}
 
     bool parseBool(const std::string& json) const {
-        FireboltObject obj;
-        obj.fromString(json);
-        return obj.getBool("value");
+        auto node = detail::ExtractPayload(json);
+        if (node.is_object() && node.contains("value")) {
+            return node["value"].get<bool>();
+        }
+        return node.get<bool>();
     }
 };
 

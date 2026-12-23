@@ -19,10 +19,9 @@
 #include "firebolt/core/TextToSpeech.h"
 
 #include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/detail/Payload.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/subscriptions/UInt64Subscription.h>
-#include <mutex>
-#include <unordered_map>
 
 namespace firebolt {
 namespace core {
@@ -31,6 +30,163 @@ namespace texttospeech {
 using common::FireboltObject;
 using common::FireboltOperation;
 using common::UInt64Subscription;
+
+
+// SpeakResultOperation implementation
+struct SpeakResultOperation::Impl {
+    FireboltOperation op;
+
+    explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
+
+    SpeakResult parseSpeakResult(const std::string& json) const {
+        auto node = common::detail::ExtractPayload(json);
+        FireboltObject obj;
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
+        SpeakResult result{};
+        result.read(obj);
+        return result;
+    }
+};
+
+SpeakResultOperation::SpeakResultOperation(FireboltOperation op)
+    : m_impl(std::make_shared<Impl>(std::move(op))) {
+}
+
+SpeakResultOperation::~SpeakResultOperation() = default;
+
+SpeakResult SpeakResultOperation::Get(std::chrono::milliseconds timeout) {
+    std::string json = m_impl->op.Get(timeout);
+    return m_impl->parseSpeakResult(json);
+}
+
+void SpeakResultOperation::Then(std::function<void(const SpeakResult&)> callback) {
+    auto impl = m_impl;
+    m_impl->op.Then([callback, impl](const std::string& json) {
+        SpeakResult result = impl->parseSpeakResult(json);
+        callback(result);
+    });
+}
+
+void SpeakResultOperation::OnError(std::function<void(const std::string&)> callback) {
+    m_impl->op.OnError(callback);
+}
+
+// StatusResultOperation implementation
+struct StatusResultOperation::Impl {
+    FireboltOperation op;
+
+    explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
+
+    StatusResult parseStatusResult(const std::string& json) const {
+        auto node = common::detail::ExtractPayload(json);
+        FireboltObject obj;
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
+        StatusResult result{};
+        result.read(obj);
+        return result;
+    }
+};
+
+StatusResultOperation::StatusResultOperation(FireboltOperation op)
+    : m_impl(std::make_shared<Impl>(std::move(op))) {
+}
+
+StatusResultOperation::~StatusResultOperation() = default;
+
+StatusResult StatusResultOperation::Get(std::chrono::milliseconds timeout) {
+    std::string json = m_impl->op.Get(timeout);
+    return m_impl->parseStatusResult(json);
+}
+
+void StatusResultOperation::Then(std::function<void(const StatusResult&)> callback) {
+    auto impl = m_impl;
+    m_impl->op.Then([callback, impl](const std::string& json) {
+        StatusResult result = impl->parseStatusResult(json);
+        callback(result);
+    });
+}
+
+void StatusResultOperation::OnError(std::function<void(const std::string&)> callback) {
+    m_impl->op.OnError(callback);
+}
+
+// SpeechStateResultOperation implementation
+struct SpeechStateResultOperation::Impl {
+    FireboltOperation op;
+
+    explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
+
+    SpeechStateResult parseSpeechStateResult(const std::string& json) const {
+        auto node = common::detail::ExtractPayload(json);
+        FireboltObject obj;
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
+        SpeechStateResult result{};
+        result.read(obj);
+        return result;
+    }
+};
+
+SpeechStateResultOperation::SpeechStateResultOperation(FireboltOperation op)
+    : m_impl(std::make_shared<Impl>(std::move(op))) {
+}
+
+SpeechStateResultOperation::~SpeechStateResultOperation() = default;
+
+SpeechStateResult SpeechStateResultOperation::Get(std::chrono::milliseconds timeout) {
+    std::string json = m_impl->op.Get(timeout);
+    return m_impl->parseSpeechStateResult(json);
+}
+
+void SpeechStateResultOperation::Then(std::function<void(const SpeechStateResult&)> callback) {
+    auto impl = m_impl;
+    m_impl->op.Then([callback, impl](const std::string& json) {
+        SpeechStateResult result = impl->parseSpeechStateResult(json);
+        callback(result);
+    });
+}
+
+void SpeechStateResultOperation::OnError(std::function<void(const std::string&)> callback) {
+    m_impl->op.OnError(callback);
+}
+
+// VoicesResultOperation implementation
+struct VoicesResultOperation::Impl {
+    FireboltOperation op;
+
+    explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
+
+    VoicesResult parseVoicesResult(const std::string& json) const {
+        auto node = common::detail::ExtractPayload(json);
+        FireboltObject obj;
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
+        VoicesResult result{};
+        result.read(obj);
+        return result;
+    }
+};
+
+VoicesResultOperation::VoicesResultOperation(FireboltOperation op)
+    : m_impl(std::make_shared<Impl>(std::move(op))) {
+}
+
+VoicesResultOperation::~VoicesResultOperation() = default;
+
+VoicesResult VoicesResultOperation::Get(std::chrono::milliseconds timeout) {
+    std::string json = m_impl->op.Get(timeout);
+    return m_impl->parseVoicesResult(json);
+}
+
+void VoicesResultOperation::Then(std::function<void(const VoicesResult&)> callback) {
+    auto impl = m_impl;
+    m_impl->op.Then([callback, impl](const std::string& json) {
+        VoicesResult result = impl->parseVoicesResult(json);
+        callback(result);
+    });
+}
+
+void VoicesResultOperation::OnError(std::function<void(const std::string&)> callback) {
+    m_impl->op.OnError(callback);
+}
 
 struct TextToSpeech::Impl {
     core::FireboltClient* client;
@@ -218,119 +374,144 @@ firebolt::core::texttospeech::TextToSpeech::TextToSpeech(core::FireboltClient& c
 
 firebolt::core::texttospeech::TextToSpeech::~TextToSpeech() = default;
 
-FireboltOperation firebolt::core::texttospeech::TextToSpeech::Speak(std::string text)
+SpeakResultOperation firebolt::core::texttospeech::TextToSpeech::Speak(std::string text)
 {
     FireboltObject request;
     request.set("text", text);
-    return m_impl->client->Send("texttospeech.speak", request.toString());
+    return SpeakResultOperation(m_impl->client->Send("texttospeech.speak", request.toString()));
 }
 
-FireboltOperation firebolt::core::texttospeech::TextToSpeech::Pause(uint64_t speechid)
+StatusResultOperation firebolt::core::texttospeech::TextToSpeech::Pause(uint64_t speechid)
 {
     FireboltObject request;
     request.set("speechid", speechid);
-    return m_impl->client->Send("texttospeech.pause", request.toString());
+    return StatusResultOperation(m_impl->client->Send("texttospeech.pause", request.toString()));
 }
 
-FireboltOperation firebolt::core::texttospeech::TextToSpeech::Resume(uint64_t speechid)
+StatusResultOperation firebolt::core::texttospeech::TextToSpeech::Resume(uint64_t speechid)
 {
     FireboltObject request;
     request.set("speechid", speechid);
-    return m_impl->client->Send("texttospeech.resume", request.toString());
+    return StatusResultOperation(m_impl->client->Send("texttospeech.resume", request.toString()));
 }
 
-FireboltOperation firebolt::core::texttospeech::TextToSpeech::Cancel(uint64_t speechid)
+StatusResultOperation firebolt::core::texttospeech::TextToSpeech::Cancel(uint64_t speechid)
 {
     FireboltObject request;
     request.set("speechid", speechid);
-    return m_impl->client->Send("texttospeech.cancel", request.toString());
+    return StatusResultOperation(m_impl->client->Send("texttospeech.cancel", request.toString()));
 }
 
-FireboltOperation firebolt::core::texttospeech::TextToSpeech::Getspeechstate(uint64_t speechid)
+SpeechStateResultOperation firebolt::core::texttospeech::TextToSpeech::Getspeechstate(uint64_t speechid)
 {
     FireboltObject request;
     request.set("speechid", speechid);
-    return m_impl->client->Send("texttospeech.getSpeechState", request.toString());
+    return SpeechStateResultOperation(m_impl->client->Send("texttospeech.getSpeechState", request.toString()));
 }
 
-FireboltOperation firebolt::core::texttospeech::TextToSpeech::Listvoices(std::optional<std::string> language)
+VoicesResultOperation firebolt::core::texttospeech::TextToSpeech::Listvoices(std::optional<std::string> language)
 {
     FireboltObject request;
     if (language.has_value()) {
         request.set("language", language.value());
     }
-    return m_impl->client->Send("texttospeech.listVoices", request.toString());
+    return VoicesResultOperation(m_impl->client->Send("texttospeech.listVoices", request.toString()));
 }
 
 UInt64Subscription firebolt::core::texttospeech::TextToSpeech::OnWillSpeak(std::function<void(uint64_t, bool)> listener)
 {
-    return UInt64Subscription(m_impl->client->Subscribe("texttospeech.onWillSpeak", [listener](const std::string& value) {
-        listener(0, false);
+    return UInt64Subscription(m_impl->client->Subscribe("texttospeech.onWillSpeak", [listener](const std::string& message) {
+        if (message.empty()) {
+            listener(0, true);
+            return;
+        }
+        listener(common::detail::ExtractUInt64Payload(message), false);
     }));
 }
 
 UInt64Subscription firebolt::core::texttospeech::TextToSpeech::OnSpeechStart(std::function<void(uint64_t, bool)> listener)
 {
-    return UInt64Subscription(m_impl->client->Subscribe("texttospeech.onSpeechStart", [listener](const std::string& value) {
-        listener(0, false);
+    return UInt64Subscription(m_impl->client->Subscribe("texttospeech.onSpeechStart", [listener](const std::string& message) {
+        if (message.empty()) {
+            listener(0, true);
+            return;
+        }
+        listener(common::detail::ExtractUInt64Payload(message), false);
     }));
 }
 
 UInt64Subscription firebolt::core::texttospeech::TextToSpeech::OnSpeechPause(std::function<void(uint64_t, bool)> listener)
 {
-    return UInt64Subscription(m_impl->client->Subscribe("texttospeech.onSpeechPause", [listener](const std::string& value) {
-        listener(0, false);
+    return UInt64Subscription(m_impl->client->Subscribe("texttospeech.onSpeechPause", [listener](const std::string& message) {
+        if (message.empty()) {
+            listener(0, true);
+            return;
+        }
+        listener(common::detail::ExtractUInt64Payload(message), false);
     }));
 }
 
 UInt64Subscription firebolt::core::texttospeech::TextToSpeech::OnSpeechResume(std::function<void(uint64_t, bool)> listener)
 {
-    return UInt64Subscription(m_impl->client->Subscribe("texttospeech.onSpeechResume", [listener](const std::string& value) {
-        listener(0, false);
+    return UInt64Subscription(m_impl->client->Subscribe("texttospeech.onSpeechResume", [listener](const std::string& message) {
+        if (message.empty()) {
+            listener(0, true);
+            return;
+        }
+        listener(common::detail::ExtractUInt64Payload(message), false);
     }));
 }
 
 UInt64Subscription firebolt::core::texttospeech::TextToSpeech::OnSpeechComplete(std::function<void(uint64_t, bool)> listener)
 {
-    return UInt64Subscription(m_impl->client->Subscribe("texttospeech.onSpeechComplete", [listener](const std::string& value) {
-        listener(0, false);
+    return UInt64Subscription(m_impl->client->Subscribe("texttospeech.onSpeechComplete", [listener](const std::string& message) {
+        if (message.empty()) {
+            listener(0, true);
+            return;
+        }
+        listener(common::detail::ExtractUInt64Payload(message), false);
     }));
 }
 
 UInt64Subscription firebolt::core::texttospeech::TextToSpeech::OnSpeechInterrupted(std::function<void(uint64_t, bool)> listener)
 {
-    return UInt64Subscription(m_impl->client->Subscribe("texttospeech.onSpeechInterrupted", [listener](const std::string& value) {
-        listener(0, false);
+    return UInt64Subscription(m_impl->client->Subscribe("texttospeech.onSpeechInterrupted", [listener](const std::string& message) {
+        if (message.empty()) {
+            listener(0, true);
+            return;
+        }
+        listener(common::detail::ExtractUInt64Payload(message), false);
     }));
 }
 
 UInt64Subscription firebolt::core::texttospeech::TextToSpeech::OnNetworkError(std::function<void(uint64_t, bool)> listener)
 {
-    return UInt64Subscription(m_impl->client->Subscribe("texttospeech.onNetworkError", [listener](const std::string& value) {
-        listener(0, false);
+    return UInt64Subscription(m_impl->client->Subscribe("texttospeech.onNetworkError", [listener](const std::string& message) {
+        if (message.empty()) {
+            listener(0, true);
+            return;
+        }
+        listener(common::detail::ExtractUInt64Payload(message), false);
     }));
 }
 
 UInt64Subscription firebolt::core::texttospeech::TextToSpeech::OnPlaybackError(std::function<void(uint64_t, bool)> listener)
 {
-    return UInt64Subscription(m_impl->client->Subscribe("texttospeech.onPlaybackError", [listener](const std::string& value) {
-        listener(0, false);
+    return UInt64Subscription(m_impl->client->Subscribe("texttospeech.onPlaybackError", [listener](const std::string& message) {
+        if (message.empty()) {
+            listener(0, true);
+            return;
+        }
+        listener(common::detail::ExtractUInt64Payload(message), false);
     }));
 }
 
 ITextToSpeech& GetTextToSpeechHandle(core::FireboltClient& client)
 {
-    // Module manages its own instances, keyed by client pointer
-    static std::unordered_map<FireboltClient*, std::unique_ptr<TextToSpeech>> instances;
-    static std::mutex mutex;
-    
-    std::lock_guard<std::mutex> lock(mutex);
-    auto it = instances.find(&client);
-    if (it == instances.end()) {
-        auto [newIt, _] = instances.emplace(&client, std::make_unique<TextToSpeech>(client));
-        it = newIt;
-    }
-    return *it->second;
+    auto instance = client.GetInterface(typeid(ITextToSpeech), [&client]() -> std::shared_ptr<void> {
+        return std::shared_ptr<TextToSpeech>(std::make_shared<TextToSpeech>(client));
+    });
+    return *static_cast<ITextToSpeech*>(instance.get());
 }
 
 

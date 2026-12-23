@@ -69,6 +69,7 @@ public:
     /**
      * @brief Registers a callback for event notifications with typed string array data
      * @param callback Function to call when event fires with vector of strings and cancelled status
+     *        Runs on an internal dispatcher thread, never on the transport thread.
      */
     void OnEvent(std::function<void(const std::vector<std::string>&, bool cancelled)> callback);
 

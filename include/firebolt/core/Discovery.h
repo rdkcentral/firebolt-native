@@ -107,7 +107,7 @@ private:
 class DiscoveryV2 : public Discovery, virtual public IDiscoveryV2 {
 public:
     explicit DiscoveryV2(core::FireboltClient& client);
-    ~DiscoveryV2() = default;
+    ~DiscoveryV2();
 
     // Disable copy
     DiscoveryV2(const DiscoveryV2&) = delete;
@@ -119,6 +119,10 @@ public:
 
     FireboltOperation Watched(const WatchedParams& params) override;
     FireboltOperation WatchedV2(const WatchedParamsV2& params);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 

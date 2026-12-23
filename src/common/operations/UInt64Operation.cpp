@@ -18,7 +18,7 @@
 
 #include "firebolt/common/operations/UInt64Operation.h"
 
-#include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/detail/Payload.h>
 
 namespace firebolt {
 namespace common {
@@ -29,14 +29,16 @@ struct UInt64Operation::Impl {
     explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
 
     uint64_t parseUInt64(const std::string& json) const {
-        FireboltObject obj;
-        obj.fromString(json);
-        return obj.getUint64("value");
+        auto node = detail::ExtractPayload(json);
+        if (node.is_object() && node.contains("value")) {
+            return node["value"].get<uint64_t>();
+        }
+        return node.get<uint64_t>();
     }
 };
 
 UInt64Operation::UInt64Operation(FireboltOperation op)
-    : m_impl(std::make_unique<Impl>(std::move(op))) {
+    : m_impl(std::make_shared<Impl>(std::move(op))) {
 }
 
 UInt64Operation::~UInt64Operation() = default;
@@ -47,8 +49,9 @@ uint64_t UInt64Operation::Get(std::chrono::milliseconds timeout) {
 }
 
 void UInt64Operation::Then(std::function<void(uint64_t)> callback) {
-    m_impl->op.Then([callback, this](const std::string& json) {
-        uint64_t value = m_impl->parseUInt64(json);
+    auto impl = m_impl;
+    m_impl->op.Then([callback, impl](const std::string& json) {
+        uint64_t value = impl->parseUInt64(json);
         callback(value);
     });
 }

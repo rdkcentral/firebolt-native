@@ -72,9 +72,32 @@ public:
 
 private:
     struct Impl;
-    std::unique_ptr<Impl> m_impl;
+    std::shared_ptr<Impl> m_impl;
 };
 
+
+
+// Typed subscription wrapper for intent events
+class IntentPayloadSubscription {
+public:
+    explicit IntentPayloadSubscription(FireboltSubscription subscription);
+    ~IntentPayloadSubscription();
+
+    IntentPayloadSubscription(const IntentPayloadSubscription&) = delete;
+    IntentPayloadSubscription& operator=(const IntentPayloadSubscription&) = delete;
+
+    IntentPayloadSubscription(IntentPayloadSubscription&&) noexcept = default;
+    IntentPayloadSubscription& operator=(IntentPayloadSubscription&&) noexcept = default;
+
+    bool IsValid() const;
+    bool IsActive() const;
+    bool Unsubscribe();
+    void OnEvent(std::function<void(const IntentPayload&, bool)> callback);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
+};
 
 class IActions {
 public:
@@ -82,9 +105,9 @@ public:
 
     virtual IntentPayloadOperation GetIntent() = 0;
 
-    virtual BoolOperation Start(const StartParams& params) = 0;
+    virtual FireboltOperation Start(const StartParams& params) = 0;
 
-    virtual FireboltSubscription OnIntent(std::function<void(const std::string&, bool cancelled)> listener) = 0;
+    virtual IntentPayloadSubscription OnIntent(std::function<void(const IntentPayload&, bool)> listener) = 0;
 
 };
 
@@ -97,9 +120,9 @@ public:
 
     IntentPayloadOperation GetIntent() override;
 
-    BoolOperation Start(const StartParams& params);
+    FireboltOperation Start(const StartParams& params);
 
-    FireboltSubscription OnIntent(std::function<void(const std::string&, bool cancelled)> listener) override;
+    IntentPayloadSubscription OnIntent(std::function<void(const IntentPayload&, bool)> listener) override;
 
 private:
     struct Impl;

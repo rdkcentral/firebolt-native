@@ -19,11 +19,10 @@
 #include "firebolt/core/Lifecycle2.h"
 
 #include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/detail/Payload.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/operations/BoolOperation.h>
 #include <firebolt/common/operations/StringOperation.h>
-#include <mutex>
-#include <unordered_map>
 
 namespace firebolt {
 namespace core {
@@ -98,6 +97,37 @@ void firebolt::core::lifecycle2::CloseParams::read(const FireboltObject& object)
     }
 }
 
+
+// StateChangedEventSubscription implementation
+struct StateChangedEventSubscription::Impl {
+    FireboltSubscription subscription;
+    std::function<void(const StateChangedEvent&, bool)> eventCallback;
+
+    explicit Impl(FireboltSubscription sub) : subscription(std::move(sub)) {}
+};
+
+StateChangedEventSubscription::StateChangedEventSubscription(FireboltSubscription subscription)
+    : m_impl(std::make_unique<Impl>(std::move(subscription))) {
+}
+
+StateChangedEventSubscription::~StateChangedEventSubscription() = default;
+
+bool StateChangedEventSubscription::IsValid() const {
+    return m_impl->subscription.IsValid();
+}
+
+bool StateChangedEventSubscription::IsActive() const {
+    return m_impl->subscription.IsActive();
+}
+
+bool StateChangedEventSubscription::Unsubscribe() {
+    return m_impl->subscription.Unsubscribe();
+}
+
+void StateChangedEventSubscription::OnEvent(std::function<void(const StateChangedEvent&, bool)> callback) {
+    m_impl->eventCallback = callback;
+}
+
 struct Lifecycle2::Impl {
     core::FireboltClient* client;
 
@@ -123,26 +153,28 @@ StringOperation firebolt::core::lifecycle2::Lifecycle2::State()
     return StringOperation(m_impl->client->Send("lifecycle2.state", "{}"));
 }
 
-FireboltSubscription firebolt::core::lifecycle2::Lifecycle2::OnStateChanged(std::function<void(const std::string&, bool cancelled)> listener)
+StateChangedEventSubscription firebolt::core::lifecycle2::Lifecycle2::OnStateChanged(std::function<void(const StateChangedEvent&, bool)> listener)
 {
-    return m_impl->client->Subscribe("lifecycle2.onStateChanged", [listener](const std::string& value) {
-        listener(value, false);
-    });
+    return StateChangedEventSubscription(m_impl->client->Subscribe("lifecycle2.onStateChanged", [listener](const std::string& message) {
+        if (message.empty()) {
+            listener(StateChangedEvent{}, true);
+            return;
+        }
+        auto node = common::detail::ExtractPayload(message);
+        FireboltObject obj;
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
+        StateChangedEvent event{};
+        event.read(obj);
+        listener(event, false);
+    }));
 }
 
 ILifecycle2& GetLifecycle2Handle(core::FireboltClient& client)
 {
-    // Module manages its own instances, keyed by client pointer
-    static std::unordered_map<FireboltClient*, std::unique_ptr<Lifecycle2>> instances;
-    static std::mutex mutex;
-    
-    std::lock_guard<std::mutex> lock(mutex);
-    auto it = instances.find(&client);
-    if (it == instances.end()) {
-        auto [newIt, _] = instances.emplace(&client, std::make_unique<Lifecycle2>(client));
-        it = newIt;
-    }
-    return *it->second;
+    auto instance = client.GetInterface(typeid(ILifecycle2), [&client]() -> std::shared_ptr<void> {
+        return std::shared_ptr<Lifecycle2>(std::make_shared<Lifecycle2>(client));
+    });
+    return *static_cast<ILifecycle2*>(instance.get());
 }
 
 

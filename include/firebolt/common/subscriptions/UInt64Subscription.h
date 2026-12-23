@@ -69,6 +69,7 @@ public:
     /**
      * @brief Registers a callback for event notifications with typed uint64_t data
      * @param callback Function to call when event fires with uint64_t value and cancelled status
+     *        Runs on an internal dispatcher thread, never on the transport thread.
      */
     void OnEvent(std::function<void(uint64_t, bool cancelled)> callback);
 

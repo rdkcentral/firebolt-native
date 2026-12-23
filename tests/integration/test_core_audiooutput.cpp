@@ -33,8 +33,8 @@ TEST(AudioOutputIntegration, EventInjection_ConnectedPortsChanged)
 
     // Subscribe to event
     bool event_received = false;
-    std::vector<AudioPort> received_payload;
-    auto subscription = audiooutput.OnConnectedPortsChanged([&event_received, &received_payload](const std::vector<AudioPort>& payload, bool cancelled) {
+    std::vector<std::string> received_payload;
+    auto subscription = audiooutput.OnConnectedPortsChanged([&event_received, &received_payload](const std::vector<std::string>& payload, bool cancelled) {
         event_received = true;
         received_payload = payload;
     });

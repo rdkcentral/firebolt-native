@@ -42,8 +42,15 @@ TEST(DiscoveryIntegration, V1Watched)
     // Call Watched
     auto operation = discovery.Watched(params);
 
-    // Get the last sent message
-    std::string sentMessage = transport->GetLastSentMessage();
+    // Sends are dispatched on the client's sender thread; wait for the
+    // request to reach the transport before inspecting it.
+    std::string sentMessage;
+    for (int i = 0; i < 200 && sentMessage.empty(); ++i) {
+        sentMessage = transport->GetLastSentMessage();
+        if (sentMessage.empty()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
 
     // Verify the message contains the V1 parameters
     ASSERT_TRUE(sentMessage.find("\"entityId\"") != std::string::npos);
@@ -71,8 +78,15 @@ TEST(DiscoveryIntegration, V2WatchedWithEntityType)
     // Call WatchedV2
     auto operation = discoveryV2.WatchedV2(params);
 
-    // Get the last sent message
-    std::string sentMessage = transport->GetLastSentMessage();
+    // Sends are dispatched on the client's sender thread; wait for the
+    // request to reach the transport before inspecting it.
+    std::string sentMessage;
+    for (int i = 0; i < 200 && sentMessage.empty(); ++i) {
+        sentMessage = transport->GetLastSentMessage();
+        if (sentMessage.empty()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
 
     // Verify the message contains entityType
     ASSERT_TRUE(sentMessage.find("\"entityId\"") != std::string::npos);

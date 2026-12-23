@@ -20,10 +20,9 @@
 
 #include <chrono>
 #include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/detail/Payload.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/operations/BoolOperation.h>
-#include <mutex>
-#include <unordered_map>
 
 namespace firebolt {
 namespace core {
@@ -70,16 +69,17 @@ struct IntentPayloadOperation::Impl {
     explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
 
     IntentPayload parsePayload(const std::string& json) const {
+        auto node = common::detail::ExtractPayload(json);
         FireboltObject obj;
-        obj.fromString(json);
-        IntentPayload payload;
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
+        IntentPayload payload{};
         payload.read(obj);
         return payload;
     }
 };
 
 IntentPayloadOperation::IntentPayloadOperation(FireboltOperation op)
-    : m_impl(std::make_unique<Impl>(std::move(op))) {}
+    : m_impl(std::make_shared<Impl>(std::move(op))) {}
 
 IntentPayloadOperation::~IntentPayloadOperation() = default;
 
@@ -89,14 +89,46 @@ IntentPayload IntentPayloadOperation::Get(std::chrono::milliseconds timeout) {
 }
 
 void IntentPayloadOperation::Then(std::function<void(const IntentPayload&)> callback) {
-    m_impl->op.Then([callback, this](const std::string& json) {
-        IntentPayload payload = m_impl->parsePayload(json);
+    auto impl = m_impl;
+    m_impl->op.Then([callback, impl](const std::string& json) {
+        IntentPayload payload = impl->parsePayload(json);
         callback(payload);
     });
 }
 
 void IntentPayloadOperation::OnError(std::function<void(const std::string&)> callback) {
     m_impl->op.OnError(callback);
+}
+
+
+// IntentPayloadSubscription implementation
+struct IntentPayloadSubscription::Impl {
+    FireboltSubscription subscription;
+    std::function<void(const IntentPayload&, bool)> eventCallback;
+
+    explicit Impl(FireboltSubscription sub) : subscription(std::move(sub)) {}
+};
+
+IntentPayloadSubscription::IntentPayloadSubscription(FireboltSubscription subscription)
+    : m_impl(std::make_unique<Impl>(std::move(subscription))) {
+}
+
+IntentPayloadSubscription::~IntentPayloadSubscription() = default;
+
+bool IntentPayloadSubscription::IsValid() const {
+    return m_impl->subscription.IsValid();
+}
+
+bool IntentPayloadSubscription::IsActive() const {
+    return m_impl->subscription.IsActive();
+}
+
+bool IntentPayloadSubscription::Unsubscribe() {
+    return m_impl->subscription.Unsubscribe();
+}
+
+void IntentPayloadSubscription::OnEvent(std::function<void(const IntentPayload&, bool)> callback) {
+    m_impl->eventCallback = callback;
 }
 
 struct Actions::Impl {
@@ -117,33 +149,35 @@ IntentPayloadOperation firebolt::core::actions::Actions::GetIntent()
     return IntentPayloadOperation(m_impl->client->Send("actions.intent", "{}"));
 }
 
-BoolOperation firebolt::core::actions::Actions::Start(const StartParams& params)
+FireboltOperation firebolt::core::actions::Actions::Start(const StartParams& params)
 {
     FireboltObject request;
     params.write(request);
-    return BoolOperation(m_impl->client->Send("actions.start", request.toString()));
+    return m_impl->client->Send("actions.start", request.toString());
 }
 
-FireboltSubscription firebolt::core::actions::Actions::OnIntent(std::function<void(const std::string&, bool cancelled)> listener)
+IntentPayloadSubscription firebolt::core::actions::Actions::OnIntent(std::function<void(const IntentPayload&, bool)> listener)
 {
-    return m_impl->client->Subscribe("actions.onIntent", [listener](const std::string& value) {
-        listener(value, false);
-    });
+    return IntentPayloadSubscription(m_impl->client->Subscribe("actions.onIntent", [listener](const std::string& message) {
+        if (message.empty()) {
+            listener(IntentPayload{}, true);
+            return;
+        }
+        auto node = common::detail::ExtractPayload(message);
+        FireboltObject obj;
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
+        IntentPayload payload{};
+        payload.read(obj);
+        listener(payload, false);
+    }));
 }
 
 IActions& GetActionsHandle(core::FireboltClient& client)
 {
-    // Module manages its own instances, keyed by client pointer
-    static std::unordered_map<FireboltClient*, std::unique_ptr<Actions>> instances;
-    static std::mutex mutex;
-    
-    std::lock_guard<std::mutex> lock(mutex);
-    auto it = instances.find(&client);
-    if (it == instances.end()) {
-        auto [newIt, _] = instances.emplace(&client, std::make_unique<Actions>(client));
-        it = newIt;
-    }
-    return *it->second;
+    auto instance = client.GetInterface(typeid(IActions), [&client]() -> std::shared_ptr<void> {
+        return std::shared_ptr<Actions>(std::make_shared<Actions>(client));
+    });
+    return *static_cast<IActions*>(instance.get());
 }
 
 

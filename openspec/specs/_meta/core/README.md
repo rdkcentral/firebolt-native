@@ -1,13 +1,17 @@
 # Firebolt Core Implementation Standards
 
-This directory contains the **core-surface meta-specification** for the
-Firebolt core client library (`firebolt::core`). It defines how core modules,
-operation types, subscription wrappers, and JSON-RPC conventions must be
-structured — on top of the shared standards in `_meta/common`.
+This directory contains the **native-surface meta-specification** for the
+Firebolt client libraries (`firebolt::core` and `firebolt::extension`). It
+defines how modules, operation types, subscription wrappers, and JSON-RPC
+conventions must be structured — on top of the shared standards in
+`_meta/common`.
 
-The API surface itself lives in `openspec/specs/api/core/<module>/spec.md`
-(YAML frontmatter is the generation input). Wire-level transport rules are in
-`_meta/common` and `api-header-client`.
+The project ABI policy file for this surface is `LOCAL_ABI.md` at the
+repository root (compatibility window, caller build rules, interface inventory).
+
+The API surface itself lives in `openspec/specs/api/<surface>/<module>/spec.md`
+(`core` or `extension`; YAML frontmatter is the generation input). Wire-level
+transport rules are in `_meta/common` and `api-header-client`.
 
 ## Contents
 
@@ -28,13 +32,14 @@ The API surface itself lives in `openspec/specs/api/core/<module>/spec.md`
 
 ## Standards at a Glance
 
-- **Module structure**: `firebolt::core::<module>` namespace; `I<Module>`
-  interface + `<Module>` Pimpl implementation + `Get<Module>Handle(client)`.
+- **Module structure**: `firebolt::<surface>::<module>` namespace; `I<Module>`
+  interface + `<Module>` Pimpl implementation + `Get<Module>Handle(client)`
+  backed by the `FireboltClient` interface registry.
 - **Operations**: common types (`BoolOperation`, `StringOperation`, etc.) in
   `libfirebolt-common`; custom types for module structs in the module header.
 - **Subscriptions**: common types for primitive payloads; typed wrappers
   (`VideoResolutionSubscription`, etc.) for struct payloads.
 - **Wire names**: methods `<module>.<action>`, events `<module>.on<Event>` —
   matching spec frontmatter exactly.
-- **Generation input**: `openspec/specs/api/core/<module>/spec.md` frontmatter
-  is authoritative for generated artifacts.
+- **Generation input**: `openspec/specs/api/<surface>/<module>/spec.md`
+  frontmatter is authoritative for generated artifacts.

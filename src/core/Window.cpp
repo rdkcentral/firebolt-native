@@ -20,8 +20,6 @@
 
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
-#include <mutex>
-#include <unordered_map>
 
 namespace firebolt {
 namespace core {
@@ -81,17 +79,10 @@ FireboltOperation firebolt::core::window::Window::Removekeyintercepts(std::vecto
 
 IWindow& GetWindowHandle(core::FireboltClient& client)
 {
-    // Module manages its own instances, keyed by client pointer
-    static std::unordered_map<FireboltClient*, std::unique_ptr<Window>> instances;
-    static std::mutex mutex;
-    
-    std::lock_guard<std::mutex> lock(mutex);
-    auto it = instances.find(&client);
-    if (it == instances.end()) {
-        auto [newIt, _] = instances.emplace(&client, std::make_unique<Window>(client));
-        it = newIt;
-    }
-    return *it->second;
+    auto instance = client.GetInterface(typeid(IWindow), [&client]() -> std::shared_ptr<void> {
+        return std::shared_ptr<Window>(std::make_shared<Window>(client));
+    });
+    return *static_cast<IWindow*>(instance.get());
 }
 
 

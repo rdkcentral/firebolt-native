@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -66,6 +67,28 @@ struct WiFiSignalQuality {
 };
 
 
+
+// Custom operation for WiFiSignalQuality
+class WiFiSignalQualityOperation {
+public:
+    explicit WiFiSignalQualityOperation(FireboltOperation op);
+    ~WiFiSignalQualityOperation();
+
+    WiFiSignalQualityOperation(const WiFiSignalQualityOperation&) = delete;
+    WiFiSignalQualityOperation& operator=(const WiFiSignalQualityOperation&) = delete;
+
+    WiFiSignalQualityOperation(WiFiSignalQualityOperation&&) noexcept = default;
+    WiFiSignalQualityOperation& operator=(WiFiSignalQualityOperation&&) noexcept = default;
+
+    WiFiSignalQuality Get(std::chrono::milliseconds timeout = std::chrono::milliseconds(5000));
+    void Then(std::function<void(const WiFiSignalQuality&)> callback);
+    void OnError(std::function<void(const std::string&)> callback);
+
+private:
+    struct Impl;
+    std::shared_ptr<Impl> m_impl;
+};
+
 class INetwork {
 public:
     virtual ~INetwork() = default;
@@ -74,7 +97,7 @@ public:
 
     virtual StringOperation GetConnectedinterfacetype() = 0;
 
-    virtual FireboltOperation GetWifisignalquality() = 0;
+    virtual WiFiSignalQualityOperation GetWifisignalquality() = 0;
 
     virtual BoolSubscription OnConnectedChanged(std::function<void(bool, bool cancelled)> listener) = 0;
 
@@ -91,7 +114,7 @@ public:
 
     StringOperation GetConnectedinterfacetype() override;
 
-    FireboltOperation GetWifisignalquality() override;
+    WiFiSignalQualityOperation GetWifisignalquality() override;
 
     BoolSubscription OnConnectedChanged(std::function<void(bool, bool cancelled)> listener) override;
 

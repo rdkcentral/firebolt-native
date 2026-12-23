@@ -19,8 +19,6 @@
 #include "firebolt/core/Shared.h"
 
 #include <firebolt/common/FireboltObject.h>
-#include <mutex>
-#include <unordered_map>
 
 namespace firebolt {
 namespace core {
@@ -59,17 +57,10 @@ firebolt::core::shared::Shared::~Shared() = default;
 
 IShared& GetSharedHandle(core::FireboltClient& client)
 {
-    // Module manages its own instances, keyed by client pointer
-    static std::unordered_map<FireboltClient*, std::unique_ptr<Shared>> instances;
-    static std::mutex mutex;
-    
-    std::lock_guard<std::mutex> lock(mutex);
-    auto it = instances.find(&client);
-    if (it == instances.end()) {
-        auto [newIt, _] = instances.emplace(&client, std::make_unique<Shared>(client));
-        it = newIt;
-    }
-    return *it->second;
+    auto instance = client.GetInterface(typeid(IShared), [&client]() -> std::shared_ptr<void> {
+        return std::shared_ptr<Shared>(std::make_shared<Shared>(client));
+    });
+    return *static_cast<IShared*>(instance.get());
 }
 
 

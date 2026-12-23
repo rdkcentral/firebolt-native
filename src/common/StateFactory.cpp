@@ -19,6 +19,8 @@
 #include "firebolt/common/StateFactory.h"
 #include "firebolt/common/OperationState.h"
 
+#include <atomic>
+
 namespace firebolt {
 namespace common {
 
@@ -47,22 +49,27 @@ public:
     ~SubscriptionState() override = default;
 
     bool IsActive() const override {
-        if (m_handleId == 0) {
+        if (m_handleId.load() == 0) {
             return false;
         }
         auto registry = m_registry.lock();
         if (!registry) {
             return false;
         }
-        return registry->IsHandleActive(m_event, m_handleId);
+        return registry->IsHandleActive(m_event, m_handleId.load());
     }
 
     bool Unsubscribe() override {
+        // Atomically claim the handle so concurrent Unsubscribe calls are
+        // idempotent: only the first caller observes a nonzero id.
+        const uint64_t claimedId = m_handleId.exchange(0);
+        if (claimedId == 0) {
+            return false;
+        }
         auto registry = m_registry.lock();
-        if (registry && m_handleId != 0) {
+        if (registry) {
             uint64_t gatewayRequestId;
-            bool needsGatewayCall = registry->RemoveListener(m_event, m_handleId, gatewayRequestId);
-            m_handleId = 0;
+            bool needsGatewayCall = registry->RemoveListener(m_event, claimedId, gatewayRequestId);
 
             // If this was the last listener, send the unsubscribe request to the gateway
             if (needsGatewayCall && m_unsubscribeCallback) {
@@ -74,7 +81,7 @@ public:
     }
 
     uint64_t GetHandleId() const override {
-        return m_handleId;
+        return m_handleId.load();
     }
 
     const std::string& GetEvent() const override {
@@ -84,7 +91,7 @@ public:
 private:
     std::weak_ptr<EventRegistry> m_registry;
     std::string m_event;
-    uint64_t m_handleId;
+    std::atomic<uint64_t> m_handleId;
     std::function<void(const std::string&, uint64_t)> m_unsubscribeCallback;
 };
 

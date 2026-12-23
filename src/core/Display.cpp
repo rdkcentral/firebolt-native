@@ -20,11 +20,10 @@
 
 #include <chrono>
 #include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/detail/Payload.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/operations/BoolOperation.h>
 #include <firebolt/common/operations/StringOperation.h>
-#include <mutex>
-#include <unordered_map>
 
 namespace firebolt {
 namespace core {
@@ -106,8 +105,9 @@ struct PhysicalSizeOperation::Impl {
     explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
 
     PhysicalSize parseSize(const std::string& json) const {
+        auto node = common::detail::ExtractPayload(json);
         FireboltObject obj;
-        obj.fromString(json);
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
         PhysicalSize size;
         size.read(obj);
         return size;
@@ -115,7 +115,7 @@ struct PhysicalSizeOperation::Impl {
 };
 
 PhysicalSizeOperation::PhysicalSizeOperation(FireboltOperation op)
-    : m_impl(std::make_unique<Impl>(std::move(op))) {}
+    : m_impl(std::make_shared<Impl>(std::move(op))) {}
 
 PhysicalSizeOperation::~PhysicalSizeOperation() = default;
 
@@ -125,8 +125,9 @@ PhysicalSize PhysicalSizeOperation::Get(std::chrono::milliseconds timeout) {
 }
 
 void PhysicalSizeOperation::Then(std::function<void(const PhysicalSize&)> callback) {
-    m_impl->op.Then([callback, this](const std::string& json) {
-        PhysicalSize size = m_impl->parseSize(json);
+    auto impl = m_impl;
+    m_impl->op.Then([callback, impl](const std::string& json) {
+        PhysicalSize size = impl->parseSize(json);
         callback(size);
     });
 }
@@ -142,8 +143,9 @@ struct MaxResolutionOperation::Impl {
     explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
 
     Resolution parseResolution(const std::string& json) const {
+        auto node = common::detail::ExtractPayload(json);
         FireboltObject obj;
-        obj.fromString(json);
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
         Resolution resolution;
         resolution.read(obj);
         return resolution;
@@ -151,7 +153,7 @@ struct MaxResolutionOperation::Impl {
 };
 
 MaxResolutionOperation::MaxResolutionOperation(FireboltOperation op)
-    : m_impl(std::make_unique<Impl>(std::move(op))) {}
+    : m_impl(std::make_shared<Impl>(std::move(op))) {}
 
 MaxResolutionOperation::~MaxResolutionOperation() = default;
 
@@ -161,8 +163,9 @@ Resolution MaxResolutionOperation::Get(std::chrono::milliseconds timeout) {
 }
 
 void MaxResolutionOperation::Then(std::function<void(const Resolution&)> callback) {
-    m_impl->op.Then([callback, this](const std::string& json) {
-        Resolution resolution = m_impl->parseResolution(json);
+    auto impl = m_impl;
+    m_impl->op.Then([callback, impl](const std::string& json) {
+        Resolution resolution = impl->parseResolution(json);
         callback(resolution);
     });
 }
@@ -206,17 +209,10 @@ BoolOperation firebolt::core::display::Display::Connected()
 
 IDisplay& GetDisplayHandle(core::FireboltClient& client)
 {
-    // Module manages its own instances, keyed by client pointer
-    static std::unordered_map<FireboltClient*, std::unique_ptr<Display>> instances;
-    static std::mutex mutex;
-    
-    std::lock_guard<std::mutex> lock(mutex);
-    auto it = instances.find(&client);
-    if (it == instances.end()) {
-        auto [newIt, _] = instances.emplace(&client, std::make_unique<Display>(client));
-        it = newIt;
-    }
-    return *it->second;
+    auto instance = client.GetInterface(typeid(IDisplay), [&client]() -> std::shared_ptr<void> {
+        return std::shared_ptr<Display>(std::make_shared<Display>(client));
+    });
+    return *static_cast<IDisplay*>(instance.get());
 }
 
 

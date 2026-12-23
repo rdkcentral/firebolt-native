@@ -19,8 +19,6 @@
 #include "firebolt/core/Discovery.h"
 
 #include <firebolt/common/FireboltObject.h>
-#include <mutex>
-#include <unordered_map>
 
 namespace firebolt {
 namespace core {
@@ -137,31 +135,17 @@ FireboltOperation firebolt::core::discovery::Discovery::Watched(const WatchedPar
 }
 
 IDiscovery& GetDiscoveryHandle(core::FireboltClient& client) {
-    // Module manages its own instances, keyed by client pointer
-    static std::unordered_map<FireboltClient*, std::unique_ptr<Discovery>> instances;
-    static std::mutex mutex;
-    
-    std::lock_guard<std::mutex> lock(mutex);
-    auto it = instances.find(&client);
-    if (it == instances.end()) {
-        auto [newIt, _] = instances.emplace(&client, std::make_unique<Discovery>(client));
-        it = newIt;
-    }
-    return *it->second;
+    auto instance = client.GetInterface(typeid(IDiscovery), [&client]() -> std::shared_ptr<void> {
+        return std::shared_ptr<Discovery>(std::make_shared<Discovery>(client));
+    });
+    return *static_cast<IDiscovery*>(instance.get());
 }
 
 IDiscoveryV2& GetDiscoveryV2Handle(core::FireboltClient& client) {
-    // Module manages its own instances, keyed by client pointer
-    static std::unordered_map<FireboltClient*, std::unique_ptr<DiscoveryV2>> instances;
-    static std::mutex mutex;
-    
-    std::lock_guard<std::mutex> lock(mutex);
-    auto it = instances.find(&client);
-    if (it == instances.end()) {
-        auto [newIt, _] = instances.emplace(&client, std::make_unique<DiscoveryV2>(client));
-        it = newIt;
-    }
-    return *it->second;
+    auto instance = client.GetInterface(typeid(IDiscoveryV2), [&client]() -> std::shared_ptr<void> {
+        return std::shared_ptr<DiscoveryV2>(std::make_shared<DiscoveryV2>(client));
+    });
+    return *static_cast<IDiscoveryV2*>(instance.get());
 }
 
 } // namespace discovery

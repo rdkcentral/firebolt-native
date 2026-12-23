@@ -19,11 +19,10 @@
 #include "firebolt/core/Presentation.h"
 
 #include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/detail/Payload.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/operations/BoolOperation.h>
 #include <firebolt/common/subscriptions/BoolSubscription.h>
-#include <mutex>
-#include <unordered_map>
 
 namespace firebolt {
 namespace core {
@@ -54,27 +53,21 @@ BoolOperation firebolt::core::presentation::Presentation::GetFocused()
 
 BoolSubscription firebolt::core::presentation::Presentation::OnFocusedChanged(std::function<void(bool, bool)> listener)
 {
-    return BoolSubscription(m_impl->client->Subscribe("presentation.onFocusedChanged", [listener](const std::string& value) {
-        // Note: The callback would need to parse the JSON string to bool
-        // For now, this is a placeholder - the actual parsing would happen through
-        // the BoolSubscription wrapper
-        listener(false, false);
+    return BoolSubscription(m_impl->client->Subscribe("presentation.onFocusedChanged", [listener](const std::string& message) {
+        if (message.empty()) {
+            listener(false, true);
+            return;
+        }
+        listener(common::detail::ExtractBoolPayload(message), false);
     }));
 }
 
 IPresentation& GetPresentationHandle(core::FireboltClient& client)
 {
-    // Module manages its own instances, keyed by client pointer
-    static std::unordered_map<FireboltClient*, std::unique_ptr<Presentation>> instances;
-    static std::mutex mutex;
-    
-    std::lock_guard<std::mutex> lock(mutex);
-    auto it = instances.find(&client);
-    if (it == instances.end()) {
-        auto [newIt, _] = instances.emplace(&client, std::make_unique<Presentation>(client));
-        it = newIt;
-    }
-    return *it->second;
+    auto instance = client.GetInterface(typeid(IPresentation), [&client]() -> std::shared_ptr<void> {
+        return std::shared_ptr<Presentation>(std::make_shared<Presentation>(client));
+    });
+    return *static_cast<IPresentation*>(instance.get());
 }
 
 

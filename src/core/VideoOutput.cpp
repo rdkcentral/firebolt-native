@@ -19,10 +19,9 @@
 #include "firebolt/core/VideoOutput.h"
 
 #include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/detail/Payload.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/operations/StringOperation.h>
-#include <mutex>
-#include <unordered_map>
 
 namespace firebolt {
 namespace core {
@@ -228,8 +227,9 @@ struct VideoResolutionSubscription::Impl {
 
     VideoResolution parseVideoResolution(const std::string& json) const {
         VideoResolution result;
+        auto node = common::detail::ExtractPayload(json);
         FireboltObject obj;
-        obj.fromString(json);
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
         result.read(obj);
         return result;
     }
@@ -265,12 +265,43 @@ struct HdrCapabilitiesSubscription::Impl {
 
     HdrCapabilities parseHdrCapabilities(const std::string& json) const {
         HdrCapabilities result;
+        auto node = common::detail::ExtractPayload(json);
         FireboltObject obj;
-        obj.fromString(json);
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
         result.read(obj);
         return result;
     }
 };
+
+
+struct HdcpTypeSubscription::Impl {
+    FireboltSubscription subscription;
+    std::function<void(const HdcpType&, bool)> eventCallback;
+
+    explicit Impl(FireboltSubscription sub) : subscription(std::move(sub)) {}
+};
+
+HdcpTypeSubscription::HdcpTypeSubscription(FireboltSubscription subscription)
+    : m_impl(std::make_unique<Impl>(std::move(subscription))) {
+}
+
+HdcpTypeSubscription::~HdcpTypeSubscription() = default;
+
+bool HdcpTypeSubscription::IsValid() const {
+    return m_impl->subscription.IsValid();
+}
+
+bool HdcpTypeSubscription::IsActive() const {
+    return m_impl->subscription.IsActive();
+}
+
+bool HdcpTypeSubscription::Unsubscribe() {
+    return m_impl->subscription.Unsubscribe();
+}
+
+void HdcpTypeSubscription::OnEvent(std::function<void(const HdcpType&, bool)> callback) {
+    m_impl->eventCallback = callback;
+}
 
 HdrCapabilitiesSubscription::HdrCapabilitiesSubscription(FireboltSubscription subscription)
     : m_impl(std::make_unique<Impl>(std::move(subscription))) {
@@ -296,6 +327,46 @@ void HdrCapabilitiesSubscription::OnEvent(std::function<void(const HdrCapabiliti
 
 
 
+
+// VideoResolutionOperation implementation
+struct VideoResolutionOperation::Impl {
+    FireboltOperation op;
+
+    explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
+
+    VideoResolution parseResolution(const std::string& json) const {
+        auto node = common::detail::ExtractPayload(json);
+        FireboltObject obj;
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
+        VideoResolution result{};
+        result.read(obj);
+        return result;
+    }
+};
+
+VideoResolutionOperation::VideoResolutionOperation(FireboltOperation op)
+    : m_impl(std::make_shared<Impl>(std::move(op))) {
+}
+
+VideoResolutionOperation::~VideoResolutionOperation() = default;
+
+VideoResolution VideoResolutionOperation::Get(std::chrono::milliseconds timeout) {
+    std::string json = m_impl->op.Get(timeout);
+    return m_impl->parseResolution(json);
+}
+
+void VideoResolutionOperation::Then(std::function<void(const VideoResolution&)> callback) {
+    auto impl = m_impl;
+    m_impl->op.Then([callback, impl](const std::string& json) {
+        VideoResolution result = impl->parseResolution(json);
+        callback(result);
+    });
+}
+
+void VideoResolutionOperation::OnError(std::function<void(const std::string&)> callback) {
+    m_impl->op.OnError(callback);
+}
+
 struct VideoOutput::Impl {
     core::FireboltClient* client;
 
@@ -309,9 +380,9 @@ firebolt::core::videooutput::VideoOutput::VideoOutput(core::FireboltClient& clie
 
 firebolt::core::videooutput::VideoOutput::~VideoOutput() = default;
 
-FireboltOperation firebolt::core::videooutput::VideoOutput::GetResolution()
+VideoResolutionOperation firebolt::core::videooutput::VideoOutput::GetResolution()
 {
-    return m_impl->client->Send("videooutput.resolution", "{}");
+    return VideoResolutionOperation(m_impl->client->Send("videooutput.resolution", "{}"));
 }
 
 StringOperation firebolt::core::videooutput::VideoOutput::GetHdcp()
@@ -361,39 +432,37 @@ StringOperation firebolt::core::videooutput::VideoOutput::GetFollowsourceframera
 
 VideoResolutionSubscription firebolt::core::videooutput::VideoOutput::OnResolutionChanged(std::function<void(const VideoResolution&, bool)> listener)
 {
-    return VideoResolutionSubscription(m_impl->client->Subscribe("videooutput.onResolutionChanged", [listener](const std::string& value) {
-        // Note: The callback would need to parse the JSON string to VideoResolution
-        // For now, this is a placeholder - the actual parsing would happen through
-        // the VideoResolutionSubscription wrapper
-        VideoResolution result{0, 0};
+    return VideoResolutionSubscription(m_impl->client->Subscribe("videooutput.onResolutionChanged", [listener](const std::string& message) {
+        if (message.empty()) {
+            listener(VideoResolution{}, true);
+            return;
+        }
+        auto node = common::detail::ExtractPayload(message);
+        FireboltObject obj;
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
+        VideoResolution result;
+        result.read(obj);
         listener(result, false);
     }));
 }
 
-HdrCapabilitiesSubscription firebolt::core::videooutput::VideoOutput::OnHdcpChanged(std::function<void(const HdrCapabilities&, bool)> listener)
+HdcpTypeSubscription firebolt::core::videooutput::VideoOutput::OnHdcpChanged(std::function<void(const HdcpType&, bool)> listener)
 {
-    return HdrCapabilitiesSubscription(m_impl->client->Subscribe("videooutput.onHdcpChanged", [listener](const std::string& value) {
-        // Note: The callback would need to parse the JSON string to HdrCapabilities
-        // For now, this is a placeholder - the actual parsing would happen through
-        // the HdrCapabilitiesSubscription wrapper
-        HdrCapabilities result{false, false, false, false};
-        listener(result, false);
+    return HdcpTypeSubscription(m_impl->client->Subscribe("videooutput.onHdcpChanged", [listener](const std::string& message) {
+        if (message.empty()) {
+            listener(HdcpType::None, true);
+            return;
+        }
+        listener(HdcpTypeFromString(common::detail::ExtractStringPayload(message)), false);
     }));
 }
 
 IVideoOutput& GetVideoOutputHandle(core::FireboltClient& client)
 {
-    // Module manages its own instances, keyed by client pointer
-    static std::unordered_map<FireboltClient*, std::unique_ptr<VideoOutput>> instances;
-    static std::mutex mutex;
-    
-    std::lock_guard<std::mutex> lock(mutex);
-    auto it = instances.find(&client);
-    if (it == instances.end()) {
-        auto [newIt, _] = instances.emplace(&client, std::make_unique<VideoOutput>(client));
-        it = newIt;
-    }
-    return *it->second;
+    auto instance = client.GetInterface(typeid(IVideoOutput), [&client]() -> std::shared_ptr<void> {
+        return std::shared_ptr<VideoOutput>(std::make_shared<VideoOutput>(client));
+    });
+    return *static_cast<IVideoOutput*>(instance.get());
 }
 
 

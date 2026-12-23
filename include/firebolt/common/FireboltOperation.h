@@ -39,6 +39,14 @@ using OperationCallback = std::function<void(const std::string&)>;
  */
 using OperationErrorCallback = std::function<void(const std::string&)>;
 
+namespace detail {
+// Holds the user callbacks so the completion dispatcher registered on the
+// operation state can reach them without capturing the wrapper. Complete
+// only in the .cpp; shared ownership keeps callbacks valid until the state
+// completes even if the wrapper is destroyed first.
+struct OperationCallbackBox;
+}
+
 /**
  * @brief Wrapper for a pending Firebolt request
  *
@@ -50,11 +58,10 @@ using OperationErrorCallback = std::function<void(const std::string&)>;
  */
 class FireboltOperation {
 public:
-    explicit FireboltOperation(std::shared_ptr<IOperationState> state)
-        : m_state(state) {
-    }
+    explicit FireboltOperation(std::shared_ptr<IOperationState> state);
 
-    ~FireboltOperation() = default;
+    // Out-of-line: CallbackBox is complete only in the .cpp.
+    ~FireboltOperation();
 
     // Disable copy
     FireboltOperation(const FireboltOperation&) = delete;
@@ -102,13 +109,15 @@ public:
 
     /**
      * @brief Registers a callback for async success
-     * @param callback Function to call when operation completes successfully with JSON-RPC response string
+     * @param callback Function to call when operation completes successfully with JSON-RPC response string.
+     *        Runs on an internal dispatcher thread, never on the transport thread.
      */
     void Then(OperationCallback callback);
 
     /**
      * @brief Registers a callback for async errors
-     * @param callback Function to call when operation fails with error message
+     * @param callback Function to call when operation fails with error message.
+     *        Runs on an internal dispatcher thread, never on the transport thread.
      */
     void OnError(OperationErrorCallback callback);
 
@@ -134,9 +143,12 @@ public:
 
 private:
     std::shared_ptr<IOperationState> m_state;
-    OperationCallback m_successCallback;
-    OperationErrorCallback m_errorCallback;
-    
+    std::shared_ptr<detail::OperationCallbackBox> m_callbacks;
+
+    // Delivers the stored response to a just-registered callback when the
+    // operation already completed before registration.
+    void InvokeIfCompleted();
+
     static std::string extractErrorMessage(const std::string& response);
 };
 

@@ -18,7 +18,7 @@
 
 #include "firebolt/common/operations/DoubleOperation.h"
 
-#include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/detail/Payload.h>
 
 namespace firebolt {
 namespace common {
@@ -29,14 +29,16 @@ struct DoubleOperation::Impl {
     explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
 
     double parseDouble(const std::string& json) const {
-        FireboltObject obj;
-        obj.fromString(json);
-        return obj.getDouble("value");
+        auto node = detail::ExtractPayload(json);
+        if (node.is_object() && node.contains("value")) {
+            return node["value"].get<double>();
+        }
+        return node.get<double>();
     }
 };
 
 DoubleOperation::DoubleOperation(FireboltOperation op)
-    : m_impl(std::make_unique<Impl>(std::move(op))) {
+    : m_impl(std::make_shared<Impl>(std::move(op))) {
 }
 
 DoubleOperation::~DoubleOperation() = default;
@@ -47,8 +49,9 @@ double DoubleOperation::Get(std::chrono::milliseconds timeout) {
 }
 
 void DoubleOperation::Then(std::function<void(double)> callback) {
-    m_impl->op.Then([callback, this](const std::string& json) {
-        double value = m_impl->parseDouble(json);
+    auto impl = m_impl;
+    m_impl->op.Then([callback, impl](const std::string& json) {
+        double value = impl->parseDouble(json);
         callback(value);
     });
 }

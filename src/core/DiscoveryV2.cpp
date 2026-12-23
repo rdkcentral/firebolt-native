@@ -28,10 +28,17 @@ namespace discovery {
 using common::FireboltObject;
 using common::BoolOperation;
 
+struct firebolt::core::discovery::DiscoveryV2::Impl {
+    core::FireboltClient* client;
+    explicit Impl(core::FireboltClient* c) : client(c) {}
+};
+
 firebolt::core::discovery::DiscoveryV2::DiscoveryV2(core::FireboltClient& client)
-    : Discovery(client)
+    : Discovery(client), m_impl(std::make_unique<Impl>(&client))
 {
 }
+
+firebolt::core::discovery::DiscoveryV2::~DiscoveryV2() = default;
 
 FireboltOperation firebolt::core::discovery::DiscoveryV2::Watched(const WatchedParams& params)
 {
@@ -42,10 +49,7 @@ FireboltOperation firebolt::core::discovery::DiscoveryV2::WatchedV2(const Watche
 {
     FireboltObject request;
     params.write(request);
-    // Access the client through the base class
-    // We need to access Discovery's Impl, but it's private
-    // For now, we'll call the base Watched method
-    return Discovery::Watched(params);
+    return m_impl->client->Send("discovery.watched", request.toString());
 }
 
 

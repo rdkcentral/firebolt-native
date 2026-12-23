@@ -19,9 +19,8 @@
 #include "firebolt/core/Accessibility.h"
 
 #include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/detail/Payload.h>
 #include <firebolt/common/subscriptions/BoolSubscription.h>
-#include <mutex>
-#include <unordered_map>
 
 namespace firebolt {
 namespace core {
@@ -29,6 +28,32 @@ namespace accessibility {
 
 using common::FireboltObject;
 using common::BoolSubscription;
+using common::BoolOperation;
+
+namespace {
+
+template <typename T>
+T ParseTypedPayload(const std::string& json) {
+    auto node = common::detail::ExtractPayload(json);
+    FireboltObject obj;
+    obj.fromString(node.is_discarded() ? "{}" : node.dump());
+    T value{};
+    value.read(obj);
+    return value;
+}
+
+bool ParseBoolPayload(const std::string& json) {
+    auto node = common::detail::ExtractPayload(json);
+    if (node.is_boolean()) {
+        return node.get<bool>();
+    }
+    if (node.is_object() && node.contains("value")) {
+        return node["value"].get<bool>();
+    }
+    return false;
+}
+
+} // namespace
 
 void ClosedCaptionsSettings::write(FireboltObject& object) const {
     object.set("enabled", enabled);
@@ -69,16 +94,12 @@ struct ClosedCaptionsSettingsOperation::Impl {
     explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
 
     ClosedCaptionsSettings parseSettings(const std::string& json) const {
-        FireboltObject obj;
-        obj.fromString(json);
-        ClosedCaptionsSettings settings;
-        settings.read(obj);
-        return settings;
+        return ParseTypedPayload<ClosedCaptionsSettings>(json);
     }
 };
 
 ClosedCaptionsSettingsOperation::ClosedCaptionsSettingsOperation(FireboltOperation op)
-    : m_impl(std::make_unique<Impl>(std::move(op))) {}
+    : m_impl(std::make_shared<Impl>(std::move(op))) {}
 
 ClosedCaptionsSettingsOperation::~ClosedCaptionsSettingsOperation() = default;
 
@@ -88,8 +109,9 @@ ClosedCaptionsSettings ClosedCaptionsSettingsOperation::Get(std::chrono::millise
 }
 
 void ClosedCaptionsSettingsOperation::Then(std::function<void(const ClosedCaptionsSettings&)> callback) {
-    m_impl->op.Then([callback, this](const std::string& json) {
-        ClosedCaptionsSettings settings = m_impl->parseSettings(json);
+    auto impl = m_impl;
+    m_impl->op.Then([callback, impl](const std::string& json) {
+        ClosedCaptionsSettings settings = impl->parseSettings(json);
         callback(settings);
     });
 }
@@ -105,16 +127,12 @@ struct VoiceGuidanceSettingsOperation::Impl {
     explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
 
     VoiceGuidanceSettings parseSettings(const std::string& json) const {
-        FireboltObject obj;
-        obj.fromString(json);
-        VoiceGuidanceSettings settings;
-        settings.read(obj);
-        return settings;
+        return ParseTypedPayload<VoiceGuidanceSettings>(json);
     }
 };
 
 VoiceGuidanceSettingsOperation::VoiceGuidanceSettingsOperation(FireboltOperation op)
-    : m_impl(std::make_unique<Impl>(std::move(op))) {}
+    : m_impl(std::make_shared<Impl>(std::move(op))) {}
 
 VoiceGuidanceSettingsOperation::~VoiceGuidanceSettingsOperation() = default;
 
@@ -124,8 +142,9 @@ VoiceGuidanceSettings VoiceGuidanceSettingsOperation::Get(std::chrono::milliseco
 }
 
 void VoiceGuidanceSettingsOperation::Then(std::function<void(const VoiceGuidanceSettings&)> callback) {
-    m_impl->op.Then([callback, this](const std::string& json) {
-        VoiceGuidanceSettings settings = m_impl->parseSettings(json);
+    auto impl = m_impl;
+    m_impl->op.Then([callback, impl](const std::string& json) {
+        VoiceGuidanceSettings settings = impl->parseSettings(json);
         callback(settings);
     });
 }
@@ -142,11 +161,7 @@ struct ClosedCaptionsSettingsSubscription::Impl {
     explicit Impl(FireboltSubscription sub) : subscription(std::move(sub)) {}
 
     ClosedCaptionsSettings parseSettings(const std::string& json) const {
-        ClosedCaptionsSettings result;
-        FireboltObject obj;
-        obj.fromString(json);
-        result.read(obj);
-        return result;
+        return ParseTypedPayload<ClosedCaptionsSettings>(json);
     }
 };
 
@@ -180,11 +195,7 @@ struct VoiceGuidanceSettingsSubscription::Impl {
     explicit Impl(FireboltSubscription sub) : subscription(std::move(sub)) {}
 
     VoiceGuidanceSettings parseSettings(const std::string& json) const {
-        VoiceGuidanceSettings result;
-        FireboltObject obj;
-        obj.fromString(json);
-        result.read(obj);
-        return result;
+        return ParseTypedPayload<VoiceGuidanceSettings>(json);
     }
 };
 
@@ -221,16 +232,16 @@ Accessibility::Accessibility(core::FireboltClient& client)
     : m_impl(std::make_unique<Impl>(&client)) {
 }
 
-FireboltOperation Accessibility::GetAudiodescription() {
-    return m_impl->client->Send("accessibility.audioDescription", "{}");
+BoolOperation Accessibility::GetAudiodescription() {
+    return BoolOperation(m_impl->client->Send("accessibility.audioDescription", "{}"));
 }
 
 ClosedCaptionsSettingsOperation Accessibility::GetClosedcaptionssettings() {
     return ClosedCaptionsSettingsOperation(m_impl->client->Send("accessibility.closedCaptionsSettings", "{}"));
 }
 
-FireboltOperation Accessibility::GetHighcontrastui() {
-    return m_impl->client->Send("accessibility.highContrastUI", "{}");
+BoolOperation Accessibility::GetHighcontrastui() {
+    return BoolOperation(m_impl->client->Send("accessibility.highContrastUI", "{}"));
 }
 
 VoiceGuidanceSettingsOperation Accessibility::GetVoiceguidancesettings() {
@@ -238,50 +249,51 @@ VoiceGuidanceSettingsOperation Accessibility::GetVoiceguidancesettings() {
 }
 
 BoolSubscription Accessibility::OnAudioDescriptionChanged(std::function<void(bool, bool)> listener) {
-    return BoolSubscription(m_impl->client->Subscribe("accessibility.onAudioDescriptionChanged", [listener](const std::string& value) {
-        listener(false, false);
+    return BoolSubscription(m_impl->client->Subscribe("accessibility.onAudioDescriptionChanged", [listener](const std::string& message) {
+        if (message.empty()) {
+            listener(false, true);
+            return;
+        }
+        listener(ParseBoolPayload(message), false);
     }));
 }
 
 ClosedCaptionsSettingsSubscription Accessibility::OnClosedCaptionsSettingsChanged(std::function<void(const ClosedCaptionsSettings&, bool)> listener) {
-    return ClosedCaptionsSettingsSubscription(m_impl->client->Subscribe("accessibility.onClosedCaptionsSettingsChanged", [listener](const std::string& responseJson) {
-        // Note: The callback would need to parse the JSON string to ClosedCaptionsSettings
-        // For now, this is a placeholder - the actual parsing would happen through
-        // the ClosedCaptionsSettingsSubscription wrapper
-        ClosedCaptionsSettings result{};
-        listener(result, false);
+    return ClosedCaptionsSettingsSubscription(m_impl->client->Subscribe("accessibility.onClosedCaptionsSettingsChanged", [listener](const std::string& message) {
+        if (message.empty()) {
+            listener(ClosedCaptionsSettings{}, true);
+            return;
+        }
+        listener(ParseTypedPayload<ClosedCaptionsSettings>(message), false);
     }));
 }
 
 BoolSubscription Accessibility::OnHighContrastUIChanged(std::function<void(bool, bool)> listener) {
-    return BoolSubscription(m_impl->client->Subscribe("accessibility.onHighContrastUIChanged", [listener](const std::string& value) {
-        listener(false, false);
+    return BoolSubscription(m_impl->client->Subscribe("accessibility.onHighContrastUIChanged", [listener](const std::string& message) {
+        if (message.empty()) {
+            listener(false, true);
+            return;
+        }
+        listener(ParseBoolPayload(message), false);
     }));
 }
 
 VoiceGuidanceSettingsSubscription Accessibility::OnVoiceGuidanceSettingsChanged(std::function<void(const VoiceGuidanceSettings&, bool)> listener) {
-    return VoiceGuidanceSettingsSubscription(m_impl->client->Subscribe("accessibility.onVoiceGuidanceSettingsChanged", [listener](const std::string& responseJson) {
-        // Note: The callback would need to parse the JSON string to VoiceGuidanceSettings
-        // For now, this is a placeholder - the actual parsing would happen through
-        // the VoiceGuidanceSettingsSubscription wrapper
-        VoiceGuidanceSettings result{};
-        listener(result, false);
+    return VoiceGuidanceSettingsSubscription(m_impl->client->Subscribe("accessibility.onVoiceGuidanceSettingsChanged", [listener](const std::string& message) {
+        if (message.empty()) {
+            listener(VoiceGuidanceSettings{}, true);
+            return;
+        }
+        listener(ParseTypedPayload<VoiceGuidanceSettings>(message), false);
     }));
 }
 
 IAccessibility& GetAccessibilityHandle(core::FireboltClient& client)
 {
-    // Module manages its own instances, keyed by client pointer
-    static std::unordered_map<FireboltClient*, std::unique_ptr<Accessibility>> instances;
-    static std::mutex mutex;
-    
-    std::lock_guard<std::mutex> lock(mutex);
-    auto it = instances.find(&client);
-    if (it == instances.end()) {
-        auto [newIt, _] = instances.emplace(&client, std::make_unique<Accessibility>(client));
-        it = newIt;
-    }
-    return *it->second;
+    auto instance = client.GetInterface(typeid(IAccessibility), [&client]() -> std::shared_ptr<void> {
+        return std::shared_ptr<Accessibility>(std::make_shared<Accessibility>(client));
+    });
+    return *static_cast<IAccessibility*>(instance.get());
 }
 
 

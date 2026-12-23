@@ -1,12 +1,14 @@
-# Core Generation Mapping
+# Native Surface Generation Mapping
 
-Normative mapping from `openspec/specs/api/core/<module>/spec.md` YAML
-frontmatter to the C++ surface in `include/firebolt/core/` + `src/core/`.
-This document is the authoritative field-by-field translation used by the
-LLM-driven generator (`unified-client-llm-generation`). Where it disagrees
-with `scripts/generate_headers.py`, **this document wins** — the Python
-generator produced the legacy `FireboltModel`/`FireboltOperation<T>` API
-and is being retired.
+Normative mapping from `openspec/specs/api/<surface>/<module>/spec.md` YAML
+frontmatter to the C++ surface. `<surface>` is `core` or `extension`; it
+selects the namespace (`firebolt::<surface>::<module>`), the spec path
+(`api/<surface>/<module>`), and the output paths described in §2. This
+document is the authoritative field-by-field translation used by the
+LLM-driven generator (`generate-module` skill). The retired Python
+generator (`scripts/generate_headers.py`) produced the legacy
+`FireboltModel`/`FireboltOperation<T>` API; **this document wins** over any
+of its remaining output.
 
 Read `_meta/common` first (Pimpl, doc rules, ABI). Read `patterns.md` for
 shapes. This file defines *what each frontmatter field becomes*.
@@ -61,11 +63,16 @@ Field shapes inside `params`, `properties`, `payload`, and `types[].properties`:
 
 ## 2. Module Skeleton
 
-Every module produces, in `firebolt::core::<module_lower>`:
+Every module produces, in `firebolt::<surface>::<module_lower>`:
+
+| Surface | Header | Implementation |
+|---------|--------|----------------|
+| `core` | `include/firebolt/core/<Module>.h` | `src/core/<Module>.cpp` |
+| `extension` | `include/firebolt/extension/<module>/<Module>.h` | `src/extension/<module>/<Module>.cpp` |
 
 ```cpp
-// include/firebolt/core/<Module>.h
-namespace firebolt { namespace core { namespace <module> {
+// include/firebolt/<surface-path>/<Module>.h
+namespace firebolt { namespace <surface> { namespace <module> {
 
 // 1. Module-local types (structs get write/read; enums get helpers)
 struct <Type> { ...fields...; void write(FireboltObject&) const; void read(const FireboltObject&); };
@@ -231,8 +238,8 @@ JSON payload via `FireboltObject` + the struct's `read()`.
 
 ## 10. Legacy Generator Divergences (do NOT replicate)
 
-`scripts/generate_headers.py` output differs from current conventions.
-When they conflict, current headers + this document win:
+The retired Python header generator's output differed from current
+conventions. Current headers + this document are authoritative:
 
 | Python generated | Current convention |
 |---|---|

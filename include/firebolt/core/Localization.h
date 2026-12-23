@@ -30,6 +30,7 @@
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
 #include <firebolt/common/operations/StringOperation.h>
+#include <firebolt/common/operations/StringArrayOperation.h>
 #include <firebolt/common/subscriptions/StringArraySubscription.h>
 #include <firebolt/common/subscriptions/StringSubscription.h>
 
@@ -41,6 +42,7 @@ using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
 using common::StringOperation;
+using common::StringArrayOperation;
 
 // Primitive type definition
 using FireboltString = std::string;
@@ -53,7 +55,7 @@ public:
 
     virtual StringOperation GetCountry() = 0;
 
-    virtual FireboltOperation GetPreferredaudiolanguages() = 0;
+    virtual StringArrayOperation GetPreferredaudiolanguages() = 0;
 
     virtual StringOperation GetPresentationlanguage() = 0;
 
@@ -65,7 +67,7 @@ public:
 
     virtual StringSubscription OnPresentationLanguageChanged(std::function<void(const std::string&, bool)> listener) = 0;
 
-    virtual FireboltSubscription OnTimeZoneChanged(std::function<void(const std::string&, bool cancelled)> listener) = 0;
+    virtual StringSubscription OnTimeZoneChanged(std::function<void(const std::string&, bool)> listener) = 0;
 
 };
 
@@ -78,7 +80,7 @@ public:
 
     StringOperation GetCountry() override;
 
-    FireboltOperation GetPreferredaudiolanguages() override;
+    StringArrayOperation GetPreferredaudiolanguages() override;
 
     StringOperation GetPresentationlanguage() override;
 
@@ -90,7 +92,7 @@ public:
 
     StringSubscription OnPresentationLanguageChanged(std::function<void(const std::string&, bool)> listener) override;
 
-    FireboltSubscription OnTimeZoneChanged(std::function<void(const std::string&, bool cancelled)> listener) override;
+    StringSubscription OnTimeZoneChanged(std::function<void(const std::string&, bool)> listener) override;
 
 private:
     struct Impl;

@@ -33,14 +33,21 @@ target_link_libraries(your_target PRIVATE
 
 ## Extension APIs Setup
 
-For extension modules (NRDP, Larboard), link against the extension library:
+Each extension module (NRDP, Larboard) builds as its own shared library,
+`libfirebolt-<module>`, and is opt-in at configure time:
+
+```bash
+cmake -B build -DFIREBOLT_BUILD_NRDP=ON -DFIREBOLT_BUILD_LARBOARD=ON
+```
+
+Link against the per-module library/libraries you need:
 
 ```cmake
 # In your project's CMakeLists.txt
-# Add extension library
 target_link_libraries(your_target PRIVATE
     ...core libraries...
-    /path/to/firebolt-native/build/src/extension/${CMAKE_SHARED_LIBRARY_PREFIX}firebolt-extensions${CMAKE_SHARED_LIBRARY_SUFFIX}
+    /path/to/firebolt-native/build/src/extension/nrdp/${CMAKE_SHARED_LIBRARY_PREFIX}firebolt-nrdp${CMAKE_SHARED_LIBRARY_SUFFIX}
+    /path/to/firebolt-native/build/src/extension/larboard/${CMAKE_SHARED_LIBRARY_PREFIX}firebolt-larboard${CMAKE_SHARED_LIBRARY_SUFFIX}
 )
 ```
 
@@ -115,8 +122,8 @@ auto& metrics = GetMetricsHandle(client);
 For extension modules, use the handle function pattern:
 
 ```cpp
-#include "firebolt/extension/NRDP/nrdp.h"
-#include "firebolt/extension/Larboard/larboard.h"
+#include "firebolt/extension/nrdp/NRDP.h"
+#include "firebolt/extension/larboard/Larboard.h"
 
 using namespace firebolt::extension::nrdp;
 using namespace firebolt::extension::larboard;
@@ -132,21 +139,19 @@ auto& larboard = GetLarboardHandle(client);
 
 **Async:**
 ```cpp
-device.Uid().Then([](const firebolt::common::FireboltResult<std::string>& result) {
-    if (result.IsSuccess()) {
-        std::string uid = result.Value();
-        // Use uid
-    }
+auto op = device.Uid();
+op.Then([](const std::string& uid) {
+    // Use uid
+});
+op.OnError([](const std::string& error) {
+    // Handle error
 });
 ```
 
 **Sync:**
 ```cpp
-auto result = device.Uid().Get(std::chrono::milliseconds(5000));
-if (result.IsSuccess()) {
-    std::string uid = result.Value();
-    // Use uid
-}
+auto uid = device.Uid().Get(std::chrono::milliseconds(5000));
+// uid is std::string
 ```
 
 ### Event Subscriptions

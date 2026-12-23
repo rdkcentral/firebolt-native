@@ -50,6 +50,7 @@ bool OperationState::IsCompleted() const {
 }
 
 bool OperationState::Cancel() {
+    std::function<void()> onCancel;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         if (m_completed.load()) {
@@ -57,9 +58,21 @@ bool OperationState::Cancel() {
         }
         m_cancelled = true;
         m_completed = true;
+        onCancel = m_onCancel;
     }
     m_cv.notify_all();
+
+    // Invoked outside the lock: the hook erases the operation from the
+    // client's pending-request map and must not re-enter under m_mutex.
+    if (onCancel) {
+        onCancel();
+    }
     return true;
+}
+
+void OperationState::SetCancelCallback(std::function<void()> callback) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_onCancel = std::move(callback);
 }
 
 uint64_t OperationState::GetRequestId() const {
@@ -86,7 +99,10 @@ void OperationState::Complete(const std::string& response) {
     std::function<void(const std::string&)> callback;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        if (m_cancelled.load()) {
+        // Single terminal transition: a second Complete (e.g. a send failure
+        // reported after the response was already delivered inline) must not
+        // re-run the callback.
+        if (m_completed.load() || m_cancelled.load()) {
             return;
         }
         m_response = response;

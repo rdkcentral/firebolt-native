@@ -18,7 +18,7 @@
 
 #include "firebolt/common/operations/BoolOperation.h"
 
-#include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/detail/Payload.h>
 
 namespace firebolt {
 namespace common {
@@ -29,14 +29,16 @@ struct BoolOperation::Impl {
     explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
 
     bool parseBool(const std::string& json) const {
-        FireboltObject obj;
-        obj.fromString(json);
-        return obj.getBool("value");
+        auto node = detail::ExtractPayload(json);
+        if (node.is_object() && node.contains("value")) {
+            return node["value"].get<bool>();
+        }
+        return node.get<bool>();
     }
 };
 
 BoolOperation::BoolOperation(FireboltOperation op)
-    : m_impl(std::make_unique<Impl>(std::move(op))) {
+    : m_impl(std::make_shared<Impl>(std::move(op))) {
 }
 
 BoolOperation::~BoolOperation() = default;
@@ -47,8 +49,9 @@ bool BoolOperation::Get(std::chrono::milliseconds timeout) {
 }
 
 void BoolOperation::Then(std::function<void(bool)> callback) {
-    m_impl->op.Then([callback, this](const std::string& json) {
-        bool enabled = m_impl->parseBool(json);
+    auto impl = m_impl;
+    m_impl->op.Then([callback, impl](const std::string& json) {
+        bool enabled = impl->parseBool(json);
         callback(enabled);
     });
 }

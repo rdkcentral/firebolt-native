@@ -19,8 +19,7 @@
 #include "firebolt/core/Advertising.h"
 
 #include <firebolt/common/FireboltObject.h>
-#include <mutex>
-#include <unordered_map>
+#include <firebolt/common/detail/Payload.h>
 
 namespace firebolt {
 namespace core {
@@ -84,15 +83,16 @@ struct AdvertisingIdOperation::Impl {
 
     AdvertisingId parseAdvertisingId(const std::string& json) const {
         AdvertisingId result;
+        auto node = common::detail::ExtractPayload(json);
         FireboltObject obj;
-        obj.fromString(json);
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
         result.read(obj);
         return result;
     }
 };
 
 AdvertisingIdOperation::AdvertisingIdOperation(FireboltOperation op)
-    : m_impl(std::make_unique<Impl>(std::move(op))) {
+    : m_impl(std::make_shared<Impl>(std::move(op))) {
 }
 
 AdvertisingIdOperation::~AdvertisingIdOperation() = default;
@@ -103,8 +103,9 @@ AdvertisingId AdvertisingIdOperation::Get(std::chrono::milliseconds timeout) {
 }
 
 void AdvertisingIdOperation::Then(std::function<void(const AdvertisingId&)> callback) {
-    m_impl->op.Then([callback, this](const std::string& json) {
-        AdvertisingId result = m_impl->parseAdvertisingId(json);
+    auto impl = m_impl;
+    m_impl->op.Then([callback, impl](const std::string& json) {
+        AdvertisingId result = impl->parseAdvertisingId(json);
         callback(result);
     });
 }
@@ -125,17 +126,10 @@ AdvertisingIdOperation Advertising::Advertisingid() {
 
 IAdvertising& GetAdvertisingHandle(core::FireboltClient& client)
 {
-    // Module manages its own instances, keyed by client pointer
-    static std::unordered_map<FireboltClient*, std::unique_ptr<Advertising>> instances;
-    static std::mutex mutex;
-    
-    std::lock_guard<std::mutex> lock(mutex);
-    auto it = instances.find(&client);
-    if (it == instances.end()) {
-        auto [newIt, _] = instances.emplace(&client, std::make_unique<Advertising>(client));
-        it = newIt;
-    }
-    return *it->second;
+    auto instance = client.GetInterface(typeid(IAdvertising), [&client]() -> std::shared_ptr<void> {
+        return std::shared_ptr<Advertising>(std::make_shared<Advertising>(client));
+    });
+    return *static_cast<IAdvertising*>(instance.get());
 }
 
 

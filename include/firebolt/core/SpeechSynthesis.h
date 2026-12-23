@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -115,21 +116,65 @@ struct UtteranceEventPayload {
 };
 
 
+
+// Custom operation for the voices list
+class VoicesOperation {
+public:
+    explicit VoicesOperation(FireboltOperation op);
+    ~VoicesOperation();
+
+    VoicesOperation(const VoicesOperation&) = delete;
+    VoicesOperation& operator=(const VoicesOperation&) = delete;
+
+    VoicesOperation(VoicesOperation&&) noexcept = default;
+    VoicesOperation& operator=(VoicesOperation&&) noexcept = default;
+
+    std::vector<Voice> Get(std::chrono::milliseconds timeout = std::chrono::milliseconds(5000));
+    void Then(std::function<void(const std::vector<Voice>&)> callback);
+    void OnError(std::function<void(const std::string&)> callback);
+
+private:
+    struct Impl;
+    std::shared_ptr<Impl> m_impl;
+};
+
+// Typed subscription wrapper for utterance events
+class UtteranceEventPayloadSubscription {
+public:
+    explicit UtteranceEventPayloadSubscription(FireboltSubscription subscription);
+    ~UtteranceEventPayloadSubscription();
+
+    UtteranceEventPayloadSubscription(const UtteranceEventPayloadSubscription&) = delete;
+    UtteranceEventPayloadSubscription& operator=(const UtteranceEventPayloadSubscription&) = delete;
+
+    UtteranceEventPayloadSubscription(UtteranceEventPayloadSubscription&&) noexcept = default;
+    UtteranceEventPayloadSubscription& operator=(UtteranceEventPayloadSubscription&&) noexcept = default;
+
+    bool IsValid() const;
+    bool IsActive() const;
+    bool Unsubscribe();
+    void OnEvent(std::function<void(const UtteranceEventPayload&, bool)> callback);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
+};
+
 class ISpeechSynthesis {
 public:
     virtual ~ISpeechSynthesis() = default;
 
-    virtual FireboltOperation Voices() = 0;
+    virtual VoicesOperation Voices() = 0;
 
     virtual UInt64Operation Speak(const SpeakParams& params) = 0;
 
-    virtual BoolOperation Cancel(uint64_t utteranceId) = 0;
+    virtual FireboltOperation Cancel(uint64_t utteranceId) = 0;
 
-    virtual BoolOperation Pause(uint64_t utteranceId) = 0;
+    virtual FireboltOperation Pause(uint64_t utteranceId) = 0;
 
-    virtual BoolOperation Resume(uint64_t utteranceId) = 0;
+    virtual FireboltOperation Resume(uint64_t utteranceId) = 0;
 
-    virtual FireboltSubscription OnUtteranceEvent(std::function<void(const std::string&, bool cancelled)> listener) = 0;
+    virtual UtteranceEventPayloadSubscription OnUtteranceEvent(std::function<void(const UtteranceEventPayload&, bool)> listener) = 0;
 
 };
 
@@ -140,17 +185,17 @@ public:
 
     ~SpeechSynthesis();
 
-    FireboltOperation Voices();
+    VoicesOperation Voices();
 
     UInt64Operation Speak(const SpeakParams& params);
 
-    BoolOperation Cancel(uint64_t utteranceId);
+    FireboltOperation Cancel(uint64_t utteranceId);
 
-    BoolOperation Pause(uint64_t utteranceId);
+    FireboltOperation Pause(uint64_t utteranceId);
 
-    BoolOperation Resume(uint64_t utteranceId);
+    FireboltOperation Resume(uint64_t utteranceId);
 
-    FireboltSubscription OnUtteranceEvent(std::function<void(const std::string&, bool cancelled)> listener) override;
+    UtteranceEventPayloadSubscription OnUtteranceEvent(std::function<void(const UtteranceEventPayload&, bool)> listener) override;
 
 private:
     struct Impl;

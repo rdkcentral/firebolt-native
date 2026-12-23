@@ -67,6 +67,7 @@ public:
     /**
      * @brief Registers a callback for event notifications with typed bool data
      * @param callback Function to call when event fires with bool value and cancelled status
+     *        Runs on an internal dispatcher thread, never on the transport thread.
      */
     void OnEvent(std::function<void(bool, bool cancelled)> callback);
 

@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -53,11 +54,33 @@ struct MemoryUsage {
 };
 
 
+
+// Custom operation for MemoryUsage
+class MemoryUsageOperation {
+public:
+    explicit MemoryUsageOperation(FireboltOperation op);
+    ~MemoryUsageOperation();
+
+    MemoryUsageOperation(const MemoryUsageOperation&) = delete;
+    MemoryUsageOperation& operator=(const MemoryUsageOperation&) = delete;
+
+    MemoryUsageOperation(MemoryUsageOperation&&) noexcept = default;
+    MemoryUsageOperation& operator=(MemoryUsageOperation&&) noexcept = default;
+
+    MemoryUsage Get(std::chrono::milliseconds timeout = std::chrono::milliseconds(5000));
+    void Then(std::function<void(const MemoryUsage&)> callback);
+    void OnError(std::function<void(const std::string&)> callback);
+
+private:
+    struct Impl;
+    std::shared_ptr<Impl> m_impl;
+};
+
 class IStats {
 public:
     virtual ~IStats() = default;
 
-    virtual FireboltOperation GetMemoryusage() = 0;
+    virtual MemoryUsageOperation GetMemoryusage() = 0;
 
 };
 
@@ -68,7 +91,7 @@ public:
 
     ~Stats();
 
-    FireboltOperation GetMemoryusage() override;
+    MemoryUsageOperation GetMemoryusage() override;
 
 private:
     struct Impl;

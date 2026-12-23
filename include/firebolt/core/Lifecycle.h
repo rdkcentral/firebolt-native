@@ -69,7 +69,7 @@ public:
 
 private:
     struct Impl;
-    std::unique_ptr<Impl> m_impl;
+    std::shared_ptr<Impl> m_impl;
 };
 
 class ILifecycle
@@ -85,15 +85,15 @@ class Lifecycle final : public ILifecycle
 {
 public:
     explicit Lifecycle(core::FireboltClient& client);
-    ~Lifecycle() = default;
+    ~Lifecycle();
 
     // Disable copy
     Lifecycle(const Lifecycle&) = delete;
     Lifecycle& operator=(const Lifecycle&) = delete;
 
     // Enable move
-    Lifecycle(Lifecycle&&) noexcept = default;
-    Lifecycle& operator=(Lifecycle&&) noexcept = default;
+    Lifecycle(Lifecycle&&) noexcept;
+    Lifecycle& operator=(Lifecycle&&) noexcept;
 
     LifecycleStateOperation GetLifecycleState() override;
     FireboltSubscription OnStateChanged(std::function<void(const LifecycleState&)> listener) override;

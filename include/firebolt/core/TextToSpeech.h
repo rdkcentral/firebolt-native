@@ -146,21 +146,103 @@ struct ListVoicesParams {
 };
 
 
+
+// Custom operation types for struct results
+class SpeakResultOperation {
+public:
+    explicit SpeakResultOperation(FireboltOperation op);
+    ~SpeakResultOperation();
+
+    SpeakResultOperation(const SpeakResultOperation&) = delete;
+    SpeakResultOperation& operator=(const SpeakResultOperation&) = delete;
+
+    SpeakResultOperation(SpeakResultOperation&&) noexcept = default;
+    SpeakResultOperation& operator=(SpeakResultOperation&&) noexcept = default;
+
+    SpeakResult Get(std::chrono::milliseconds timeout = std::chrono::milliseconds(5000));
+    void Then(std::function<void(const SpeakResult&)> callback);
+    void OnError(std::function<void(const std::string&)> callback);
+
+private:
+    struct Impl;
+    std::shared_ptr<Impl> m_impl;
+};
+
+class StatusResultOperation {
+public:
+    explicit StatusResultOperation(FireboltOperation op);
+    ~StatusResultOperation();
+
+    StatusResultOperation(const StatusResultOperation&) = delete;
+    StatusResultOperation& operator=(const StatusResultOperation&) = delete;
+
+    StatusResultOperation(StatusResultOperation&&) noexcept = default;
+    StatusResultOperation& operator=(StatusResultOperation&&) noexcept = default;
+
+    StatusResult Get(std::chrono::milliseconds timeout = std::chrono::milliseconds(5000));
+    void Then(std::function<void(const StatusResult&)> callback);
+    void OnError(std::function<void(const std::string&)> callback);
+
+private:
+    struct Impl;
+    std::shared_ptr<Impl> m_impl;
+};
+
+class SpeechStateResultOperation {
+public:
+    explicit SpeechStateResultOperation(FireboltOperation op);
+    ~SpeechStateResultOperation();
+
+    SpeechStateResultOperation(const SpeechStateResultOperation&) = delete;
+    SpeechStateResultOperation& operator=(const SpeechStateResultOperation&) = delete;
+
+    SpeechStateResultOperation(SpeechStateResultOperation&&) noexcept = default;
+    SpeechStateResultOperation& operator=(SpeechStateResultOperation&&) noexcept = default;
+
+    SpeechStateResult Get(std::chrono::milliseconds timeout = std::chrono::milliseconds(5000));
+    void Then(std::function<void(const SpeechStateResult&)> callback);
+    void OnError(std::function<void(const std::string&)> callback);
+
+private:
+    struct Impl;
+    std::shared_ptr<Impl> m_impl;
+};
+
+class VoicesResultOperation {
+public:
+    explicit VoicesResultOperation(FireboltOperation op);
+    ~VoicesResultOperation();
+
+    VoicesResultOperation(const VoicesResultOperation&) = delete;
+    VoicesResultOperation& operator=(const VoicesResultOperation&) = delete;
+
+    VoicesResultOperation(VoicesResultOperation&&) noexcept = default;
+    VoicesResultOperation& operator=(VoicesResultOperation&&) noexcept = default;
+
+    VoicesResult Get(std::chrono::milliseconds timeout = std::chrono::milliseconds(5000));
+    void Then(std::function<void(const VoicesResult&)> callback);
+    void OnError(std::function<void(const std::string&)> callback);
+
+private:
+    struct Impl;
+    std::shared_ptr<Impl> m_impl;
+};
+
 class ITextToSpeech {
 public:
     virtual ~ITextToSpeech() = default;
 
-    virtual FireboltOperation Speak(std::string text) = 0;
+    virtual SpeakResultOperation Speak(std::string text) = 0;
 
-    virtual FireboltOperation Pause(uint64_t speechid) = 0;
+    virtual StatusResultOperation Pause(uint64_t speechid) = 0;
 
-    virtual FireboltOperation Resume(uint64_t speechid) = 0;
+    virtual StatusResultOperation Resume(uint64_t speechid) = 0;
 
-    virtual FireboltOperation Cancel(uint64_t speechid) = 0;
+    virtual StatusResultOperation Cancel(uint64_t speechid) = 0;
 
-    virtual FireboltOperation Getspeechstate(uint64_t speechid) = 0;
+    virtual SpeechStateResultOperation Getspeechstate(uint64_t speechid) = 0;
 
-    virtual FireboltOperation Listvoices(std::optional<std::string> language = std::nullopt) = 0;
+    virtual VoicesResultOperation Listvoices(std::optional<std::string> language = std::nullopt) = 0;
 
     virtual UInt64Subscription OnWillSpeak(std::function<void(uint64_t, bool)> listener) = 0;
 
@@ -187,17 +269,17 @@ public:
 
     ~TextToSpeech();
 
-    FireboltOperation Speak(std::string text);
+    SpeakResultOperation Speak(std::string text);
 
-    FireboltOperation Pause(uint64_t speechid);
+    StatusResultOperation Pause(uint64_t speechid);
 
-    FireboltOperation Resume(uint64_t speechid);
+    StatusResultOperation Resume(uint64_t speechid);
 
-    FireboltOperation Cancel(uint64_t speechid);
+    StatusResultOperation Cancel(uint64_t speechid);
 
-    FireboltOperation Getspeechstate(uint64_t speechid);
+    SpeechStateResultOperation Getspeechstate(uint64_t speechid);
 
-    FireboltOperation Listvoices(std::optional<std::string> language = std::nullopt);
+    VoicesResultOperation Listvoices(std::optional<std::string> language = std::nullopt);
 
     UInt64Subscription OnWillSpeak(std::function<void(uint64_t, bool)> listener) override;
 

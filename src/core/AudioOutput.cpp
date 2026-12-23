@@ -19,11 +19,11 @@
 #include "firebolt/core/AudioOutput.h"
 
 #include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/detail/Payload.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/operations/BoolOperation.h>
+#include <firebolt/common/operations/StringArrayOperation.h>
 #include <firebolt/common/subscriptions/BoolSubscription.h>
-#include <mutex>
-#include <unordered_map>
 
 namespace firebolt {
 namespace core {
@@ -32,6 +32,7 @@ namespace audiooutput {
 using common::FireboltObject;
 using common::FireboltOperation;
 using common::BoolOperation;
+using common::StringArrayOperation;
 using common::FireboltSubscription;
 using common::BoolSubscription;
 
@@ -86,9 +87,9 @@ firebolt::core::audiooutput::AudioOutput::AudioOutput(core::FireboltClient& clie
 
 firebolt::core::audiooutput::AudioOutput::~AudioOutput() = default;
 
-FireboltOperation firebolt::core::audiooutput::AudioOutput::GetConnectedports()
+StringArrayOperation firebolt::core::audiooutput::AudioOutput::GetConnectedports()
 {
-    return m_impl->client->Send("audiooutput.connectedPorts", "{}");
+    return StringArrayOperation(m_impl->client->Send("audiooutput.connectedPorts", "{}"));
 }
 
 BoolOperation firebolt::core::audiooutput::AudioOutput::GetPassthrough()
@@ -98,38 +99,32 @@ BoolOperation firebolt::core::audiooutput::AudioOutput::GetPassthrough()
 
 StringArraySubscription firebolt::core::audiooutput::AudioOutput::OnConnectedPortsChanged(std::function<void(const std::vector<std::string>&, bool)> listener)
 {
-    return StringArraySubscription(m_impl->client->Subscribe("audiooutput.onConnectedPortsChanged", [listener](const std::string& value) {
-        // Note: The callback would need to parse the JSON string to vector of strings
-        // For now, this is a placeholder - the actual parsing would happen through
-        // the StringArraySubscription wrapper
-        std::vector<std::string> empty;
-        listener(empty, false);
+    return StringArraySubscription(m_impl->client->Subscribe("audiooutput.onConnectedPortsChanged", [listener](const std::string& message) {
+        if (message.empty()) {
+            listener({}, true);
+            return;
+        }
+        listener(common::detail::ExtractStringVectorPayload(message), false);
     }));
 }
 
 BoolSubscription firebolt::core::audiooutput::AudioOutput::OnPassthroughChanged(std::function<void(bool, bool)> listener)
 {
-    return BoolSubscription(m_impl->client->Subscribe("audiooutput.onPassthroughChanged", [listener](const std::string& value) {
-        // Note: The callback would need to parse the JSON string to bool
-        // For now, this is a placeholder - the actual parsing would happen through
-        // the BoolSubscription wrapper
-        listener(false, false);
+    return BoolSubscription(m_impl->client->Subscribe("audiooutput.onPassthroughChanged", [listener](const std::string& message) {
+        if (message.empty()) {
+            listener(false, true);
+            return;
+        }
+        listener(common::detail::ExtractBoolPayload(message), false);
     }));
 }
 
 IAudioOutput& GetAudioOutputHandle(core::FireboltClient& client)
 {
-    // Module manages its own instances, keyed by client pointer
-    static std::unordered_map<FireboltClient*, std::unique_ptr<AudioOutput>> instances;
-    static std::mutex mutex;
-    
-    std::lock_guard<std::mutex> lock(mutex);
-    auto it = instances.find(&client);
-    if (it == instances.end()) {
-        auto [newIt, _] = instances.emplace(&client, std::make_unique<AudioOutput>(client));
-        it = newIt;
-    }
-    return *it->second;
+    auto instance = client.GetInterface(typeid(IAudioOutput), [&client]() -> std::shared_ptr<void> {
+        return std::shared_ptr<AudioOutput>(std::make_shared<AudioOutput>(client));
+    });
+    return *static_cast<IAudioOutput*>(instance.get());
 }
 
 

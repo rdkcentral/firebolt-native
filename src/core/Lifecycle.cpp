@@ -19,8 +19,7 @@
 #include "firebolt/core/Lifecycle.h"
 
 #include <firebolt/common/FireboltObject.h>
-#include <mutex>
-#include <unordered_map>
+#include <firebolt/common/detail/Payload.h>
 
 namespace firebolt
 {
@@ -46,16 +45,17 @@ struct LifecycleStateOperation::Impl {
     explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
 
     LifecycleState parseLifecycleState(const std::string& json) const {
-        LifecycleState result;
+        auto node = common::detail::ExtractPayload(json);
         FireboltObject obj;
-        obj.fromString(json);
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
+        LifecycleState result;
         result.read(obj);
         return result;
     }
 };
 
 LifecycleStateOperation::LifecycleStateOperation(FireboltOperation op)
-    : m_impl(std::make_unique<Impl>(std::move(op))) {
+    : m_impl(std::make_shared<Impl>(std::move(op))) {
 }
 
 LifecycleStateOperation::~LifecycleStateOperation() = default;
@@ -66,8 +66,9 @@ LifecycleState LifecycleStateOperation::Get(std::chrono::milliseconds timeout) {
 }
 
 void LifecycleStateOperation::Then(std::function<void(const LifecycleState&)> callback) {
-    m_impl->op.Then([callback, this](const std::string& json) {
-        LifecycleState result = m_impl->parseLifecycleState(json);
+    auto impl = m_impl;
+    m_impl->op.Then([callback, impl](const std::string& json) {
+        LifecycleState result = impl->parseLifecycleState(json);
         callback(result);
     });
 }
@@ -82,33 +83,33 @@ Lifecycle::Lifecycle(core::FireboltClient& client)
     : m_impl(std::make_unique<Impl>(&client)) {
 }
 
+Lifecycle::~Lifecycle() = default;
+Lifecycle::Lifecycle(Lifecycle&&) noexcept = default;
+Lifecycle& Lifecycle::operator=(Lifecycle&&) noexcept = default;
+
 LifecycleStateOperation Lifecycle::GetLifecycleState() {
     return LifecycleStateOperation(m_impl->client->Send("lifecycle.state", "{}"));
 }
 
 FireboltSubscription Lifecycle::OnStateChanged(std::function<void(const LifecycleState&)> listener) {
-    return m_impl->client->Subscribe("lifecycle.onStateChanged", [listener](const std::string& responseJson) {
-        // Parse JSON string to LifecycleState
-        LifecycleState result;
+    return m_impl->client->Subscribe("lifecycle.onStateChanged", [listener](const std::string& message) {
+        if (message.empty()) {
+            return; // platform-initiated cancellation; legacy surface has no cancelled flag
+        }
+        auto node = common::detail::ExtractPayload(message);
         FireboltObject obj;
-        obj.fromString(responseJson);
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
+        LifecycleState result;
         result.read(obj);
         listener(result);
     });
 }
 
 ILifecycle& LifecycleInterfaceImpl(core::FireboltClient& client) {
-    // Module manages its own instances, keyed by client pointer
-    static std::unordered_map<FireboltClient*, std::unique_ptr<Lifecycle>> instances;
-    static std::mutex mutex;
-    
-    std::lock_guard<std::mutex> lock(mutex);
-    auto it = instances.find(&client);
-    if (it == instances.end()) {
-        auto [newIt, _] = instances.emplace(&client, std::make_unique<Lifecycle>(client));
-        it = newIt;
-    }
-    return *it->second;
+    auto instance = client.GetInterface(typeid(ILifecycle), [&client]() -> std::shared_ptr<void> {
+        return std::shared_ptr<Lifecycle>(std::make_shared<Lifecycle>(client));
+    });
+    return *static_cast<ILifecycle*>(instance.get());
 }
 
 } // namespace lifecycle

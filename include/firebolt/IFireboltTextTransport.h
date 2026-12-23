@@ -33,7 +33,7 @@ namespace firebolt {
  *
  * Usage example:
  *   auto transport = std::make_shared<WebSocketTransport>();
- *   CoreClient client(transport);
+ *   firebolt::core::FireboltClient client(transport);
  *   client.doSomething();
  *
  * Partners can implement custom transports by inheriting from this interface.

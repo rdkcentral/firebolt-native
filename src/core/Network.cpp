@@ -19,12 +19,11 @@
 #include "firebolt/core/Network.h"
 
 #include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/detail/Payload.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/operations/BoolOperation.h>
 #include <firebolt/common/operations/StringOperation.h>
 #include <firebolt/common/subscriptions/BoolSubscription.h>
-#include <mutex>
-#include <unordered_map>
 
 namespace firebolt {
 namespace core {
@@ -66,6 +65,46 @@ void WiFiSignalQuality::read(const FireboltObject& object) {
     }
 }
 
+
+// WiFiSignalQualityOperation implementation
+struct WiFiSignalQualityOperation::Impl {
+    FireboltOperation op;
+
+    explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
+
+    WiFiSignalQuality parseQuality(const std::string& json) const {
+        auto node = common::detail::ExtractPayload(json);
+        FireboltObject obj;
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
+        WiFiSignalQuality result;
+        result.read(obj);
+        return result;
+    }
+};
+
+WiFiSignalQualityOperation::WiFiSignalQualityOperation(FireboltOperation op)
+    : m_impl(std::make_shared<Impl>(std::move(op))) {
+}
+
+WiFiSignalQualityOperation::~WiFiSignalQualityOperation() = default;
+
+WiFiSignalQuality WiFiSignalQualityOperation::Get(std::chrono::milliseconds timeout) {
+    std::string json = m_impl->op.Get(timeout);
+    return m_impl->parseQuality(json);
+}
+
+void WiFiSignalQualityOperation::Then(std::function<void(const WiFiSignalQuality&)> callback) {
+    auto impl = m_impl;
+    m_impl->op.Then([callback, impl](const std::string& json) {
+        WiFiSignalQuality result = impl->parseQuality(json);
+        callback(result);
+    });
+}
+
+void WiFiSignalQualityOperation::OnError(std::function<void(const std::string&)> callback) {
+    m_impl->op.OnError(callback);
+}
+
 struct Network::Impl {
     core::FireboltClient* client;
 
@@ -89,34 +128,28 @@ StringOperation firebolt::core::network::Network::GetConnectedinterfacetype()
     return StringOperation(m_impl->client->Send("network.connectedInterfaceType", "{}"));
 }
 
-FireboltOperation firebolt::core::network::Network::GetWifisignalquality()
+WiFiSignalQualityOperation firebolt::core::network::Network::GetWifisignalquality()
 {
-    return m_impl->client->Send("network.wiFiSignalQuality", "{}");
+    return WiFiSignalQualityOperation(m_impl->client->Send("network.wiFiSignalQuality", "{}"));
 }
 
 BoolSubscription firebolt::core::network::Network::OnConnectedChanged(std::function<void(bool, bool)> listener)
 {
-    return BoolSubscription(m_impl->client->Subscribe("network.onConnectedChanged", [listener](const std::string& value) {
-        // Note: The callback would need to parse the JSON string to bool
-        // For now, this is a placeholder - the actual parsing would happen through
-        // the BoolSubscription wrapper
-        listener(false, false);
+    return BoolSubscription(m_impl->client->Subscribe("network.onConnectedChanged", [listener](const std::string& message) {
+        if (message.empty()) {
+            listener(false, true);
+            return;
+        }
+        listener(common::detail::ExtractBoolPayload(message), false);
     }));
 }
 
 INetwork& GetNetworkHandle(core::FireboltClient& client)
 {
-    // Module manages its own instances, keyed by client pointer
-    static std::unordered_map<FireboltClient*, std::unique_ptr<Network>> instances;
-    static std::mutex mutex;
-    
-    std::lock_guard<std::mutex> lock(mutex);
-    auto it = instances.find(&client);
-    if (it == instances.end()) {
-        auto [newIt, _] = instances.emplace(&client, std::make_unique<Network>(client));
-        it = newIt;
-    }
-    return *it->second;
+    auto instance = client.GetInterface(typeid(INetwork), [&client]() -> std::shared_ptr<void> {
+        return std::shared_ptr<Network>(std::make_shared<Network>(client));
+    });
+    return *static_cast<INetwork*>(instance.get());
 }
 
 

@@ -1,8 +1,17 @@
-# Core Pattern Reference
+# Native Surface Pattern Reference
 
 Reference implementations for `_meta/core` requirements. Exemplars are the
 hand-written modules in `include/firebolt/core/` + `src/core/` — prefer them
 over this document when they disagree (this doc summarizes; code is truth).
+
+These patterns apply identically to both native surfaces. For `extension`
+modules (`firebolt::extension::<module>`), substitute the paths: headers at
+`include/firebolt/extension/<module>/<Module>.h`, implementation at
+`src/extension/<module>/<Module>.cpp`, and `Get<Module>Handle` delegates to
+`client.GetInterface` like every other module. Current extension exemplars:
+`include/firebolt/extension/nrdp/NRDP.h` + `src/extension/nrdp/NRDP.cpp`
+(struct ops/subs) and `include/firebolt/extension/larboard/Larboard.h` +
+`src/extension/larboard/Larboard.cpp` (primitive op only).
 
 ## Module Structure
 

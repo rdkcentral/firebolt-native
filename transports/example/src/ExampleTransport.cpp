@@ -22,14 +22,20 @@ namespace firebolt {
 namespace transport {
 
 bool ExampleTransport::open() {
-    m_connected = true;
-    if (m_connectionCallback) {
-        m_connectionCallback(true, "");
+    std::function<void(bool, const std::string&)> callback;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_connected = true;
+        callback = m_connectionCallback;
+    }
+    if (callback) {
+        callback(true, "");
     }
     return true;
 }
 
 bool ExampleTransport::isConnected() {
+    std::lock_guard<std::mutex> lock(m_mutex);
     return m_connected;
 }
 
@@ -39,6 +45,9 @@ void ExampleTransport::onConnectionStatusChanged(
 }
 
 bool ExampleTransport::send(const std::string& message) {
+    // The client's sender thread calls this concurrently with disconnect()
+    // and with test threads reading GetLastSentMessage().
+    std::lock_guard<std::mutex> lock(m_mutex);
     if (!m_connected) {
         return false;
     }
@@ -54,26 +63,38 @@ void ExampleTransport::onMessageReceived(
 }
 
 void ExampleTransport::disconnect() {
-    m_connected = false;
-    if (m_connectionCallback) {
-        m_connectionCallback(false, "");
+    std::function<void(bool, const std::string&)> callback;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_connected = false;
+        callback = m_connectionCallback;
+        while (!m_messageQueue.empty()) {
+            m_messageQueue.pop();
+        }
     }
-    while (!m_messageQueue.empty()) {
-        m_messageQueue.pop();
+    if (callback) {
+        callback(false, "");
     }
 }
 
 void ExampleTransport::InjectMessage(const std::string& message) {
-    if (m_messageCallback) {
-        m_messageCallback(message);
+    std::function<void(const std::string&)> callback;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        callback = m_messageCallback;
+    }
+    if (callback) {
+        callback(message);
     }
 }
 
 std::string ExampleTransport::GetLastSentMessage() const {
+    std::lock_guard<std::mutex> lock(m_mutex);
     return m_lastSentMessage;
 }
 
 void ExampleTransport::ClearLastSentMessage() {
+    std::lock_guard<std::mutex> lock(m_mutex);
     m_lastSentMessage.clear();
 }
 

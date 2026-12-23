@@ -31,6 +31,7 @@
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
 #include <firebolt/common/subscriptions/BoolSubscription.h>
+#include <firebolt/common/operations/BoolOperation.h>
 
 namespace firebolt {
 namespace core {
@@ -40,6 +41,7 @@ using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
 using common::BoolSubscription;
+using common::BoolOperation;
 
 // Primitive type definition
 using FireboltString = std::string;
@@ -73,7 +75,7 @@ public:
 
 private:
     struct Impl;
-    std::unique_ptr<Impl> m_impl;
+    std::shared_ptr<Impl> m_impl;
 };
 
 class VoiceGuidanceSettingsOperation {
@@ -87,7 +89,7 @@ public:
 
 private:
     struct Impl;
-    std::unique_ptr<Impl> m_impl;
+    std::shared_ptr<Impl> m_impl;
 };
 
 /**
@@ -153,9 +155,9 @@ class IAccessibility {
 public:
     virtual ~IAccessibility() = default;
 
-    virtual FireboltOperation GetAudiodescription() = 0;
+    virtual BoolOperation GetAudiodescription() = 0;
     virtual ClosedCaptionsSettingsOperation GetClosedcaptionssettings() = 0;
-    virtual FireboltOperation GetHighcontrastui() = 0;
+    virtual BoolOperation GetHighcontrastui() = 0;
     virtual VoiceGuidanceSettingsOperation GetVoiceguidancesettings() = 0;
 
     virtual BoolSubscription OnAudioDescriptionChanged(std::function<void(bool, bool)> listener) = 0;
@@ -169,9 +171,9 @@ public:
     explicit Accessibility(core::FireboltClient& client);
     ~Accessibility() = default;
 
-    FireboltOperation GetAudiodescription() override;
+    BoolOperation GetAudiodescription() override;
     ClosedCaptionsSettingsOperation GetClosedcaptionssettings() override;
-    FireboltOperation GetHighcontrastui() override;
+    BoolOperation GetHighcontrastui() override;
     VoiceGuidanceSettingsOperation GetVoiceguidancesettings() override;
 
     BoolSubscription OnAudioDescriptionChanged(std::function<void(bool, bool)> listener) override;

@@ -21,6 +21,7 @@
 #include "firebolt/IFireboltTextTransport.h"
 
 #include <functional>
+#include <mutex>
 #include <queue>
 #include <string>
 
@@ -70,6 +71,7 @@ private:
     std::function<void(bool, const std::string&)> m_connectionCallback;
     std::function<void(const std::string&)> m_messageCallback;
     std::string m_lastSentMessage;
+    mutable std::mutex m_mutex;
 };
 
 } // namespace transport

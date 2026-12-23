@@ -83,6 +83,29 @@ struct CloseParams {
 };
 
 
+
+// Typed subscription wrapper for state change events
+class StateChangedEventSubscription {
+public:
+    explicit StateChangedEventSubscription(FireboltSubscription subscription);
+    ~StateChangedEventSubscription();
+
+    StateChangedEventSubscription(const StateChangedEventSubscription&) = delete;
+    StateChangedEventSubscription& operator=(const StateChangedEventSubscription&) = delete;
+
+    StateChangedEventSubscription(StateChangedEventSubscription&&) noexcept = default;
+    StateChangedEventSubscription& operator=(StateChangedEventSubscription&&) noexcept = default;
+
+    bool IsValid() const;
+    bool IsActive() const;
+    bool Unsubscribe();
+    void OnEvent(std::function<void(const StateChangedEvent&, bool)> callback);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
+};
+
 class ILifecycle2 {
 public:
     virtual ~ILifecycle2() = default;
@@ -91,7 +114,7 @@ public:
 
     virtual StringOperation State() = 0;
 
-    virtual FireboltSubscription OnStateChanged(std::function<void(const std::string&, bool cancelled)> listener) = 0;
+    virtual StateChangedEventSubscription OnStateChanged(std::function<void(const StateChangedEvent&, bool)> listener) = 0;
 
 };
 
@@ -106,7 +129,7 @@ public:
 
     StringOperation State();
 
-    FireboltSubscription OnStateChanged(std::function<void(const std::string&, bool cancelled)> listener) override;
+    StateChangedEventSubscription OnStateChanged(std::function<void(const StateChangedEvent&, bool)> listener) override;
 
 private:
     struct Impl;

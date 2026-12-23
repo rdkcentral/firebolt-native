@@ -18,7 +18,7 @@
 
 #include "firebolt/common/subscriptions/StringSubscription.h"
 
-#include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/detail/Payload.h>
 
 namespace firebolt {
 namespace common {
@@ -30,9 +30,11 @@ struct StringSubscription::Impl {
     explicit Impl(FireboltSubscription sub) : subscription(std::move(sub)) {}
 
     std::string parseString(const std::string& json) const {
-        FireboltObject obj;
-        obj.fromString(json);
-        return obj.get("value");
+        auto node = detail::ExtractPayload(json);
+        if (node.is_object() && node.contains("value")) {
+            return node["value"].get<std::string>();
+        }
+        return node.get<std::string>();
     }
 };
 

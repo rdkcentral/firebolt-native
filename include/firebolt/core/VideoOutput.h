@@ -209,11 +209,58 @@ private:
 };
 
 
+
+// Custom operation for VideoResolution
+class VideoResolutionOperation {
+public:
+    explicit VideoResolutionOperation(FireboltOperation op);
+    ~VideoResolutionOperation();
+
+    VideoResolutionOperation(const VideoResolutionOperation&) = delete;
+    VideoResolutionOperation& operator=(const VideoResolutionOperation&) = delete;
+
+    VideoResolutionOperation(VideoResolutionOperation&&) noexcept = default;
+    VideoResolutionOperation& operator=(VideoResolutionOperation&&) noexcept = default;
+
+    VideoResolution Get(std::chrono::milliseconds timeout = std::chrono::milliseconds(5000));
+    void Then(std::function<void(const VideoResolution&)> callback);
+    void OnError(std::function<void(const std::string&)> callback);
+
+private:
+    struct Impl;
+    std::shared_ptr<Impl> m_impl;
+};
+
+
+/**
+ * @brief Wrapper for a FireboltSubscription that provides typed HdcpType event callbacks
+ */
+class HdcpTypeSubscription {
+public:
+    explicit HdcpTypeSubscription(FireboltSubscription subscription);
+    ~HdcpTypeSubscription();
+
+    HdcpTypeSubscription(const HdcpTypeSubscription&) = delete;
+    HdcpTypeSubscription& operator=(const HdcpTypeSubscription&) = delete;
+
+    HdcpTypeSubscription(HdcpTypeSubscription&&) noexcept = default;
+    HdcpTypeSubscription& operator=(HdcpTypeSubscription&&) noexcept = default;
+
+    bool IsValid() const;
+    bool IsActive() const;
+    bool Unsubscribe();
+    void OnEvent(std::function<void(const HdcpType&, bool)> callback);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
+};
+
 class IVideoOutput {
 public:
     virtual ~IVideoOutput() = default;
 
-    virtual FireboltOperation GetResolution() = 0;
+    virtual VideoResolutionOperation GetResolution() = 0;
 
     virtual StringOperation GetHdcp() = 0;
 
@@ -235,7 +282,7 @@ public:
 
     virtual VideoResolutionSubscription OnResolutionChanged(std::function<void(const VideoResolution&, bool)> listener) = 0;
 
-    virtual HdrCapabilitiesSubscription OnHdcpChanged(std::function<void(const HdrCapabilities&, bool)> listener) = 0;
+    virtual HdcpTypeSubscription OnHdcpChanged(std::function<void(const HdcpType&, bool)> listener) = 0;
 
 };
 
@@ -246,7 +293,7 @@ public:
 
     ~VideoOutput();
 
-    FireboltOperation GetResolution() override;
+    VideoResolutionOperation GetResolution() override;
 
     StringOperation GetHdcp() override;
 
@@ -268,7 +315,7 @@ public:
 
     VideoResolutionSubscription OnResolutionChanged(std::function<void(const VideoResolution&, bool)> listener) override;
 
-    HdrCapabilitiesSubscription OnHdcpChanged(std::function<void(const HdrCapabilities&, bool)> listener) override;
+    HdcpTypeSubscription OnHdcpChanged(std::function<void(const HdcpType&, bool)> listener) override;
 
 private:
     struct Impl;

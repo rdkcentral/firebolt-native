@@ -1,18 +1,19 @@
-# Core Implementation Review Checklist
+# Native Surface Implementation Review Checklist
 
-Use when reviewing `firebolt::core` module code. Items map to `_meta/core`
-requirements; shared items (Pimpl, header hygiene, transport injection,
-testing) are covered by `_meta/common/CHECKLIST.md` — run both.
+Use when reviewing `firebolt::core` or `firebolt::extension` module code.
+Items map to `_meta/core` requirements; shared items (Pimpl, header hygiene,
+transport injection, testing) are covered by `_meta/common/CHECKLIST.md` —
+run both.
 
 ## Module Structure
 
-- [ ] Module lives in `firebolt::core::<module>` (lowercase) namespace.
+- [ ] Module lives in `firebolt::<surface>::<module>` (lowercase) namespace.
 - [ ] Header exposes `I<Module>` interface, `<Module>` implementation, and
       `Get<Module>Handle(client)` accessor.
 - [ ] `<Module>` implementation uses Pimpl; `Impl` holds `FireboltClient*`
       (pointer, not reference).
-- [ ] `Get<Module>Handle` manages per-client instances safely (mutex-guarded
-      map keyed by client pointer).
+- [ ] `Get<Module>Handle` resolves the per-client instance through the
+      `FireboltClient` interface registry — no module-owned static map.
 
 ## Operation Types
 
@@ -41,7 +42,7 @@ testing) are covered by `_meta/common/CHECKLIST.md` — run both.
 ## Generation Input
 
 - [ ] Every public method/event/type traces to a `spec.md` frontmatter entry
-      in `openspec/specs/api/core/<module>/spec.md`.
+      in `openspec/specs/api/<surface>/<module>/spec.md`.
 - [ ] Frontmatter remains the authoritative source — generated and
       hand-written artifacts agree with it.
 - [ ] Field→C++ mapping follows `generation.md` (type map, naming rules,

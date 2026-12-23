@@ -18,7 +18,7 @@
 
 #include "firebolt/common/operations/StringOperation.h"
 
-#include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/detail/Payload.h>
 
 namespace firebolt {
 namespace common {
@@ -29,14 +29,16 @@ struct StringOperation::Impl {
     explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
 
     std::string parseString(const std::string& json) const {
-        FireboltObject obj;
-        obj.fromString(json);
-        return obj.get("value");
+        auto node = detail::ExtractPayload(json);
+        if (node.is_object() && node.contains("value")) {
+            return node["value"].get<std::string>();
+        }
+        return node.get<std::string>();
     }
 };
 
 StringOperation::StringOperation(FireboltOperation op)
-    : m_impl(std::make_unique<Impl>(std::move(op))) {
+    : m_impl(std::make_shared<Impl>(std::move(op))) {
 }
 
 StringOperation::~StringOperation() = default;
@@ -47,8 +49,9 @@ std::string StringOperation::Get(std::chrono::milliseconds timeout) {
 }
 
 void StringOperation::Then(std::function<void(const std::string&)> callback) {
-    m_impl->op.Then([callback, this](const std::string& json) {
-        std::string value = m_impl->parseString(json);
+    auto impl = m_impl;
+    m_impl->op.Then([callback, impl](const std::string& json) {
+        std::string value = impl->parseString(json);
         callback(value);
     });
 }

@@ -20,8 +20,9 @@ TEST(CoreClientIntegration, LifecycleStateRequest) {
     lifecycle::Lifecycle lifecycle(client);
 
     auto operation = lifecycle.GetLifecycleState();
+    (void)operation;
 
-    ASSERT_TRUE(operation.IsValid());
+    EXPECT_NE(transport->GetLastSentMessage().find("lifecycle.state"), std::string::npos);
 }
 
 TEST(CoreClientIntegration, LifecycleStateSubscription) {
@@ -31,11 +32,9 @@ TEST(CoreClientIntegration, LifecycleStateSubscription) {
     lifecycle::Lifecycle lifecycle(client);
 
     bool eventReceived = false;
-    auto subscription = lifecycle.OnStateChanged([&eventReceived](const lifecycle::LifecycleState& state, bool cancelled) {
+    auto subscription = lifecycle.OnStateChanged([&eventReceived](const lifecycle::LifecycleState& state) {
         (void)state; // Suppress unused warning
-        if (!cancelled) {
-            eventReceived = true;
-        }
+        eventReceived = true;
     });
 
     ASSERT_TRUE(subscription.IsActive());
@@ -49,17 +48,15 @@ TEST(CoreClientIntegration, LifecycleEventWithResultField) {
 
     bool eventReceived = false;
     std::string receivedState;
-    auto subscription = lifecycle.OnStateChanged([&eventReceived, &receivedState](const lifecycle::LifecycleState& state, bool cancelled) {
-        if (!cancelled) {
-            eventReceived = true;
-            receivedState = state.state;
-        }
+    auto subscription = lifecycle.OnStateChanged([&eventReceived, &receivedState](const lifecycle::LifecycleState& state) {
+        eventReceived = true;
+        receivedState = state.state;
     });
 
     ASSERT_TRUE(subscription.IsActive());
 
-    // Inject an event message with "result" field (notification format)
-    std::string eventMessage = R"({"id":1,"result":{"state":"active"}})";
+    // Inject a method-based notification carrying the state in "params"
+    std::string eventMessage = R"({"method":"lifecycle.onStateChanged","params":{"state":"active"}})";
     transport->InjectMessage(eventMessage);
 
     // Give some time for the message to be processed
@@ -77,11 +74,9 @@ TEST(CoreClientIntegration, LifecycleEventWithParamsField) {
 
     bool eventReceived = false;
     std::string receivedState;
-    auto subscription = lifecycle.OnStateChanged([&eventReceived, &receivedState](const lifecycle::LifecycleState& state, bool cancelled) {
-        if (!cancelled) {
-            eventReceived = true;
-            receivedState = state.state;
-        }
+    auto subscription = lifecycle.OnStateChanged([&eventReceived, &receivedState](const lifecycle::LifecycleState& state) {
+        eventReceived = true;
+        receivedState = state.state;
     });
 
     ASSERT_TRUE(subscription.IsActive());
@@ -106,18 +101,16 @@ TEST(CoreClientIntegration, LifecycleEventPreferResultOverParams) {
 
     bool eventReceived = false;
     std::string receivedState;
-    auto subscription = lifecycle.OnStateChanged([&eventReceived, &receivedState](const lifecycle::LifecycleState& state, bool cancelled) {
-        if (!cancelled) {
-            eventReceived = true;
-            receivedState = state.state;
-        }
+    auto subscription = lifecycle.OnStateChanged([&eventReceived, &receivedState](const lifecycle::LifecycleState& state) {
+        eventReceived = true;
+        receivedState = state.state;
     });
 
     ASSERT_TRUE(subscription.IsActive());
 
-    // Inject an event message with both "result" and "params" fields
-    // Should prefer "result" field
-    std::string eventMessage = R"({"id":1,"result":{"state":"active"},"params":{"state":"idle"}})";
+    // Inject a notification with both "result" and "params" fields
+    // Payload extraction should prefer "result" over "params"
+    std::string eventMessage = R"({"method":"lifecycle.onStateChanged","result":{"state":"active"},"params":{"state":"idle"}})";
     transport->InjectMessage(eventMessage);
 
     // Give some time for the message to be processed

@@ -96,7 +96,7 @@ specFiles.forEach(specFile => {
 
   // The Crypto module is served by the firebolt::crypto client library
   // (CryptoClient + IFireboltCrypto operation objects), not the
-  // FireboltResult<T> pattern used by core/extension modules.
+  // Custom operation types (e.g. BoolOperation, StringOperation, module-specific operations) used by core/extension modules.
   const isCryptoModule = moduleName === 'Crypto';
   const cryptoCalls = {
     loadKey:              { params: 'req',             thenArg: 'const firebolt::crypto::LoadKeyResult& result',             result: 'firebolt::crypto::LoadKeyResult' },
@@ -193,16 +193,6 @@ specFiles.forEach(specFile => {
     return getCppType(typeDef);
   }
 
-  // Helper to get return type variable name
-  function getReturnVarName(type) {
-    if (type === 'std::string' || type === 'string') return 'value';
-    if (type === 'bool' || type === 'boolean') return 'value';
-    if (type === 'double' || type === 'number') return 'value';
-    if (type === 'uint64_t' || type === 'unsigned' || type === 'integer') return 'value';
-    if (type.startsWith('std::vector')) return 'values';
-    return 'returnValue';  // Use 'returnValue' instead of 'result' to avoid collision
-  }
-
   // Generate VitePress frontmatter
   const description = frontmatter.description || '';
   // Sanitize description for YAML frontmatter: replace newlines, escape double quotes, replace em dashes, escape angle brackets, and truncate if too long
@@ -266,9 +256,9 @@ description: "${sanitizedDescription}"
     } else {
       // Don't link to core/index - the sidebar provides navigation
       markdown += `See the Core APIs documentation for CMake setup, transport initialization, and client instantiation.\n\n`;
-      const headerPath = moduleType === 'extension' ? `extension/${moduleName}/${moduleNameLower}.h` : `core/${moduleName}.h`;
+      const headerPath = moduleType === 'extension' ? `extension/${modulePath}/${moduleName}.h` : `core/${moduleName}.h`;
       markdown += `\`\`\`cpp\n#include "firebolt/${headerPath}"\n\n`;
-      markdown += `using namespace firebolt::${moduleType === 'extension' ? 'extension' : 'core'}::${moduleNameLower};\nusing firebolt::common::FireboltResult;\n\n`;
+      markdown += `using namespace firebolt::${moduleType === 'extension' ? 'extension' : 'core'}::${moduleNameLower};\n\n`;
 
       // For versioned modules, show version selection
       if (isVersioned) {
@@ -987,19 +977,19 @@ description: "${sanitizedDescription}"
             }
           }
           const propCppType = mapResultType(prop.result, frontmatter.types || []);
-          const propReturnValue = getReturnVarName(propCppType);
           const propMethodName = toPropertyMethod(prop.name);
           const propCall = `${moduleNameLower}.${propMethodName}()`;
-          const propAsyncSuccess = propCppType === 'void'
+          const propThenArg = propCppType === 'void' ? '' : `const ${propCppType}& result`;
+          const propAsyncBody = propCppType === 'void'
             ? '    // Property value retrieved successfully\n'
-            : `    const auto ${propReturnValue} = result.Value();\n    // Use ${propReturnValue}\n`;
-          const propSyncSuccess = propCppType === 'void'
-            ? '  // Property value retrieved successfully\n'
-            : `  const auto ${propReturnValue} = result.Value();\n  // Use ${propReturnValue}\n`;
+            : '    // Use result\n';
+          const propSyncExample = propCppType === 'void'
+            ? `${propCall}.Get(std::chrono::milliseconds(5000));\n  // Property value retrieved successfully`
+            : `auto result = ${propCall}.Get(std::chrono::milliseconds(5000));\n  // result is ${propCppType}`;
           markdown += `**Async usage:**\n\n`;
-          markdown += `\`\`\`cpp\n${propCall}.Then([](const firebolt::common::FireboltResult<${propCppType}>& result) {\n  if (result.IsSuccess()) {\n${propAsyncSuccess}  }\n});\n\`\`\`\n\n`;
+          markdown += `\`\`\`cpp\nauto op = ${propCall};\nop.Then([](${propThenArg}) {\n${propAsyncBody}});\nop.OnError([](const std::string& error) {\n    // Handle error\n});\n\`\`\`\n\n`;
           markdown += `**Sync usage:**\n\n`;
-          markdown += `\`\`\`cpp\nauto result = ${propCall}.Get(std::chrono::milliseconds(5000));\nif (result.IsSuccess()) {\n${propSyncSuccess}}\n\`\`\`\n\n`;
+          markdown += `\`\`\`cpp\n${propSyncExample}\n\`\`\`\n\n`;
         });
       }
 
@@ -1081,7 +1071,6 @@ description: "${sanitizedDescription}"
                                 action.result.properties && action.result.properties.length > 0
                                 ? getResultModelName(action.name)
                                 : mapResultType(action.result, frontmatter.types || []);
-          const actionReturnVar = getReturnVarName(actionCppType);
           let paramCode = '';
           // Use only V1 parameters for code examples
           if (v1Params.length === 1) {
@@ -1149,12 +1138,13 @@ description: "${sanitizedDescription}"
           }
 
           const actionCall = `${moduleNameLower}.${actionMethodName}(${paramCode})`;
+          const actionThenArg = actionCppType === 'void' ? '' : `const ${actionCppType}& result`;
           const asyncSuccess = actionCppType === 'void'
             ? '    // Action completed successfully\n'
-            : `    auto value = result.Value();\n    // Use value\n`;
-          const syncSuccess = actionCppType === 'void'
-            ? '  // Action completed successfully\n'
-            : `  auto value = result.Value();\n  // Use value\n`;
+            : '    // Use result\n';
+          const actionSyncExample = actionCppType === 'void'
+            ? `${actionCall}.Get(std::chrono::milliseconds(5000));\n  // Action completed successfully`
+            : `auto result = ${actionCall}.Get(std::chrono::milliseconds(5000));\n  // result is ${actionCppType}`;
 
           if (isCryptoModule) {
             const sig = cryptoCalls[action.name] || { params: 'req', thenArg: '', result: null };
@@ -1169,9 +1159,9 @@ description: "${sanitizedDescription}"
             markdown += `\`\`\`cpp\nauto op = ${cryptoCall};\nuint8_t payload[4096];\nsize_t size = sizeof(payload);\nif (op.get(payload, &size, 5000)) {\n  // Success; payload holds the raw response bytes\n} else if (auto err = op.getError()) {\n  // Failed: firebolt::crypto::toString(*err)\n}\n\`\`\`\n\n`;
           } else {
             markdown += `**Async usage:**\n\n`;
-            markdown += `\`\`\`cpp\n${actionCall}.Then([](const firebolt::common::FireboltResult<${actionCppType}>& result) {\n  if (result.IsSuccess()) {\n${asyncSuccess}  }\n});\n\`\`\`\n\n`;
+            markdown += `\`\`\`cpp\nauto op = ${actionCall};\nop.Then([](${actionThenArg}) {\n${asyncSuccess}});\nop.OnError([](const std::string& error) {\n    // Handle error\n});\n\`\`\`\n\n`;
             markdown += `**Sync usage:**\n\n`;
-            markdown += `\`\`\`cpp\nauto result = ${actionCall}.Get(std::chrono::milliseconds(5000));\nif (result.IsSuccess()) {\n${syncSuccess}}\n\`\`\`\n\n`;
+            markdown += `\`\`\`cpp\n${actionSyncExample}\n\`\`\`\n\n`;
           }
         });
       }
@@ -1234,19 +1224,19 @@ description: "${sanitizedDescription}"
             }
           }
           const propCppType = mapResultType(prop.result, frontmatter.types || []);
-          const propReturnValue = getReturnVarName(propCppType);
           const propMethodName = toPropertyMethod(prop.name);
           const propCall = `${moduleNameLower}V2.${propMethodName}()`;
-          const propAsyncSuccess = propCppType === 'void'
+          const propThenArg = propCppType === 'void' ? '' : `const ${propCppType}& result`;
+          const propAsyncBody = propCppType === 'void'
             ? '    // Property value retrieved successfully\n'
-            : `    const auto ${propReturnValue} = result.Value();\n    // Use ${propReturnValue}\n`;
-          const propSyncSuccess = propCppType === 'void'
-            ? '  // Property value retrieved successfully\n'
-            : `  const auto ${propReturnValue} = result.Value();\n  // Use ${propReturnValue}\n`;
+            : '    // Use result\n';
+          const propSyncExample = propCppType === 'void'
+            ? `${propCall}.Get(std::chrono::milliseconds(5000));\n  // Property value retrieved successfully`
+            : `auto result = ${propCall}.Get(std::chrono::milliseconds(5000));\n  // result is ${propCppType}`;
           markdown += `**Async usage:**\n\n`;
-          markdown += `\`\`\`cpp\n${propCall}.Then([](const firebolt::common::FireboltResult<${propCppType}>& result) {\n  if (result.IsSuccess()) {\n${propAsyncSuccess}  }\n});\n\`\`\`\n\n`;
+          markdown += `\`\`\`cpp\nauto op = ${propCall};\nop.Then([](${propThenArg}) {\n${propAsyncBody}});\nop.OnError([](const std::string& error) {\n    // Handle error\n});\n\`\`\`\n\n`;
           markdown += `**Sync usage:**\n\n`;
-          markdown += `\`\`\`cpp\nauto result = ${propCall}.Get(std::chrono::milliseconds(5000));\nif (result.IsSuccess()) {\n${propSyncSuccess}}\n\`\`\`\n\n`;
+          markdown += `\`\`\`cpp\n${propSyncExample}\n\`\`\`\n\n`;
         });
       }
 
@@ -1315,15 +1305,15 @@ description: "${sanitizedDescription}"
                                 action.result.properties && action.result.properties.length > 0
                                 ? getResultModelName(action.name)
                                 : mapResultType(action.result, frontmatter.types || []);
-          const actionReturnVar = getReturnVarName(actionCppType);
           let paramCode = '/* params */';
           const actionCall = `${moduleNameLower}V2.${actionMethodName}(${paramCode})`;
+          const actionThenArg = actionCppType === 'void' ? '' : `const ${actionCppType}& result`;
           const asyncSuccess = actionCppType === 'void'
             ? '    // Action completed successfully\n'
-            : `    auto value = result.Value();\n    // Use value\n`;
-          const syncSuccess = actionCppType === 'void'
-            ? '  // Action completed successfully\n'
-            : `  auto value = result.Value();\n  // Use value\n`;
+            : '    // Use result\n';
+          const actionSyncExample = actionCppType === 'void'
+            ? `${actionCall}.Get(std::chrono::milliseconds(5000));\n  // Action completed successfully`
+            : `auto result = ${actionCall}.Get(std::chrono::milliseconds(5000));\n  // result is ${actionCppType}`;
 
           if (isCryptoModule) {
             const sig = cryptoCalls[action.name] || { params: 'req', thenArg: '', result: null };
@@ -1338,9 +1328,9 @@ description: "${sanitizedDescription}"
             markdown += `\`\`\`cpp\nauto op = ${cryptoCall};\nuint8_t payload[4096];\nsize_t size = sizeof(payload);\nif (op.get(payload, &size, 5000)) {\n  // Success; payload holds the raw response bytes\n} else if (auto err = op.getError()) {\n  // Failed: firebolt::crypto::toString(*err)\n}\n\`\`\`\n\n`;
           } else {
             markdown += `**Async usage:**\n\n`;
-            markdown += `\`\`\`cpp\n${actionCall}.Then([](const firebolt::common::FireboltResult<${actionCppType}>& result) {\n  if (result.IsSuccess()) {\n${asyncSuccess}  }\n});\n\`\`\`\n\n`;
+            markdown += `\`\`\`cpp\nauto op = ${actionCall};\nop.Then([](${actionThenArg}) {\n${asyncSuccess}});\nop.OnError([](const std::string& error) {\n    // Handle error\n});\n\`\`\`\n\n`;
             markdown += `**Sync usage:**\n\n`;
-            markdown += `\`\`\`cpp\nauto result = ${actionCall}.Get(std::chrono::milliseconds(5000));\nif (result.IsSuccess()) {\n${syncSuccess}}\n\`\`\`\n\n`;
+            markdown += `\`\`\`cpp\n${actionSyncExample}\n\`\`\`\n\n`;
           }
         });
       }
@@ -1401,19 +1391,19 @@ description: "${sanitizedDescription}"
             }
           }
           const propCppType = mapResultType(prop.result, frontmatter.types || []);
-          const propReturnValue = getReturnVarName(propCppType);
           const propMethodName = toPropertyMethod(prop.name);
           const propCall = `${moduleNameLower}.${propMethodName}()`;
-          const propAsyncSuccess = propCppType === 'void'
+          const propThenArg = propCppType === 'void' ? '' : `const ${propCppType}& result`;
+          const propAsyncBody = propCppType === 'void'
             ? '    // Property value retrieved successfully\n'
-            : `    const auto ${propReturnValue} = result.Value();\n    // Use ${propReturnValue}\n`;
-          const propSyncSuccess = propCppType === 'void'
-            ? '  // Property value retrieved successfully\n'
-            : `  const auto ${propReturnValue} = result.Value();\n  // Use ${propReturnValue}\n`;
+            : '    // Use result\n';
+          const propSyncExample = propCppType === 'void'
+            ? `${propCall}.Get(std::chrono::milliseconds(5000));\n  // Property value retrieved successfully`
+            : `auto result = ${propCall}.Get(std::chrono::milliseconds(5000));\n  // result is ${propCppType}`;
           markdown += `**Async usage:**\n\n`;
-          markdown += `\`\`\`cpp\n${propCall}.Then([](const firebolt::common::FireboltResult<${propCppType}>& result) {\n  if (result.IsSuccess()) {\n${propAsyncSuccess}  }\n});\n\`\`\`\n\n`;
+          markdown += `\`\`\`cpp\nauto op = ${propCall};\nop.Then([](${propThenArg}) {\n${propAsyncBody}});\nop.OnError([](const std::string& error) {\n    // Handle error\n});\n\`\`\`\n\n`;
           markdown += `**Sync usage:**\n\n`;
-          markdown += `\`\`\`cpp\nauto result = ${propCall}.Get(std::chrono::milliseconds(5000));\nif (result.IsSuccess()) {\n${propSyncSuccess}}\n\`\`\`\n\n`;
+          markdown += `\`\`\`cpp\n${propSyncExample}\n\`\`\`\n\n`;
           if (prop.examples && prop.examples.length > 0) {
             markdown += `**Example Response:**\n\n`;
             prop.examples.forEach(example => {
@@ -1505,7 +1495,6 @@ description: "${sanitizedDescription}"
                                 action.result.properties && action.result.properties.length > 0
                                 ? getResultModelName(action.name)
                                 : mapResultType(action.result, frontmatter.types || []);
-          const actionReturnVar = getReturnVarName(actionCppType);
 
           // Generate parameter code
           let paramCode = '';
@@ -1576,12 +1565,13 @@ description: "${sanitizedDescription}"
           }
 
           const actionCall = `${moduleNameLower}.${actionMethodName}(${paramCode})`;
+          const actionThenArg = actionCppType === 'void' ? '' : `const ${actionCppType}& result`;
           const asyncSuccess = actionCppType === 'void'
             ? '    // Action completed successfully\n'
-            : `    auto value = result.Value();\n    // Use value\n`;
-          const syncSuccess = actionCppType === 'void'
-            ? '  // Action completed successfully\n'
-            : `  auto value = result.Value();\n  // Use value\n`;
+            : '    // Use result\n';
+          const actionSyncExample = actionCppType === 'void'
+            ? `${actionCall}.Get(std::chrono::milliseconds(5000));\n  // Action completed successfully`
+            : `auto result = ${actionCall}.Get(std::chrono::milliseconds(5000));\n  // result is ${actionCppType}`;
 
           if (isCryptoModule) {
             const sig = cryptoCalls[action.name] || { params: 'req', thenArg: '', result: null };
@@ -1596,9 +1586,9 @@ description: "${sanitizedDescription}"
             markdown += `\`\`\`cpp\nauto op = ${cryptoCall};\nuint8_t payload[4096];\nsize_t size = sizeof(payload);\nif (op.get(payload, &size, 5000)) {\n  // Success; payload holds the raw response bytes\n} else if (auto err = op.getError()) {\n  // Failed: firebolt::crypto::toString(*err)\n}\n\`\`\`\n\n`;
           } else {
             markdown += `**Async usage:**\n\n`;
-            markdown += `\`\`\`cpp\n${actionCall}.Then([](const firebolt::common::FireboltResult<${actionCppType}>& result) {\n  if (result.IsSuccess()) {\n${asyncSuccess}  }\n});\n\`\`\`\n\n`;
+            markdown += `\`\`\`cpp\nauto op = ${actionCall};\nop.Then([](${actionThenArg}) {\n${asyncSuccess}});\nop.OnError([](const std::string& error) {\n    // Handle error\n});\n\`\`\`\n\n`;
             markdown += `**Sync usage:**\n\n`;
-            markdown += `\`\`\`cpp\nauto result = ${actionCall}.Get(std::chrono::milliseconds(5000));\nif (result.IsSuccess()) {\n${syncSuccess}}\n\`\`\`\n\n`;
+            markdown += `\`\`\`cpp\n${actionSyncExample}\n\`\`\`\n\n`;
           }
         });
       }

@@ -19,11 +19,10 @@
 #include "firebolt/core/SpeechSynthesis.h"
 
 #include <firebolt/common/FireboltObject.h>
+#include <firebolt/common/detail/Payload.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/operations/BoolOperation.h>
 #include <firebolt/common/operations/UInt64Operation.h>
-#include <mutex>
-#include <unordered_map>
 
 namespace firebolt {
 namespace core {
@@ -168,6 +167,81 @@ void UtteranceEventPayload::read(const FireboltObject& object) {
     }
 }
 
+
+// VoicesOperation implementation
+struct VoicesOperation::Impl {
+    FireboltOperation op;
+
+    explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
+
+    std::vector<Voice> parseVoices(const std::string& json) const {
+        auto node = common::detail::ExtractPayload(json);
+        std::vector<Voice> voices;
+        if (node.is_array()) {
+            for (const auto& item : node) {
+                FireboltObject obj;
+                obj.fromString(item.dump());
+                Voice voice;
+                voice.read(obj);
+                voices.push_back(voice);
+            }
+        }
+        return voices;
+    }
+};
+
+VoicesOperation::VoicesOperation(FireboltOperation op)
+    : m_impl(std::make_shared<Impl>(std::move(op))) {
+}
+
+VoicesOperation::~VoicesOperation() = default;
+
+std::vector<Voice> VoicesOperation::Get(std::chrono::milliseconds timeout) {
+    std::string json = m_impl->op.Get(timeout);
+    return m_impl->parseVoices(json);
+}
+
+void VoicesOperation::Then(std::function<void(const std::vector<Voice>&)> callback) {
+    auto impl = m_impl;
+    m_impl->op.Then([callback, impl](const std::string& json) {
+        callback(impl->parseVoices(json));
+    });
+}
+
+void VoicesOperation::OnError(std::function<void(const std::string&)> callback) {
+    m_impl->op.OnError(callback);
+}
+
+// UtteranceEventPayloadSubscription implementation
+struct UtteranceEventPayloadSubscription::Impl {
+    FireboltSubscription subscription;
+    std::function<void(const UtteranceEventPayload&, bool)> eventCallback;
+
+    explicit Impl(FireboltSubscription sub) : subscription(std::move(sub)) {}
+};
+
+UtteranceEventPayloadSubscription::UtteranceEventPayloadSubscription(FireboltSubscription subscription)
+    : m_impl(std::make_unique<Impl>(std::move(subscription))) {
+}
+
+UtteranceEventPayloadSubscription::~UtteranceEventPayloadSubscription() = default;
+
+bool UtteranceEventPayloadSubscription::IsValid() const {
+    return m_impl->subscription.IsValid();
+}
+
+bool UtteranceEventPayloadSubscription::IsActive() const {
+    return m_impl->subscription.IsActive();
+}
+
+bool UtteranceEventPayloadSubscription::Unsubscribe() {
+    return m_impl->subscription.Unsubscribe();
+}
+
+void UtteranceEventPayloadSubscription::OnEvent(std::function<void(const UtteranceEventPayload&, bool)> callback) {
+    m_impl->eventCallback = callback;
+}
+
 struct SpeechSynthesis::Impl {
     core::FireboltClient* client;
 
@@ -181,9 +255,9 @@ firebolt::core::speechsynthesis::SpeechSynthesis::SpeechSynthesis(core::Firebolt
 
 firebolt::core::speechsynthesis::SpeechSynthesis::~SpeechSynthesis() = default;
 
-FireboltOperation firebolt::core::speechsynthesis::SpeechSynthesis::Voices()
+VoicesOperation firebolt::core::speechsynthesis::SpeechSynthesis::Voices()
 {
-    return m_impl->client->Send("speechsynthesis.voices", "{}");
+    return VoicesOperation(m_impl->client->Send("speechsynthesis.voices", "{}"));
 }
 
 UInt64Operation firebolt::core::speechsynthesis::SpeechSynthesis::Speak(const SpeakParams& params)
@@ -193,47 +267,49 @@ UInt64Operation firebolt::core::speechsynthesis::SpeechSynthesis::Speak(const Sp
     return UInt64Operation(m_impl->client->Send("speechsynthesis.speak", request.toString()));
 }
 
-BoolOperation firebolt::core::speechsynthesis::SpeechSynthesis::Cancel(uint64_t utteranceId)
+FireboltOperation firebolt::core::speechsynthesis::SpeechSynthesis::Cancel(uint64_t utteranceId)
 {
     FireboltObject request;
     request.set("utteranceId", utteranceId);
-    return BoolOperation(m_impl->client->Send("speechsynthesis.cancel", request.toString()));
+    return m_impl->client->Send("speechsynthesis.cancel", request.toString());
 }
 
-BoolOperation firebolt::core::speechsynthesis::SpeechSynthesis::Pause(uint64_t utteranceId)
+FireboltOperation firebolt::core::speechsynthesis::SpeechSynthesis::Pause(uint64_t utteranceId)
 {
     FireboltObject request;
     request.set("utteranceId", utteranceId);
-    return BoolOperation(m_impl->client->Send("speechsynthesis.pause", request.toString()));
+    return m_impl->client->Send("speechsynthesis.pause", request.toString());
 }
 
-BoolOperation firebolt::core::speechsynthesis::SpeechSynthesis::Resume(uint64_t utteranceId)
+FireboltOperation firebolt::core::speechsynthesis::SpeechSynthesis::Resume(uint64_t utteranceId)
 {
     FireboltObject request;
     request.set("utteranceId", utteranceId);
-    return BoolOperation(m_impl->client->Send("speechsynthesis.resume", request.toString()));
+    return m_impl->client->Send("speechsynthesis.resume", request.toString());
 }
 
-FireboltSubscription firebolt::core::speechsynthesis::SpeechSynthesis::OnUtteranceEvent(std::function<void(const std::string&, bool cancelled)> listener)
+UtteranceEventPayloadSubscription firebolt::core::speechsynthesis::SpeechSynthesis::OnUtteranceEvent(std::function<void(const UtteranceEventPayload&, bool)> listener)
 {
-    return m_impl->client->Subscribe("speechsynthesis.onUtteranceEvent", [listener](const std::string& value) {
-        listener(value, false);
-    });
+    return UtteranceEventPayloadSubscription(m_impl->client->Subscribe("speechsynthesis.onUtteranceEvent", [listener](const std::string& message) {
+        if (message.empty()) {
+            listener(UtteranceEventPayload{}, true);
+            return;
+        }
+        auto node = common::detail::ExtractPayload(message);
+        FireboltObject obj;
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
+        UtteranceEventPayload payload;
+        payload.read(obj);
+        listener(payload, false);
+    }));
 }
 
 ISpeechSynthesis& GetSpeechSynthesisHandle(core::FireboltClient& client)
 {
-    // Module manages its own instances, keyed by client pointer
-    static std::unordered_map<FireboltClient*, std::unique_ptr<SpeechSynthesis>> instances;
-    static std::mutex mutex;
-    
-    std::lock_guard<std::mutex> lock(mutex);
-    auto it = instances.find(&client);
-    if (it == instances.end()) {
-        auto [newIt, _] = instances.emplace(&client, std::make_unique<SpeechSynthesis>(client));
-        it = newIt;
-    }
-    return *it->second;
+    auto instance = client.GetInterface(typeid(ISpeechSynthesis), [&client]() -> std::shared_ptr<void> {
+        return std::shared_ptr<SpeechSynthesis>(std::make_shared<SpeechSynthesis>(client));
+    });
+    return *static_cast<ISpeechSynthesis*>(instance.get());
 }
 
 

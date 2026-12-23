@@ -80,7 +80,8 @@ firebolt-native/
 └── tests/
     └── integration/                        # Integration tests (requires eyil)
         ├── test_core_lifecycle.cpp
-        ├── test_secure_lifecycle.cpp
+        ├── test_unified_client.cpp
+        ├── test_unified_lifecycle.cpp
         └── test_websocket_lifecycle.cpp
 ```
 
@@ -130,14 +131,23 @@ cmake --build build --clean-first
 **Building specific libraries:**
 
 ```bash
-cmake --build build --target firebolt-common firebolt-core-client firebolt-secure-client
+cmake --build build --target firebolt-common firebolt-core
 ```
 
 Outputs (`.dylib` on macOS, `.so` on Linux):
 
 - `build/src/common/libfirebolt-common`
-- `build/src/core/client/libfirebolt-core-client`
-- `build/src/secure/core/client/libfirebolt-secure-client`
+- `build/src/core/libfirebolt-core`
+
+The client is distributed as compiled shared libraries, not headers. Each
+surface builds its own versioned library — `libfirebolt-core.so.<N>` for the
+core surface (currently `SO_VERSION` 5) and `libfirebolt-<module>.so.<N>` per
+enabled extension module (NRDP, Larboard). Public headers under
+`include/firebolt/` define the ABI surface; the Pimpl pattern keeps
+implementation details out of them so library updates do not force consumer
+recompilation. See [`LOCAL_ABI.md`](LOCAL_ABI.md) for the compatibility window
+and `SO_VERSION` management process, and the "ABI and Versioning" section
+below for caller rules.
 
 **Out-of-tree build:**
 
@@ -330,8 +340,8 @@ The script stops at the first failed build step and exits non-zero if any test f
 
 | Suite       | Tests (requires eyil)                     | Tests (websocket)          |
 |-------------|--------------------------------------------|----------------------------|
-| unit        | `test_secure_client`                       | `test_websocket_transport` |
-| integration | `test_core_lifecycle`, `test_secure_lifecycle` | -                          |
+| unit        | `test_unified_client`                     | `test_websocket_transport` |
+| integration | `test_core_lifecycle`, `test_unified_lifecycle` | -                          |
 
 To run ctest directly, build first and then run it against the build directory:
 
@@ -361,13 +371,14 @@ Each surface client accepts the appropriate transport interface:
 auto transport = std::make_shared<firebolt::transport::ExampleTransport>();
 firebolt::core::FireboltClient client(transport);
 
-// Secure path uses buffer transport (Protobuf envelopes over UDS)
+// Buffer transport (Protobuf envelopes over UDS) uses the same client
 #include "firebolt/IFireboltBufferTransport.h"
-#include "firebolt/secure/core/FireboltSecureClient.h"
+#include "firebolt/core/FireboltClient.h"
 
-std::shared_ptr<firebolt::IFireboltBufferTransport> secureTransport = MakeBufferTransport();
-firebolt::secure::core::FireboltSecureClient secureClient(secureTransport);
-// The secure client correctly routes ID-based events (with no result/error) to listeners
+std::shared_ptr<firebolt::IFireboltBufferTransport> bufferTransport = MakeBufferTransport();
+firebolt::core::FireboltClient bufferClient(bufferTransport);
+// The client wraps outgoing JSON-RPC in the RPC envelope and unwraps
+// incoming envelopes, presenting the same Send/Subscribe interface
 ```
 
 This enables:
@@ -375,7 +386,23 @@ This enables:
 - Partner extensibility with custom transports
 - Flexible protocol selection at runtime
 - Type-safe separation between text and binary protocols
-- Proper event routing in secure protocol (distinguishing responses from events by result/error presence)
+- Identical response correlation, subscription ACK, and event routing on both transports
+
+## ABI and Versioning
+
+`FireboltClient` is the single client entry point for both transport kinds:
+construct it with either a `std::shared_ptr<IFireboltTextTransport>` (WebSocket /
+JSON-RPC) or a `std::shared_ptr<IFireboltBufferTransport>` (Protobuf envelopes
+over UDS via eyil-secure-gateway). There is no separate secure client; the
+buffer transport's envelopes are wrapped/unwrapped inside the client.
+
+Adding the buffer-transport constructor changed the public interface, so
+`src/core/SO_VERSION` was bumped (3 -> 4). Any change to published headers under
+`include/firebolt/` is ABI-breaking and requires an SO_VERSION increment plus a
+rebuild of dependents. Caller build rules (compiler family, standard library,
+`_GLIBCXX_USE_CXX11_ABI`, RTTI, enum/packing flags) are recorded in
+[`LOCAL_ABI.md`](LOCAL_ABI.md), which satisfies the `_meta/common` Project ABI
+Policy File requirement.
 
 ## Adding a New Surface
 
@@ -518,38 +545,57 @@ All source files must include the Apache 2.0 license header at the top:
 
 All new source files (.h and .cpp) must include the Apache 2.0 license header shown above. This ensures consistent licensing across the codebase and compliance with RDK Management's licensing requirements.
 
-## API Header Generator
+## Module Generation Workflow
 
-The project includes a Python-based generator that produces C++ headers from OpenSpec YAML specifications.
+Module artifacts are generated from the OpenSpec specs in
+`openspec/specs/api/<surface>/<module>/` (`core` or `extension`) following
+the `_meta/common` and `_meta/core` standards, which apply to both native
+surfaces.
 
-### Running the Generator
+### Generating or Regenerating a Module
 
-**Prerequisites:**
-- Python 3.7 or higher
-- Virtual environment for Python dependencies
+Use the `generate-module` skill (`.devin/skills/generate-module/SKILL.md`). It
+covers the full workflow: read the spec frontmatter, apply `_meta/common` +
+`_meta/core` rules and an exemplar module, emit header/cpp/unit-test artifacts,
+then run the gates below before adopting the output.
 
-**Setup:**
+### Verification Gates
+
+Every generated or hand-edited module MUST pass:
+
 ```bash
-# Create virtual environment in scripts directory
-cd scripts
-python3 -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
+# Spec coverage: every action/property/event/type in the spec frontmatter
+# appears in the generated header and implementation
+python3 scripts/verify_spec_coverage.py \
+    --spec openspec/specs/api/<surface>/<module>/spec.md \
+    --header <header-path> \
+    --impl <impl-path>
 
-# Install dependencies
-pip install -r requirements.txt
-
-# Verify no vulnerabilities
-pip-audit -r requirements.txt
+# Build (Docker is the supported verification environment)
+docker run --rm -v "$PWD":/workspace -w /workspace firebolt-native-build:latest \
+    ninja -C build-docker firebolt-core
 ```
 
-**Generate headers:**
+For `core` modules `<header-path>`/`<impl-path>` are
+`include/firebolt/core/<Module>.h` / `src/core/<Module>.cpp`; for
+`extension` modules they are
+`include/firebolt/extension/<module>/<Module>.h` /
+`src/extension/<module>/<Module>.cpp`.
+
+### Extension Libraries
+
+Each extension module (NRDP, Larboard) builds as its own shared library,
+`libfirebolt-<module>`, consuming the unified `FireboltClient`. They are
+opt-in via per-module CMake options (both default OFF):
+
 ```bash
-# From the repository root
-scripts/venv/bin/python scripts/generate_headers.py \
-    --spec-dir openspec/specs/api/core \
-    --output-dir include/firebolt/core \
-    --test-dir tests/integration
+cmake -B build -DFIREBOLT_BUILD_NRDP=ON -DFIREBOLT_BUILD_LARBOARD=ON
 ```
+
+Public headers install via `-DFIREBOLT_INSTALL_NRDP=ON` /
+`-DFIREBOLT_INSTALL_LARBOARD=ON`; the shared library installs automatically
+when its module is built. Extension artifacts are generated with the same
+`generate-module` skill and verification gates as core modules.
 
 ### Spec Sync Workflow
 
@@ -561,13 +607,8 @@ API specs are copied from firebolt-js-client to the local `openspec/specs/api/co
       openspec/specs/api/core/<module>/spec.md
    ```
 
-2. Regenerate headers:
-   ```bash
-   scripts/venv/bin/python scripts/generate_headers.py \
-       --spec-dir openspec/specs/api/core \
-       --output-dir include/firebolt/core \
-       --test-dir tests/integration
-   ```
+2. Regenerate the module artifacts with the `generate-module` skill and re-run
+   the verification gates above.
 
 3. Review and commit the updated generated files
 
