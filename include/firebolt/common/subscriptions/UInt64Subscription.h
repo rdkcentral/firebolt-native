@@ -45,7 +45,7 @@ public:
     UInt64Subscription& operator=(const UInt64Subscription&) = delete;
 
     // Enable move
-    UInt64Subscription(UInt64Subscription&&) noexcept = default;
+    UInt64Subscription(UInt64Subscription&&) noexcept;
     UInt64Subscription& operator=(UInt64Subscription&&) noexcept;
 
     /**

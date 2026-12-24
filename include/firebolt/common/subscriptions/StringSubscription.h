@@ -43,7 +43,7 @@ public:
     StringSubscription& operator=(const StringSubscription&) = delete;
 
     // Enable move
-    StringSubscription(StringSubscription&&) noexcept = default;
+    StringSubscription(StringSubscription&&) noexcept;
     StringSubscription& operator=(StringSubscription&&) noexcept;
 
     /**

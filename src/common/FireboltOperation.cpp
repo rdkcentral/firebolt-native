@@ -131,7 +131,23 @@ struct FireboltOperation::Impl {
     std::shared_ptr<detail::OperationCallbackBox> callbacks;
     // Set when a typed wrapper fails to deserialize a successful response;
     // late-registered callbacks must see the error, not the raw response.
+    // Written on the dispatcher thread (ReportLocalError) and read from
+    // arbitrary caller threads (HasError/GetError/InvokeIfCompleted), so it
+    // is guarded by localErrorMutex.
     std::string localError;
+    mutable std::mutex localErrorMutex;
+
+    std::string LocalError() const {
+        std::lock_guard<std::mutex> lock(localErrorMutex);
+        return localError;
+    }
+
+    void SetLocalError(const std::string& message) {
+        std::lock_guard<std::mutex> lock(localErrorMutex);
+        if (localError.empty()) {
+            localError = message;
+        }
+    }
 
     explicit Impl(std::shared_ptr<IOperationState> s)
         : state(std::move(s))
@@ -169,8 +185,9 @@ struct FireboltOperation::Impl {
             }
             return;
         }
-        if (!localError.empty()) {
-            response = detail::MakeLocalErrorJson(localError);
+        const std::string localErrorMsg = LocalError();
+        if (!localErrorMsg.empty()) {
+            response = detail::MakeLocalErrorJson(localErrorMsg);
         }
         detail::DispatchCompletion(callbacks, response);
     }
@@ -198,6 +215,12 @@ bool FireboltOperation::HasError() const {
         return true;
     }
 
+    // A local processing failure (e.g. malformed typed payload) is an error
+    // even though the wire response itself was a success.
+    if (!m_impl->LocalError().empty()) {
+        return true;
+    }
+
     // Check if the response is a JSON-RPC error (top-level "error" member)
     std::string response = m_impl->state->GetResponse();
     return detail::HasJsonRpcError(response);
@@ -206,6 +229,11 @@ bool FireboltOperation::HasError() const {
 std::string FireboltOperation::GetError() const {
     if (!m_impl || !m_impl->state) {
         return "Invalid operation";
+    }
+
+    const std::string localError = m_impl->LocalError();
+    if (!localError.empty()) {
+        return localError;
     }
 
     std::string response = m_impl->state->GetResponse();
@@ -249,8 +277,9 @@ void FireboltOperation::ReportLocalError(const std::string& message) {
     // Synthesize a JSON-RPC error envelope so DispatchCompletion takes the
     // error path: it fires the registered error callback at most once and
     // releases the stored callbacks like any other terminal dispatch.
-    // localError lets late-registered callbacks observe the same failure.
-    m_impl->localError = message;
+    // localError lets late-registered callbacks and error queries observe
+    // the same failure.
+    m_impl->SetLocalError(message);
     detail::DispatchCompletion(m_impl->callbacks, detail::MakeLocalErrorJson(message));
 }
 

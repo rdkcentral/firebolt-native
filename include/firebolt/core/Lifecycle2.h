@@ -93,7 +93,7 @@ public:
     StateChangedEventSubscription(const StateChangedEventSubscription&) = delete;
     StateChangedEventSubscription& operator=(const StateChangedEventSubscription&) = delete;
 
-    StateChangedEventSubscription(StateChangedEventSubscription&&) noexcept = default;
+    StateChangedEventSubscription(StateChangedEventSubscription&&) noexcept;
     StateChangedEventSubscription& operator=(StateChangedEventSubscription&&) noexcept;
 
     bool IsValid() const;

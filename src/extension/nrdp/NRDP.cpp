@@ -530,6 +530,7 @@ InterfaceStatusChangedPayloadSubscription::InterfaceStatusChangedPayloadSubscrip
 
 InterfaceStatusChangedPayloadSubscription::~InterfaceStatusChangedPayloadSubscription() = default;
 
+InterfaceStatusChangedPayloadSubscription::InterfaceStatusChangedPayloadSubscription(InterfaceStatusChangedPayloadSubscription&&) noexcept = default;
 InterfaceStatusChangedPayloadSubscription& InterfaceStatusChangedPayloadSubscription::operator=(InterfaceStatusChangedPayloadSubscription&&) noexcept = default;
 
 bool InterfaceStatusChangedPayloadSubscription::IsValid() const {
@@ -572,6 +573,7 @@ InterfaceConfigChangedPayloadSubscription::InterfaceConfigChangedPayloadSubscrip
 
 InterfaceConfigChangedPayloadSubscription::~InterfaceConfigChangedPayloadSubscription() = default;
 
+InterfaceConfigChangedPayloadSubscription::InterfaceConfigChangedPayloadSubscription(InterfaceConfigChangedPayloadSubscription&&) noexcept = default;
 InterfaceConfigChangedPayloadSubscription& InterfaceConfigChangedPayloadSubscription::operator=(InterfaceConfigChangedPayloadSubscription&&) noexcept = default;
 
 bool InterfaceConfigChangedPayloadSubscription::IsValid() const {
@@ -614,6 +616,7 @@ InterfaceDetailsChangedPayloadSubscription::InterfaceDetailsChangedPayloadSubscr
 
 InterfaceDetailsChangedPayloadSubscription::~InterfaceDetailsChangedPayloadSubscription() = default;
 
+InterfaceDetailsChangedPayloadSubscription::InterfaceDetailsChangedPayloadSubscription(InterfaceDetailsChangedPayloadSubscription&&) noexcept = default;
 InterfaceDetailsChangedPayloadSubscription& InterfaceDetailsChangedPayloadSubscription::operator=(InterfaceDetailsChangedPayloadSubscription&&) noexcept = default;
 
 bool InterfaceDetailsChangedPayloadSubscription::IsValid() const {

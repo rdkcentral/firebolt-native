@@ -42,6 +42,7 @@ BoolSubscription::BoolSubscription(FireboltSubscription subscription)
 }
 
 BoolSubscription::~BoolSubscription() = default;
+BoolSubscription::BoolSubscription(BoolSubscription&&) noexcept = default;
 BoolSubscription& BoolSubscription::operator=(BoolSubscription&&) noexcept = default;
 
 bool BoolSubscription::IsValid() const {

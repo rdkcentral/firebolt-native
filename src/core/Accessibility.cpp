@@ -172,6 +172,7 @@ ClosedCaptionsSettingsSubscription::ClosedCaptionsSettingsSubscription(FireboltS
 
 ClosedCaptionsSettingsSubscription::~ClosedCaptionsSettingsSubscription() = default;
 
+ClosedCaptionsSettingsSubscription::ClosedCaptionsSettingsSubscription(ClosedCaptionsSettingsSubscription&&) noexcept = default;
 ClosedCaptionsSettingsSubscription& ClosedCaptionsSettingsSubscription::operator=(ClosedCaptionsSettingsSubscription&&) noexcept = default;
 
 bool ClosedCaptionsSettingsSubscription::IsValid() const {
@@ -209,6 +210,7 @@ VoiceGuidanceSettingsSubscription::VoiceGuidanceSettingsSubscription(FireboltSub
 
 VoiceGuidanceSettingsSubscription::~VoiceGuidanceSettingsSubscription() = default;
 
+VoiceGuidanceSettingsSubscription::VoiceGuidanceSettingsSubscription(VoiceGuidanceSettingsSubscription&&) noexcept = default;
 VoiceGuidanceSettingsSubscription& VoiceGuidanceSettingsSubscription::operator=(VoiceGuidanceSettingsSubscription&&) noexcept = default;
 
 bool VoiceGuidanceSettingsSubscription::IsValid() const {

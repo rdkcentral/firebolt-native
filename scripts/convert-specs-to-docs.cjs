@@ -1300,13 +1300,12 @@ description: "${sanitizedDescription}"
               markdown += `**Returns:** \`${displayType}\`\n\n`;
             }
           }
-          const actionMethodName = toTypeCase(action.name);
           const actionCppType = action.result && action.result.type === 'object' &&
                                 action.result.properties && action.result.properties.length > 0
                                 ? getResultModelName(action.name)
                                 : mapResultType(action.result, frontmatter.types || []);
           let paramCode = '/* params */';
-          const actionCall = `${moduleNameLower}V2.${actionMethodName}(${paramCode})`;
+          const actionCall = `${moduleNameLower}V2.${versionedActionName}(${paramCode})`;
           const actionThenArg = actionCppType === 'void' ? '' : `const ${actionCppType}& result`;
           const asyncSuccess = actionCppType === 'void'
             ? '    // Action completed successfully\n'

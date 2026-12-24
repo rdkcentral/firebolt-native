@@ -223,14 +223,18 @@ void SenderLoop(std::shared_ptr<SendQueue> queue) {
         }
 
         // Send failed: complete the operation with an error and drop its
-        // pending entry — no response will ever arrive for it.
+        // pending entry — no response will ever arrive for it. Lock the
+        // state BEFORE erasing: for fire-and-forget calls the pending map
+        // can be the state's last owner, and erasing first would destroy
+        // it before Complete() can deliver the error to OnError handlers.
+        auto state = job.state.lock();
         if (auto pending = job.pending.lock()) {
             {
                 std::lock_guard<std::mutex> lock(pending->mutex);
                 pending->map.erase(job.requestId);
             }
         }
-        if (auto state = job.state.lock()) {
+        if (state) {
             state->Complete(ErrorJson(job.requestId, "Failed to send request"));
         }
         if (job.onSendFailure) {
@@ -637,9 +641,13 @@ void FireboltClient::OnConnectionStatusChanged(bool connected, const std::string
         // and clear request ID mappings
         // Invalidate queued/dequeued send jobs before failing pending
         // operations: a reconnect must not transmit actions the caller was
-        // already told failed.
+        // already told failed. CancelAll runs on the transport-callback path
+        // (counted in lifetimeState->inflightCallbacks), so it must not wait
+        // for dispatcher delivery: a cancellation listener calling
+        // shutdown() would deadlock against that barrier. The posted
+        // cancellation tasks are self-owning and remain safe.
         m_impl->sendQueue->generation.fetch_add(1);
-        m_impl->eventRegistry->CancelAll();
+        m_impl->eventRegistry->CancelAll(false);
         {
             std::lock_guard<std::mutex> lock(m_impl->mutex);
             m_impl->subscriptionMethods.clear();
@@ -692,12 +700,12 @@ void FireboltClient::OnTransportMessage(const std::string& message) {
             // Cancel subscription if this was a subscription ACK with an error
             // Do this after releasing the lock to avoid deadlock
             if (isSubscriptionAck && !eventToCancel.empty() && json.contains("error")) {
-                // Only cancel if the response ID matches the current gateway request ID
-                // This prevents delayed error responses from cancelled subscriptions affecting new listeners
-                uint64_t currentRequestId = m_impl->eventRegistry->GetGatewayRequestId(eventToCancel);
-                if (id == currentRequestId) {
-                    m_impl->eventRegistry->CancelSubscription(eventToCancel);
-                }
+                // The expected request ID makes the ownership check and the
+                // detach atomic inside the registry lock: a delayed error
+                // response cannot cancel a subscription re-registered under a
+                // new request ID. Transport-callback path: do not wait for
+                // dispatcher delivery (see OnConnectionStatusChanged).
+                m_impl->eventRegistry->CancelSubscription(eventToCancel, false, id);
                 // Erase the mapping since we've processed this response
                 {
                     std::lock_guard<std::mutex> lock(m_impl->mutex);
@@ -718,14 +726,12 @@ void FireboltClient::OnTransportMessage(const std::string& message) {
                 }
             }
 
-            // If we found the subscription, validate the ID and deliver the event
+            // If we found the subscription, validate the ID and deliver the event.
+            // The expected request ID makes the freshness check atomic with
+            // the listener snapshot inside the registry lock: delayed events
+            // from old subscriptions cannot reach re-registered listeners.
             if (!event.empty()) {
-                // Validate that the request ID matches the current gateway request ID
-                // This prevents delayed events from old subscriptions reaching new listeners
-                uint64_t currentRequestId = m_impl->eventRegistry->GetGatewayRequestId(event);
-                if (id == currentRequestId) {
-                    m_impl->eventRegistry->DeliverEvent(event, message);
-                }
+                m_impl->eventRegistry->DeliverEvent(event, message, id);
                 // If the ID doesn't match, this is a stale event from an old subscription
                 // Do NOT fall through to method-based routing
             }
@@ -884,7 +890,7 @@ FireboltSubscription FireboltClient::Subscribe(const std::string& event, std::fu
     if (!m_impl->IsConnected()) {
         if (!m_impl->Open()) {
             // Connection failed - cancel the subscription
-            m_impl->eventRegistry->CancelSubscription(event);
+            m_impl->eventRegistry->CancelSubscription(event, true, gatewayRequestId);
             return FireboltSubscription(nullptr); // Return invalid subscription
         }
     }
@@ -910,7 +916,7 @@ FireboltSubscription FireboltClient::Subscribe(const std::string& event, std::fu
                 std::lock_guard<std::mutex> lock(impl->mutex);
                 impl->subscriptionMethods.erase(gatewayRequestId);
             }
-            registry->CancelSubscription(eventName);
+            registry->CancelSubscription(eventName, true, gatewayRequestId);
         };
         if (!m_impl->EnqueueSend(requestJson, std::weak_ptr<common::IOperationState>(),
                                  gatewayRequestId, std::move(onSendFailure))) {
@@ -919,7 +925,7 @@ FireboltSubscription FireboltClient::Subscribe(const std::string& event, std::fu
                 std::lock_guard<std::mutex> lock(m_impl->mutex);
                 m_impl->subscriptionMethods.erase(gatewayRequestId);
             }
-            m_impl->eventRegistry->CancelSubscription(event);
+            m_impl->eventRegistry->CancelSubscription(event, true, gatewayRequestId);
             return FireboltSubscription(nullptr);
         }
     }

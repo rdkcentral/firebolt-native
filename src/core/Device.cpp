@@ -136,6 +136,7 @@ HdrCapabilitiesSubscription::HdrCapabilitiesSubscription(FireboltSubscription su
 
 HdrCapabilitiesSubscription::~HdrCapabilitiesSubscription() = default;
 
+HdrCapabilitiesSubscription::HdrCapabilitiesSubscription(HdrCapabilitiesSubscription&&) noexcept = default;
 HdrCapabilitiesSubscription& HdrCapabilitiesSubscription::operator=(HdrCapabilitiesSubscription&&) noexcept = default;
 
 bool HdrCapabilitiesSubscription::IsValid() const {
@@ -172,6 +173,7 @@ firebolt::core::device::Device::Device(core::FireboltClient& client)
 
 firebolt::core::device::Device::~Device() = default;
 
+Device::Device(Device&&) noexcept = default;
 Device& Device::operator=(Device&&) noexcept = default;
 
 HdrCapabilitiesOperation firebolt::core::device::Device::GetHdr() {

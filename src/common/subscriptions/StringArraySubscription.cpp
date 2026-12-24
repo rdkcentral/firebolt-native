@@ -43,6 +43,7 @@ StringArraySubscription::StringArraySubscription(FireboltSubscription subscripti
 }
 
 StringArraySubscription::~StringArraySubscription() = default;
+StringArraySubscription::StringArraySubscription(StringArraySubscription&&) noexcept = default;
 StringArraySubscription& StringArraySubscription::operator=(StringArraySubscription&&) noexcept = default;
 
 bool StringArraySubscription::IsValid() const {

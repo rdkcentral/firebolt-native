@@ -45,7 +45,7 @@ public:
     StringArraySubscription& operator=(const StringArraySubscription&) = delete;
 
     // Enable move
-    StringArraySubscription(StringArraySubscription&&) noexcept = default;
+    StringArraySubscription(StringArraySubscription&&) noexcept;
     StringArraySubscription& operator=(StringArraySubscription&&) noexcept;
 
     /**

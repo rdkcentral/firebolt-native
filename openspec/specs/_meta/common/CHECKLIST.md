@@ -14,11 +14,11 @@ reference these items rather than restate them.
 - [ ] No STL types with unstable ABI and no third-party headers appear in
       public headers.
 - [ ] For `unique_ptr<Impl>` members, any special member that destroys or
-      resets the pointer (destructor, move assignment) must be declared in
-      the header and defined (`= default` is fine) in the `.cpp` where `Impl`
-      is complete — inline definitions make consumer code fail to compile on
-      GCC/libstdc++ (`sizeof`/`delete` on incomplete type). `shared_ptr<Impl>`
-      is exempt (type-erased deleter).
+      resets the pointer (destructor, move constructor, move assignment)
+      must be declared in the header and defined (`= default` is fine) in
+      the `.cpp` where `Impl` is complete — inline definitions make consumer
+      code fail to compile on GCC/libstdc++ (`sizeof`/`delete` on incomplete
+      type). `shared_ptr<Impl>` is exempt (type-erased deleter).
 
 ## Transport Injection
 

@@ -128,6 +128,7 @@ firebolt::core::discovery::Discovery::Discovery(core::FireboltClient& client)
 
 firebolt::core::discovery::Discovery::~Discovery() = default;
 
+Discovery::Discovery(Discovery&&) noexcept = default;
 Discovery& Discovery::operator=(Discovery&&) noexcept = default;
 
 FireboltOperation firebolt::core::discovery::Discovery::Watched(const WatchedParams& params) {

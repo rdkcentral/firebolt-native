@@ -117,6 +117,7 @@ IntentPayloadSubscription::IntentPayloadSubscription(FireboltSubscription subscr
 
 IntentPayloadSubscription::~IntentPayloadSubscription() = default;
 
+IntentPayloadSubscription::IntentPayloadSubscription(IntentPayloadSubscription&&) noexcept = default;
 IntentPayloadSubscription& IntentPayloadSubscription::operator=(IntentPayloadSubscription&&) noexcept = default;
 
 bool IntentPayloadSubscription::IsValid() const {

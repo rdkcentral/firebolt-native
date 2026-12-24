@@ -229,6 +229,7 @@ UtteranceEventPayloadSubscription::UtteranceEventPayloadSubscription(FireboltSub
 
 UtteranceEventPayloadSubscription::~UtteranceEventPayloadSubscription() = default;
 
+UtteranceEventPayloadSubscription::UtteranceEventPayloadSubscription(UtteranceEventPayloadSubscription&&) noexcept = default;
 UtteranceEventPayloadSubscription& UtteranceEventPayloadSubscription::operator=(UtteranceEventPayloadSubscription&&) noexcept = default;
 
 bool UtteranceEventPayloadSubscription::IsValid() const {

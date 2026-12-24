@@ -147,7 +147,7 @@ public:
     UtteranceEventPayloadSubscription(const UtteranceEventPayloadSubscription&) = delete;
     UtteranceEventPayloadSubscription& operator=(const UtteranceEventPayloadSubscription&) = delete;
 
-    UtteranceEventPayloadSubscription(UtteranceEventPayloadSubscription&&) noexcept = default;
+    UtteranceEventPayloadSubscription(UtteranceEventPayloadSubscription&&) noexcept;
     UtteranceEventPayloadSubscription& operator=(UtteranceEventPayloadSubscription&&) noexcept;
 
     bool IsValid() const;

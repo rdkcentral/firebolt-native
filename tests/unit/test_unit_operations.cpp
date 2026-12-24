@@ -162,6 +162,11 @@ TEST(UnitOperations, TypedThen_MalformedPayloadRoutesToOnError) {
     ASSERT_TRUE(error.Wait());
     EXPECT_FALSE(thenCalled.load());
     EXPECT_NE(error.value.find("Malformed operation response"), std::string::npos);
+
+    // The local error must also be visible through the synchronous queries:
+    // the stored response is still the original success envelope.
+    EXPECT_TRUE(op.HasError());
+    EXPECT_NE(op.GetError().find("Malformed operation response"), std::string::npos);
 }
 
 TEST(UnitOperations, Operation_OnError) {
@@ -428,6 +433,47 @@ TEST(UnitSubscriptions, StringArraySubscription_MoveAssignment) {
 
     transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
     ExpectMoveAssignment<StringArraySubscription>(client, "test.arrayMove");
+}
+
+template <typename Subscription>
+void ExpectMoveConstruction(core::FireboltClient& client, const std::string& event) {
+    Subscription source(client.Subscribe(event + ".source", [](const std::string&) {}));
+    Subscription target(std::move(source));
+
+    EXPECT_TRUE(target.IsValid());
+    EXPECT_TRUE(target.IsActive());
+}
+
+TEST(UnitSubscriptions, BoolSubscription_MoveConstruction) {
+    auto transport = std::make_shared<firebolt::test::MockTextTransport>();
+    core::FireboltClient client(transport);
+
+    transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
+    ExpectMoveConstruction<BoolSubscription>(client, "test.boolMoveCtor");
+}
+
+TEST(UnitSubscriptions, StringSubscription_MoveConstruction) {
+    auto transport = std::make_shared<firebolt::test::MockTextTransport>();
+    core::FireboltClient client(transport);
+
+    transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
+    ExpectMoveConstruction<StringSubscription>(client, "test.stringMoveCtor");
+}
+
+TEST(UnitSubscriptions, UInt64Subscription_MoveConstruction) {
+    auto transport = std::make_shared<firebolt::test::MockTextTransport>();
+    core::FireboltClient client(transport);
+
+    transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
+    ExpectMoveConstruction<UInt64Subscription>(client, "test.uint64MoveCtor");
+}
+
+TEST(UnitSubscriptions, StringArraySubscription_MoveConstruction) {
+    auto transport = std::make_shared<firebolt::test::MockTextTransport>();
+    core::FireboltClient client(transport);
+
+    transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
+    ExpectMoveConstruction<StringArraySubscription>(client, "test.arrayMoveCtor");
 }
 
 } // namespace test

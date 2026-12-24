@@ -111,6 +111,7 @@ StateChangedEventSubscription::StateChangedEventSubscription(FireboltSubscriptio
 
 StateChangedEventSubscription::~StateChangedEventSubscription() = default;
 
+StateChangedEventSubscription::StateChangedEventSubscription(StateChangedEventSubscription&&) noexcept = default;
 StateChangedEventSubscription& StateChangedEventSubscription::operator=(StateChangedEventSubscription&&) noexcept = default;
 
 bool StateChangedEventSubscription::IsValid() const {

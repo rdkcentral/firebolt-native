@@ -43,7 +43,7 @@ public:
     BoolSubscription& operator=(const BoolSubscription&) = delete;
 
     // Enable move
-    BoolSubscription(BoolSubscription&&) noexcept = default;
+    BoolSubscription(BoolSubscription&&) noexcept;
     BoolSubscription& operator=(BoolSubscription&&) noexcept;
 
     /**

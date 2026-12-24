@@ -118,18 +118,42 @@ public:
      * @param event Event name
      * @param eventJson JSON string of the event payload
      */
-    void DeliverEvent(const std::string& event, const std::string& eventJson);
+    /**
+     * @brief Delivers an event to all active listeners
+     * @param event Event name
+     * @param eventJson Serialized event payload
+     * @param expectedGatewayRequestId When non-zero, delivery is skipped
+     *        unless the subscription is still owned by this request. Makes
+     *        the freshness check atomic with the listener snapshot so a
+     *        delayed event cannot reach listeners of a re-registered
+     *        subscription.
+     */
+    void DeliverEvent(const std::string& event, const std::string& eventJson,
+                      uint64_t expectedGatewayRequestId = 0);
 
     /**
      * @brief Cancels a subscription and delivers cancelled=true to all listeners
      * @param event Event name
+     * @param waitForDelivery When true, blocks until queued cancellation
+     *        callbacks finish. Pass false on the transport-callback path:
+     *        deliveries are self-owning and safe to outlive the caller, and
+     *        waiting there can deadlock against shutdown()'s in-flight
+     *        transport-callback barrier when a listener calls shutdown().
+     * @param expectedGatewayRequestId When non-zero, the cancellation is
+     *        skipped unless the subscription is still owned by this request.
+     *        Guards stale send-failure rollbacks: a job from a previous
+     *        connection must not cancel a subscription re-registered under a
+     *        new request ID after reconnect. The check and the detach are
+     *        atomic under the registry lock.
      */
-    void CancelSubscription(const std::string& event);
+    void CancelSubscription(const std::string& event, bool waitForDelivery = true,
+                            uint64_t expectedGatewayRequestId = 0);
 
     /**
      * @brief Cancels all subscriptions and delivers cancelled=true to all listeners
+     * @param waitForDelivery See CancelSubscription().
      */
-    void CancelAll();
+    void CancelAll(bool waitForDelivery = true);
 
     /**
      * @brief Checks if a handle is still active in the registry

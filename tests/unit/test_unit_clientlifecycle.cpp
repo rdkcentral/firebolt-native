@@ -394,6 +394,69 @@ TEST(ClientLifecycle, SubscriptionStateSurvivesConcurrentAccess) {
     sub.Unsubscribe();
 }
 
+TEST(ClientLifecycle, DisconnectCancellationListenerCallingShutdownDoesNotDeadlock) {
+    auto transport = std::make_shared<MockTextTransport>();
+    transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
+    FireboltClient client(transport);
+
+    std::atomic<bool> listenerDone{false};
+    auto sub = client.Subscribe("test.cancelShutdown", [&](const std::string& message) {
+        if (message.empty()) {
+            // Runs on the dispatcher thread inside CancelAll's delivery. With
+            // a blocking CancelAll this deadlocks: shutdown() waits for the
+            // in-flight transport callback that is itself waiting here.
+            client.shutdown();
+            listenerDone.store(true);
+        }
+    });
+    ASSERT_TRUE(sub.IsValid());
+    ASSERT_TRUE(WaitFor([&] { return transport->SentCount() > 0u; }));
+
+    transport->setConnected(false);
+
+    EXPECT_TRUE(WaitFor([&] { return listenerDone.load(); }, std::chrono::seconds(2)));
+}
+
+TEST(ClientLifecycle, SendFailureDeliversOnErrorForFireAndForget) {
+    auto transport = std::make_shared<MockTextTransport>();
+    FireboltClient client(transport);
+    transport->SetSendOk(false);
+
+    // Fire-and-forget: the temporary FireboltOperation is destroyed after
+    // OnError(), leaving the pending map as the operation state's last
+    // owner. The sender must retain the state before erasing that entry or
+    // the error handler is never invoked.
+    firebolt::test::PublishedValue<std::string> error;
+    client.Send("test.sendFail", "{}").OnError(
+        [&](const std::string& message) { error.Publish(message); });
+
+    ASSERT_TRUE(error.Wait());
+    EXPECT_NE(error.value.find("Failed to send request"), std::string::npos);
+}
+
+TEST(ClientLifecycle, RejectedAckCancellationListenerCallingShutdownDoesNotDeadlock) {
+    auto transport = std::make_shared<MockTextTransport>();
+    transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
+    FireboltClient client(transport);
+
+    std::atomic<bool> listenerDone{false};
+    auto sub = client.Subscribe("test.ackCancelShutdown", [&](const std::string& message) {
+        if (message.empty()) {
+            client.shutdown();
+            listenerDone.store(true);
+        }
+    });
+    ASSERT_TRUE(sub.IsValid());
+    ASSERT_TRUE(WaitFor([&] { return transport->SentCount() > 0u; }));
+    uint64_t requestId = transport->LastRequestId();
+
+    // A rejected subscription ACK routes through CancelSubscription on the
+    // transport-callback path; the listener's shutdown() must not deadlock.
+    transport->Emit(MockTextTransport::ErrorResponse(requestId, "denied"));
+
+    EXPECT_TRUE(WaitFor([&] { return listenerDone.load(); }, std::chrono::seconds(2)));
+}
+
 } // namespace test
 } // namespace core
 } // namespace firebolt

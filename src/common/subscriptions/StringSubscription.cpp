@@ -42,6 +42,7 @@ StringSubscription::StringSubscription(FireboltSubscription subscription)
 }
 
 StringSubscription::~StringSubscription() = default;
+StringSubscription::StringSubscription(StringSubscription&&) noexcept = default;
 StringSubscription& StringSubscription::operator=(StringSubscription&&) noexcept = default;
 
 bool StringSubscription::IsValid() const {

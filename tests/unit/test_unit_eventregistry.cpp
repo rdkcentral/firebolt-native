@@ -23,8 +23,10 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace firebolt {
 namespace common {
@@ -203,6 +205,43 @@ TEST(UnitEventRegistry, CancelAllWaitsForQueuedCancellationCallbacks) {
 
     EXPECT_TRUE(cancelReturned.load());
     EXPECT_EQ(cancelled->load(), 1);
+}
+
+TEST(UnitEventRegistry, ExpectedRequestIdGuardsCancelAndDeliver) {
+    EventRegistry registry;
+    uint64_t handleId = 0;
+    uint64_t gatewayId = 0;
+
+    auto payloads = std::make_shared<std::vector<std::string>>();
+    auto payloadMutex = std::make_shared<std::mutex>();
+    ASSERT_TRUE(registry.AddListener("guard.event",
+                                     [payloads, payloadMutex](const std::string& payload) {
+                                         std::lock_guard<std::mutex> lock(*payloadMutex);
+                                         payloads->push_back(payload);
+                                     },
+                                     42, handleId, gatewayId));
+
+    // A stale request ID (e.g. a send job from a previous connection) must
+    // neither cancel the subscription nor deliver events to it.
+    registry.CancelSubscription("guard.event", true, 99);
+    registry.DeliverEvent("guard.event", "{}", 99);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    {
+        std::lock_guard<std::mutex> lock(*payloadMutex);
+        EXPECT_TRUE(payloads->empty());
+    }
+
+    // The owning request ID still works for both paths.
+    registry.DeliverEvent("guard.event", "{}", 42);
+    EXPECT_TRUE(firebolt::test::WaitFor([&] {
+        std::lock_guard<std::mutex> lock(*payloadMutex);
+        return payloads->size() == 1;
+    }));
+    registry.CancelSubscription("guard.event", true, 42);
+    EXPECT_TRUE(firebolt::test::WaitFor([&] {
+        std::lock_guard<std::mutex> lock(*payloadMutex);
+        return payloads->size() == 2 && payloads->back().empty();
+    }));
 }
 
 TEST(UnitEventRegistry, CancelAllFromDispatcherThreadDoesNotDeadlock) {

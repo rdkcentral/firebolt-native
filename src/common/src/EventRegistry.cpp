@@ -207,7 +207,8 @@ void DeliverCallback(const std::string& event,
 
 } // namespace
 
-void EventRegistry::DeliverEvent(const std::string& event, const std::string& eventJson) {
+void EventRegistry::DeliverEvent(const std::string& event, const std::string& eventJson,
+                                 uint64_t expectedGatewayRequestId) {
     // Snapshot active callback handles under the lock, then deliver each on
     // the dispatcher thread. The per-handle active flag is rechecked inside
     // the task so a listener removed between snapshot and delivery is skipped.
@@ -227,6 +228,13 @@ void EventRegistry::DeliverEvent(const std::string& event, const std::string& ev
             return; // No listeners for this event
         }
 
+        // Stale event guard: only deliver while the subscription is still
+        // owned by the expected gateway request (see CancelSubscription).
+        if (expectedGatewayRequestId != 0 &&
+            it->second.gatewayRequestId != expectedGatewayRequestId) {
+            return;
+        }
+
         for (auto& callbackHandle : it->second.callbacks) {
             if (*callbackHandle.active) {
                 deliveries.push_back({callbackHandle.callback,
@@ -243,7 +251,8 @@ void EventRegistry::DeliverEvent(const std::string& event, const std::string& ev
     }
 }
 
-void EventRegistry::CancelSubscription(const std::string& event) {
+void EventRegistry::CancelSubscription(const std::string& event, bool waitForDelivery,
+                                       uint64_t expectedGatewayRequestId) {
     struct CancelDelivery {
         std::function<void(const std::string&)> callback;
         std::shared_ptr<std::atomic<int>> inflight;
@@ -257,6 +266,15 @@ void EventRegistry::CancelSubscription(const std::string& event) {
         auto it = m_impl->subscriptions.find(event);
         if (it == m_impl->subscriptions.end()) {
             return; // Event not found
+        }
+
+        // Stale rollback guard: only cancel when the subscription is still
+        // owned by the expected gateway request. A send job from a previous
+        // connection must not tear down a subscription re-registered under a
+        // new request ID after reconnect.
+        if (expectedGatewayRequestId != 0 &&
+            it->second.gatewayRequestId != expectedGatewayRequestId) {
+            return;
         }
 
         // Detach the subscription from the registry before invoking callbacks
@@ -276,14 +294,21 @@ void EventRegistry::CancelSubscription(const std::string& event) {
     }
 
     // Deliver cancelled=true to all callbacks on the dispatcher thread.
-    // pendingWork is counted before posting so this call cannot return while
-    // cancellation callbacks are still queued; when invoked on the dispatcher
-    // thread itself, postOrRun executes them inline and the count is already
-    // zero, so the barrier cannot deadlock.
+    // pendingWork is counted before posting so a waiting caller cannot return
+    // while cancellation callbacks are still queued; when invoked on the
+    // dispatcher thread itself, postOrRun executes them inline and the count
+    // is already zero, so the barrier cannot deadlock. Callers on the
+    // transport-callback path pass waitForDelivery=false: the posted tasks
+    // are fully self-owning, and blocking here can deadlock against
+    // shutdown()'s in-flight transport-callback barrier.
     auto pendingWork = std::make_shared<std::atomic<int>>(0);
     for (auto& delivery : deliveries) {
         DeliverCallback(event, delivery.handleId, delivery.callback, "",
                         nullptr, delivery.inflight, false, pendingWork);
+    }
+
+    if (!waitForDelivery) {
+        return;
     }
 
     // Wait for all queued and in-flight cancellation callbacks to complete
@@ -292,7 +317,7 @@ void EventRegistry::CancelSubscription(const std::string& event) {
     }
 }
 
-void EventRegistry::CancelAll() {
+void EventRegistry::CancelAll(bool waitForDelivery) {
     // A moved-from registry has no Impl; destruction must be a safe no-op.
     if (!m_impl) {
         return;
@@ -331,14 +356,21 @@ void EventRegistry::CancelAll() {
     }
 
     // Deliver cancelled=true to all callbacks on the dispatcher thread.
-    // pendingWork is counted before posting so this call cannot return while
-    // cancellation callbacks are still queued; when invoked on the dispatcher
-    // thread itself, postOrRun executes them inline and the count is already
-    // zero, so the barrier cannot deadlock.
+    // pendingWork is counted before posting so a waiting caller cannot return
+    // while cancellation callbacks are still queued; when invoked on the
+    // dispatcher thread itself, postOrRun executes them inline and the count
+    // is already zero, so the barrier cannot deadlock. Callers on the
+    // transport-callback path pass waitForDelivery=false: the posted tasks
+    // are fully self-owning, and blocking here can deadlock against
+    // shutdown()'s in-flight transport-callback barrier.
     auto pendingWork = std::make_shared<std::atomic<int>>(0);
     for (auto& delivery : deliveries) {
         DeliverCallback("", delivery.handleId, delivery.callback, "",
                         nullptr, delivery.inflight, false, pendingWork);
+    }
+
+    if (!waitForDelivery) {
+        return;
     }
 
     // Wait for all queued and in-flight cancellation callbacks to complete

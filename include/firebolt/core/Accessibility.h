@@ -108,7 +108,7 @@ public:
     ClosedCaptionsSettingsSubscription& operator=(const ClosedCaptionsSettingsSubscription&) = delete;
 
     // Enable move
-    ClosedCaptionsSettingsSubscription(ClosedCaptionsSettingsSubscription&&) noexcept = default;
+    ClosedCaptionsSettingsSubscription(ClosedCaptionsSettingsSubscription&&) noexcept;
     ClosedCaptionsSettingsSubscription& operator=(ClosedCaptionsSettingsSubscription&&) noexcept;
 
     bool IsValid() const;
@@ -137,7 +137,7 @@ public:
     VoiceGuidanceSettingsSubscription& operator=(const VoiceGuidanceSettingsSubscription&) = delete;
 
     // Enable move
-    VoiceGuidanceSettingsSubscription(VoiceGuidanceSettingsSubscription&&) noexcept = default;
+    VoiceGuidanceSettingsSubscription(VoiceGuidanceSettingsSubscription&&) noexcept;
     VoiceGuidanceSettingsSubscription& operator=(VoiceGuidanceSettingsSubscription&&) noexcept;
 
     bool IsValid() const;

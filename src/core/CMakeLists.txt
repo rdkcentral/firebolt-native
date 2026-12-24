@@ -57,3 +57,8 @@ if(BUILD_WITH_EYIL)
             FIREBOLT_CLIENT_BUFFER_TRANSPORT
     )
 endif()
+
+install(TARGETS firebolt-core
+    LIBRARY DESTINATION lib
+    COMPONENT Runtime
+)

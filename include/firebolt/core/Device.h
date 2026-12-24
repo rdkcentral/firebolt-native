@@ -108,7 +108,7 @@ public:
     HdrCapabilitiesSubscription& operator=(const HdrCapabilitiesSubscription&) = delete;
 
     // Enable move
-    HdrCapabilitiesSubscription(HdrCapabilitiesSubscription&&) noexcept = default;
+    HdrCapabilitiesSubscription(HdrCapabilitiesSubscription&&) noexcept;
     HdrCapabilitiesSubscription& operator=(HdrCapabilitiesSubscription&&) noexcept;
 
     bool IsValid() const;
@@ -156,7 +156,7 @@ public:
     Device& operator=(const Device&) = delete;
 
     // Enable move
-    Device(Device&&) noexcept = default;
+    Device(Device&&) noexcept;
     Device& operator=(Device&&) noexcept;
 
     HdrCapabilitiesOperation GetHdr() override;

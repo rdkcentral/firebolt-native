@@ -96,8 +96,10 @@ def check_header(header_text: str, surface: list, types: list, module: str) -> l
     """Assert method/type declarations exist in the header. Returns failure strings."""
     failures = []
     for kind, name, base, vsuffix in surface:
-        # Method may carry a version suffix (e.g., WatchedV2) in versioned interfaces
-        pattern = re.compile(r"\b" + re.escape(base) + r"(?:" + re.escape(vsuffix) + r")?\s*\(")
+        # Versioned items must declare the suffixed method (e.g., WatchedV2);
+        # an optional suffix would let the inherited baseline method
+        # (Watched) satisfy a V2 requirement and mask a missing V2 surface.
+        pattern = re.compile(r"\b" + re.escape(base + vsuffix) + r"\s*\(")
         if not pattern.search(header_text):
             failures.append(f"header: missing {kind} method for '{name}' (expected ~{base}{vsuffix}())")
     for t in types:

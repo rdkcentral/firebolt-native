@@ -240,6 +240,7 @@ VideoResolutionSubscription::VideoResolutionSubscription(FireboltSubscription su
 
 VideoResolutionSubscription::~VideoResolutionSubscription() = default;
 
+VideoResolutionSubscription::VideoResolutionSubscription(VideoResolutionSubscription&&) noexcept = default;
 VideoResolutionSubscription& VideoResolutionSubscription::operator=(VideoResolutionSubscription&&) noexcept = default;
 
 bool VideoResolutionSubscription::IsValid() const {
@@ -292,6 +293,7 @@ HdcpTypeSubscription::HdcpTypeSubscription(FireboltSubscription subscription)
 
 HdcpTypeSubscription::~HdcpTypeSubscription() = default;
 
+HdcpTypeSubscription::HdcpTypeSubscription(HdcpTypeSubscription&&) noexcept = default;
 HdcpTypeSubscription& HdcpTypeSubscription::operator=(HdcpTypeSubscription&&) noexcept = default;
 
 bool HdcpTypeSubscription::IsValid() const {
@@ -322,6 +324,7 @@ HdrCapabilitiesSubscription::HdrCapabilitiesSubscription(FireboltSubscription su
 
 HdrCapabilitiesSubscription::~HdrCapabilitiesSubscription() = default;
 
+HdrCapabilitiesSubscription::HdrCapabilitiesSubscription(HdrCapabilitiesSubscription&&) noexcept = default;
 HdrCapabilitiesSubscription& HdrCapabilitiesSubscription::operator=(HdrCapabilitiesSubscription&&) noexcept = default;
 
 bool HdrCapabilitiesSubscription::IsValid() const {

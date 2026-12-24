@@ -163,9 +163,13 @@ TEST(UnifiedClientBufferTest, SubscribeSendsListenEnvelopeAndDeliversEvents) {
     auto transport = std::make_shared<MockBufferTransport>();
     firebolt::core::FireboltClient client(transport);
 
+    std::mutex eventsMutex;
     std::vector<std::string> events;
     auto subscription = client.Subscribe("device.onNameChanged",
-        [&events](const std::string& json) { events.push_back(json); });
+        [&events, &eventsMutex](const std::string& json) {
+            std::lock_guard<std::mutex> lock(eventsMutex);
+            events.push_back(json);
+        });
     ASSERT_TRUE(subscription.IsActive());
     ASSERT_TRUE(WaitFor([&] { return transport->SentCount() == 1u; }));
 
@@ -182,8 +186,16 @@ TEST(UnifiedClientBufferTest, SubscribeSendsListenEnvelopeAndDeliversEvents) {
     transport->receiver(MakeResponse(SentEnvelopeRequestId(*transport, 0), RPC_STATUS_OK, corePayload));
 
     // Event delivery is dispatched asynchronously on the client's dispatcher.
-    ASSERT_TRUE(WaitFor([&] { return events.size() == 1u; }));
-    auto json = nlohmann::json::parse(events[0]);
+    std::string received;
+    ASSERT_TRUE(WaitFor([&] {
+        std::lock_guard<std::mutex> lock(eventsMutex);
+        if (events.size() != 1u) {
+            return false;
+        }
+        received = events[0];
+        return true;
+    }));
+    auto json = nlohmann::json::parse(received);
     EXPECT_EQ(json["id"], core.id());
     EXPECT_EQ(json["params"]["state"], "BACKGROUND");
 }

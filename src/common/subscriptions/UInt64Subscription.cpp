@@ -43,6 +43,7 @@ UInt64Subscription::UInt64Subscription(FireboltSubscription subscription)
 }
 
 UInt64Subscription::~UInt64Subscription() = default;
+UInt64Subscription::UInt64Subscription(UInt64Subscription&&) noexcept = default;
 UInt64Subscription& UInt64Subscription::operator=(UInt64Subscription&&) noexcept = default;
 
 bool UInt64Subscription::IsValid() const {

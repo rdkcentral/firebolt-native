@@ -105,7 +105,6 @@ bool WebSocketTransport::open() {
         });
 
         m_client->set_close_handler([this](websocketpp::connection_hdl hdl) {
-            m_connected = false;
             std::string errorInfo = "Connection closed";
             {
                 std::lock_guard<std::mutex> lock(m_connectionMutex);
@@ -116,15 +115,19 @@ bool WebSocketTransport::open() {
                 }
             }
             m_connectionCV.notify_one();
-            
+
             std::lock_guard<std::mutex> callbackLock(m_callbackMutex);
+            // Publish the transition under the callback lock: disconnect()
+            // reads m_connected under the same lock when deciding whether to
+            // deliver the synchronous notification, so exactly one of
+            // {this handler, disconnect()} notifies the client.
+            m_connected = false;
             if (m_connectionCallback) {
                 m_connectionCallback(false, errorInfo);
             }
         });
 
         m_client->set_fail_handler([this](websocketpp::connection_hdl hdl) {
-            m_connected = false;
             std::string errorInfo;
             
             // Extract actual error from connection handle
@@ -143,8 +146,12 @@ bool WebSocketTransport::open() {
                 m_lastError = errorInfo;
             }
             m_connectionCV.notify_one();
-            
+
             std::lock_guard<std::mutex> callbackLock(m_callbackMutex);
+            // Same ordering rule as the close handler: the m_connected
+            // transition and the callback check are atomic with respect to
+            // disconnect()'s detach-and-read under this lock.
+            m_connected = false;
             if (m_connectionCallback) {
                 m_connectionCallback(false, errorInfo);
             }
@@ -293,13 +300,17 @@ void WebSocketTransport::disconnect() {
     // Detach callbacks before cleanup so the async close/fail handlers
     // cannot deliver a second notification while io_thread is joined.
     std::function<void(bool, const std::string&)> callback;
+    bool wasConnected;
     {
         std::lock_guard<std::mutex> lock(m_callbackMutex);
         callback = m_connectionCallback;
         m_connectionCallback = nullptr;
         m_messageCallback = nullptr;
+        // Read under the same lock the close/fail handlers use to publish
+        // m_connected=false, so the detach and the transition check are
+        // atomic: exactly one path delivers the disconnect notification.
+        wasConnected = m_connected.load();
     }
-    const bool wasConnected = m_connected.load();
 
     // Perform internal cleanup
     internalCleanup();
