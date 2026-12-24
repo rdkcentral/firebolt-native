@@ -49,9 +49,11 @@ public:
     FireboltSubscription(const FireboltSubscription&) = delete;
     FireboltSubscription& operator=(const FireboltSubscription&) = delete;
 
-    // Enable move
-    FireboltSubscription(FireboltSubscription&&) noexcept = default;
-    FireboltSubscription& operator=(FireboltSubscription&&) noexcept = default;
+    // Enable move. Out-of-line: Impl is complete only in the .cpp, so
+    // defaulted move ops cannot be instantiated by consumers (GCC/libstdc++
+    // rejects unique_ptr<Impl> moves with an incomplete Impl).
+    FireboltSubscription(FireboltSubscription&&) noexcept;
+    FireboltSubscription& operator=(FireboltSubscription&&) noexcept;
 
     /**
      * @brief Checks if the subscription is valid
@@ -71,8 +73,20 @@ public:
      */
     bool Unsubscribe();
 
+    /**
+     * @brief Adds a raw event handler to this subscription
+     *
+     * The handler is invoked with the raw JSON-RPC event message on the
+     * internal dispatcher thread; an empty message signals cancellation.
+     * Typed subscription wrappers use this to connect their OnEvent()
+     * callbacks to the registered dispatch path. Handlers registered after
+     * unsubscription are inert.
+     */
+    void AddEventHandler(std::function<void(const std::string&)> handler);
+
 private:
-    std::shared_ptr<ISubscriptionState> m_state;
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 } // namespace common

@@ -111,8 +111,11 @@ ClosedCaptionsSettings ClosedCaptionsSettingsOperation::Get(std::chrono::millise
 void ClosedCaptionsSettingsOperation::Then(std::function<void(const ClosedCaptionsSettings&)> callback) {
     auto impl = m_impl;
     m_impl->op.Then([callback, impl](const std::string& json) {
-        ClosedCaptionsSettings settings = impl->parseSettings(json);
-        callback(settings);
+        try {
+            callback(impl->parseSettings(json));
+        } catch (const std::exception& e) {
+            impl->op.ReportLocalError("Malformed operation response: " + std::string(e.what()));
+        }
     });
 }
 
@@ -144,8 +147,11 @@ VoiceGuidanceSettings VoiceGuidanceSettingsOperation::Get(std::chrono::milliseco
 void VoiceGuidanceSettingsOperation::Then(std::function<void(const VoiceGuidanceSettings&)> callback) {
     auto impl = m_impl;
     m_impl->op.Then([callback, impl](const std::string& json) {
-        VoiceGuidanceSettings settings = impl->parseSettings(json);
-        callback(settings);
+        try {
+            callback(impl->parseSettings(json));
+        } catch (const std::exception& e) {
+            impl->op.ReportLocalError("Malformed operation response: " + std::string(e.what()));
+        }
     });
 }
 
@@ -156,13 +162,8 @@ void VoiceGuidanceSettingsOperation::OnError(std::function<void(const std::strin
 // ClosedCaptionsSettingsSubscription implementation
 struct ClosedCaptionsSettingsSubscription::Impl {
     FireboltSubscription subscription;
-    std::function<void(const ClosedCaptionsSettings&, bool)> eventCallback;
 
     explicit Impl(FireboltSubscription sub) : subscription(std::move(sub)) {}
-
-    ClosedCaptionsSettings parseSettings(const std::string& json) const {
-        return ParseTypedPayload<ClosedCaptionsSettings>(json);
-    }
 };
 
 ClosedCaptionsSettingsSubscription::ClosedCaptionsSettingsSubscription(FireboltSubscription subscription)
@@ -170,6 +171,8 @@ ClosedCaptionsSettingsSubscription::ClosedCaptionsSettingsSubscription(FireboltS
 }
 
 ClosedCaptionsSettingsSubscription::~ClosedCaptionsSettingsSubscription() = default;
+
+ClosedCaptionsSettingsSubscription& ClosedCaptionsSettingsSubscription::operator=(ClosedCaptionsSettingsSubscription&&) noexcept = default;
 
 bool ClosedCaptionsSettingsSubscription::IsValid() const {
     return m_impl->subscription.IsValid();
@@ -184,19 +187,20 @@ bool ClosedCaptionsSettingsSubscription::Unsubscribe() {
 }
 
 void ClosedCaptionsSettingsSubscription::OnEvent(std::function<void(const ClosedCaptionsSettings&, bool)> callback) {
-    m_impl->eventCallback = callback;
+    m_impl->subscription.AddEventHandler([callback](const std::string& message) {
+        if (message.empty()) {
+            callback(ClosedCaptionsSettings{}, true);
+            return;
+        }
+        callback(ParseTypedPayload<ClosedCaptionsSettings>(message), false);
+    });
 }
 
 // VoiceGuidanceSettingsSubscription implementation
 struct VoiceGuidanceSettingsSubscription::Impl {
     FireboltSubscription subscription;
-    std::function<void(const VoiceGuidanceSettings&, bool)> eventCallback;
 
     explicit Impl(FireboltSubscription sub) : subscription(std::move(sub)) {}
-
-    VoiceGuidanceSettings parseSettings(const std::string& json) const {
-        return ParseTypedPayload<VoiceGuidanceSettings>(json);
-    }
 };
 
 VoiceGuidanceSettingsSubscription::VoiceGuidanceSettingsSubscription(FireboltSubscription subscription)
@@ -204,6 +208,8 @@ VoiceGuidanceSettingsSubscription::VoiceGuidanceSettingsSubscription(FireboltSub
 }
 
 VoiceGuidanceSettingsSubscription::~VoiceGuidanceSettingsSubscription() = default;
+
+VoiceGuidanceSettingsSubscription& VoiceGuidanceSettingsSubscription::operator=(VoiceGuidanceSettingsSubscription&&) noexcept = default;
 
 bool VoiceGuidanceSettingsSubscription::IsValid() const {
     return m_impl->subscription.IsValid();
@@ -218,7 +224,13 @@ bool VoiceGuidanceSettingsSubscription::Unsubscribe() {
 }
 
 void VoiceGuidanceSettingsSubscription::OnEvent(std::function<void(const VoiceGuidanceSettings&, bool)> callback) {
-    m_impl->eventCallback = callback;
+    m_impl->subscription.AddEventHandler([callback](const std::string& message) {
+        if (message.empty()) {
+            callback(VoiceGuidanceSettings{}, true);
+            return;
+        }
+        callback(ParseTypedPayload<VoiceGuidanceSettings>(message), false);
+    });
 }
 
 // Accessibility implementation
@@ -231,6 +243,8 @@ struct Accessibility::Impl {
 Accessibility::Accessibility(core::FireboltClient& client)
     : m_impl(std::make_unique<Impl>(&client)) {
 }
+
+Accessibility::~Accessibility() = default;
 
 BoolOperation Accessibility::GetAudiodescription() {
     return BoolOperation(m_impl->client->Send("accessibility.audioDescription", "{}"));

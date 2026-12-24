@@ -49,6 +49,7 @@ public:
 
     // Set overloads
     void set(const std::string& name, const std::string& value);
+    void set(const std::string& name, const char* value);
     void set(const std::string& name, int32_t value);
     void set(const std::string& name, uint32_t value);
     void set(const std::string& name, int64_t value);

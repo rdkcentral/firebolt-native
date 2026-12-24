@@ -24,8 +24,8 @@ Native surface modules SHALL be organized as `firebolt::<surface>::<module>` nam
 - **THEN** the per-client instance is obtained from the `FireboltClient` interface registry
 - **AND** no module-owned static instance map is maintained
 
-### Requirement: Common Operation Types in libfirebolt-common
-Frequently used return types SHALL use shared operation types provided by `libfirebolt-common` (e.g., `BoolOperation`, `StringOperation`, `IntOperation`, `DoubleOperation`, `UInt64Operation`) rather than per-module duplicates.
+### Requirement: Common Operation Types in the Common Runtime
+Frequently used return types SHALL use shared operation types provided by the common runtime (the `firebolt-common` static archive embedded in `libfirebolt-core.so`; e.g., `BoolOperation`, `StringOperation`, `IntOperation`, `DoubleOperation`, `UInt64Operation`) rather than per-module duplicates.
 
 #### Scenario: Bool-returning method uses BoolOperation
 - **WHEN** a module method returns a boolean

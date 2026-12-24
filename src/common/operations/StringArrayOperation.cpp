@@ -29,11 +29,7 @@ struct StringArrayOperation::Impl {
     explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
 
     std::vector<std::string> parseStringArray(const std::string& json) const {
-        auto node = detail::ExtractPayload(json);
-        if (node.is_object() && node.contains("value")) {
-            return node["value"].get<std::vector<std::string>>();
-        }
-        return node.get<std::vector<std::string>>();
+        return detail::ExtractPayloadNode(json).get<std::vector<std::string>>();
     }
 };
 
@@ -44,20 +40,30 @@ StringArrayOperation::StringArrayOperation(FireboltOperation op)
 StringArrayOperation::~StringArrayOperation() = default;
 
 std::vector<std::string> StringArrayOperation::Get(std::chrono::milliseconds timeout) {
-    std::string json = m_impl->op.Get(timeout);
-    return m_impl->parseStringArray(json);
+    return detail::GetSyncResult<std::vector<std::string>>(m_impl->op, timeout);
 }
 
 void StringArrayOperation::Then(std::function<void(const std::vector<std::string>&)> callback) {
     auto impl = m_impl;
     m_impl->op.Then([callback, impl](const std::string& json) {
-        std::vector<std::string> value = impl->parseStringArray(json);
-        callback(value);
+        try {
+            callback(impl->parseStringArray(json));
+        } catch (const std::exception& e) {
+            impl->op.ReportLocalError("Malformed operation response: " + std::string(e.what()));
+        }
     });
 }
 
 void StringArrayOperation::OnError(std::function<void(const std::string&)> callback) {
     m_impl->op.OnError(callback);
+}
+
+bool StringArrayOperation::HasError() const {
+    return m_impl->op.HasError();
+}
+
+std::string StringArrayOperation::GetError() const {
+    return m_impl->op.GetError();
 }
 
 } // namespace common

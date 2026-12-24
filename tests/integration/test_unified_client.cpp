@@ -7,13 +7,28 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
+#include <chrono>
+#include <functional>
+#include <mutex>
+#include <thread>
+
 #include "firebolt/IFireboltBufferTransport.h"
 #include "firebolt/core/FireboltClient.h"
-#include "firebolt/core/Lifecycle.h"
 #include "rpc.pb.h"
 #include "core.pb.h"
 
 namespace {
+
+inline bool WaitFor(const std::function<bool()>& pred, std::chrono::milliseconds timeout = std::chrono::milliseconds(500)) {
+    auto deadline = std::chrono::steady_clock::now() + timeout;
+    while (std::chrono::steady_clock::now() < deadline) {
+        if (pred()) {
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return pred();
+}
 
 class MockBufferTransport : public firebolt::IFireboltBufferTransport {
 public:
@@ -22,7 +37,10 @@ public:
     void onConnectionStatusChanged(
         std::function<void(bool, const std::string&)>) override {}
     bool send(const std::vector<uint8_t>& data) override {
-        sent.push_back(data);
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            sent.push_back(data);
+        }
         return true;
     }
     void onMessageReceived(std::function<void(const std::vector<uint8_t>&)> callback) override {
@@ -30,8 +48,23 @@ public:
     }
     void disconnect() override {}
 
-    std::vector<std::vector<uint8_t>> sent;
+    // Sends are dispatched on the client's sender thread; callers must wait
+    // for SentCount to reach the expected value before inspecting messages.
+    size_t SentCount() const {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return sent.size();
+    }
+
+    std::vector<uint8_t> SentMessage(size_t index) const {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return index < sent.size() ? sent[index] : std::vector<uint8_t>{};
+    }
+
     std::function<void(const std::vector<uint8_t>&)> receiver;
+
+private:
+    std::vector<std::vector<uint8_t>> sent;
+    mutable std::mutex m_mutex;
 };
 
 std::vector<uint8_t> MakeResponse(uint64_t requestId, RpcStatus status, const std::string& coreJson) {
@@ -48,18 +81,18 @@ std::vector<uint8_t> MakeResponse(uint64_t requestId, RpcStatus status, const st
 }
 
 CoreRequest SentCoreRequest(const MockBufferTransport& transport, size_t index) {
+    const auto bytes = transport.SentMessage(index);
     RpcRequest envelope;
-    envelope.ParseFromArray(transport.sent[index].data(),
-                            static_cast<int>(transport.sent[index].size()));
+    envelope.ParseFromArray(bytes.data(), static_cast<int>(bytes.size()));
     CoreRequest core;
     core.ParseFromString(envelope.payload());
     return core;
 }
 
 uint64_t SentEnvelopeRequestId(const MockBufferTransport& transport, size_t index) {
+    const auto bytes = transport.SentMessage(index);
     RpcRequest envelope;
-    envelope.ParseFromArray(transport.sent[index].data(),
-                            static_cast<int>(transport.sent[index].size()));
+    envelope.ParseFromArray(bytes.data(), static_cast<int>(bytes.size()));
     return envelope.request_id();
 }
 
@@ -71,11 +104,12 @@ TEST(UnifiedClientBufferTest, SendWrapsJsonRpcInEnvelopeAndDeliversResponse) {
     ASSERT_TRUE(transport->receiver);
 
     auto operation = client.Send("device.name", "{}");
-    ASSERT_EQ(transport->sent.size(), 1u);
+    ASSERT_TRUE(WaitFor([&] { return transport->SentCount() == 1u; }));
 
+    const auto firstMessage = transport->SentMessage(0);
     RpcRequest envelope;
-    ASSERT_TRUE(envelope.ParseFromArray(transport->sent[0].data(),
-                                        static_cast<int>(transport->sent[0].size())));
+    ASSERT_TRUE(envelope.ParseFromArray(firstMessage.data(),
+                                        static_cast<int>(firstMessage.size())));
     EXPECT_EQ(envelope.request_id(), 1u);
     EXPECT_EQ(envelope.service(), RPC_SERVICE_CORE);
 
@@ -102,7 +136,7 @@ TEST(UnifiedClientBufferTest, NonOkStatusCompletesOperationWithError) {
     firebolt::core::FireboltClient client(transport);
 
     auto operation = client.Send("device.name", "{}");
-    ASSERT_EQ(transport->sent.size(), 1u);
+    ASSERT_TRUE(WaitFor([&] { return transport->SentCount() == 1u; }));
 
     transport->receiver(MakeResponse(SentEnvelopeRequestId(*transport, 0), RPC_STATUS_INTERNAL, ""));
 
@@ -117,7 +151,7 @@ TEST(UnifiedClientBufferTest, MalformedEnvelopeIsDropped) {
     firebolt::core::FireboltClient client(transport);
 
     auto operation = client.Send("device.name", "{}");
-    ASSERT_EQ(transport->sent.size(), 1u);
+    ASSERT_TRUE(WaitFor([&] { return transport->SentCount() == 1u; }));
 
     std::vector<uint8_t> garbage = {0xFF, 0xFF, 0xFF, 0xFF};
     transport->receiver(garbage);
@@ -130,13 +164,13 @@ TEST(UnifiedClientBufferTest, SubscribeSendsListenEnvelopeAndDeliversEvents) {
     firebolt::core::FireboltClient client(transport);
 
     std::vector<std::string> events;
-    auto subscription = client.Subscribe("lifecycle.onStateChanged",
+    auto subscription = client.Subscribe("device.onNameChanged",
         [&events](const std::string& json) { events.push_back(json); });
     ASSERT_TRUE(subscription.IsActive());
-    ASSERT_EQ(transport->sent.size(), 1u);
+    ASSERT_TRUE(WaitFor([&] { return transport->SentCount() == 1u; }));
 
     auto core = SentCoreRequest(*transport, 0);
-    EXPECT_EQ(core.method(), "lifecycle.onStateChanged");
+    EXPECT_EQ(core.method(), "device.onNameChanged");
     EXPECT_EQ(core.params(), R"({"listen":true})");
 
     // Event notification carries the subscription request ID and params payload
@@ -147,7 +181,8 @@ TEST(UnifiedClientBufferTest, SubscribeSendsListenEnvelopeAndDeliversEvents) {
     event.SerializeToString(&corePayload);
     transport->receiver(MakeResponse(SentEnvelopeRequestId(*transport, 0), RPC_STATUS_OK, corePayload));
 
-    ASSERT_EQ(events.size(), 1u);
+    // Event delivery is dispatched asynchronously on the client's dispatcher.
+    ASSERT_TRUE(WaitFor([&] { return events.size() == 1u; }));
     auto json = nlohmann::json::parse(events[0]);
     EXPECT_EQ(json["id"], core.id());
     EXPECT_EQ(json["params"]["state"], "BACKGROUND");
@@ -159,10 +194,10 @@ TEST(UnifiedClientBufferTest, UnsubscribeSendsListenFalseEnvelope) {
 
     auto subscription = client.Subscribe("device.onNameChanged", [](const std::string&) {});
     ASSERT_TRUE(subscription.IsActive());
-    ASSERT_EQ(transport->sent.size(), 1u);
+    ASSERT_TRUE(WaitFor([&] { return transport->SentCount() == 1u; }));
 
     ASSERT_TRUE(subscription.Unsubscribe());
-    ASSERT_EQ(transport->sent.size(), 2u);
+    ASSERT_TRUE(WaitFor([&] { return transport->SentCount() == 2u; }));
 
     auto core = SentCoreRequest(*transport, 1);
     EXPECT_EQ(core.method(), "device.onNameChanged");
@@ -181,38 +216,13 @@ TEST(UnifiedClientBufferTest, SubscriptionErrorResponseCancelsListeners) {
             }
         });
     ASSERT_TRUE(subscription.IsActive());
-    ASSERT_EQ(transport->sent.size(), 1u);
+    ASSERT_TRUE(WaitFor([&] { return transport->SentCount() == 1u; }));
 
     // Gateway rejects the subscribe request -> listeners receive cancelled=true
     // (delivered as an empty JSON payload by the EventRegistry)
     transport->receiver(MakeResponse(SentEnvelopeRequestId(*transport, 0), RPC_STATUS_INTERNAL, ""));
 
-    EXPECT_TRUE(gotCancelled);
+    // Cancellation is delivered asynchronously on the client's dispatcher.
+    EXPECT_TRUE(WaitFor([&] { return gotCancelled; }));
     EXPECT_FALSE(subscription.IsActive());
-}
-
-TEST(UnifiedClientBufferTest, LifecycleStateWriteReadRoundTrips) {
-    firebolt::core::lifecycle::LifecycleState source;
-    source.state = "FOREGROUND";
-    firebolt::common::FireboltObject object;
-    source.write(object);
-
-    firebolt::core::lifecycle::LifecycleState target;
-    target.read(object);
-    EXPECT_EQ(target.state, "FOREGROUND");
-}
-
-TEST(UnifiedClientBufferTest, LifecycleInterfaceUsesCoreMethodNames) {
-    auto transport = std::make_shared<MockBufferTransport>();
-    firebolt::core::FireboltClient client(transport);
-
-    auto& lifecycle = firebolt::core::lifecycle::LifecycleInterface(client);
-    auto operation = lifecycle.GetLifecycleState();
-    auto subscription = lifecycle.OnStateChanged([](const firebolt::core::lifecycle::LifecycleState&) {});
-
-    ASSERT_EQ(transport->sent.size(), 2u);
-    EXPECT_EQ(SentCoreRequest(*transport, 0).method(), "lifecycle.state");
-    EXPECT_EQ(SentCoreRequest(*transport, 1).method(), "lifecycle.onStateChanged");
-    EXPECT_TRUE(subscription.IsActive());
-    (void)operation;
 }

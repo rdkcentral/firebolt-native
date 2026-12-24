@@ -42,7 +42,7 @@ unspecified. The surface selects:
 4. **Exemplar module**: one known-good hand-written module for the same
    surface and shapes the spec uses — e.g. `include/firebolt/core/Device.h` +
    `src/core/Device.cpp` (struct ops/subs, V2 versioning),
-   `include/firebolt/core/Lifecycle.h` + `src/core/Lifecycle.cpp`
+   `include/firebolt/core/Lifecycle2.h` + `src/core/Lifecycle2.cpp`
    (simple property+event module), `include/firebolt/core/Shared.h`
    (shared types/enums). For `extension`, use
    `include/firebolt/extension/nrdp/NRDP.h` + `src/extension/nrdp/NRDP.cpp`

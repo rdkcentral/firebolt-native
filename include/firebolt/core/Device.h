@@ -109,7 +109,7 @@ public:
 
     // Enable move
     HdrCapabilitiesSubscription(HdrCapabilitiesSubscription&&) noexcept = default;
-    HdrCapabilitiesSubscription& operator=(HdrCapabilitiesSubscription&&) noexcept = default;
+    HdrCapabilitiesSubscription& operator=(HdrCapabilitiesSubscription&&) noexcept;
 
     bool IsValid() const;
     bool IsActive() const;
@@ -149,7 +149,7 @@ public:
 class Device : public IDevice {
 public:
     explicit Device(core::FireboltClient& client);
-    ~Device() = default;
+    ~Device();
 
     // Disable copy
     Device(const Device&) = delete;
@@ -157,7 +157,7 @@ public:
 
     // Enable move
     Device(Device&&) noexcept = default;
-    Device& operator=(Device&&) noexcept = default;
+    Device& operator=(Device&&) noexcept;
 
     HdrCapabilitiesOperation GetHdr() override;
     BoolOperation GetDolbyatmosexperienceavailable() override;

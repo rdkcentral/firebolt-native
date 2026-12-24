@@ -1,8 +1,8 @@
 # Common library with shared runtime infrastructure
 #
-# Built STATIC and folded into firebolt-core: only the core surface consumes
-# these types today, so there is no reason to deploy a second shared object.
-# Revisit if a second surface library (e.g. ported extensions) needs to link it.
+# Built STATIC as a build-time helper only. src/core links this archive into
+# libfirebolt-core with --whole-archive so every public common object is
+# deployed inside the core shared library; consumers do not link this target.
 add_library(firebolt-common STATIC
     src/Logging.cpp
     src/Utils.cpp

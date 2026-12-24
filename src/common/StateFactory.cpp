@@ -18,6 +18,7 @@
 
 #include "firebolt/common/StateFactory.h"
 #include "firebolt/common/OperationState.h"
+#include "firebolt/common/detail/SubscriptionEventSink.h"
 
 #include <atomic>
 
@@ -39,14 +40,19 @@ public:
     SubscriptionState(std::shared_ptr<EventRegistry> registry,
                       const std::string& event,
                       uint64_t handleId,
-                      std::function<void(const std::string&, uint64_t)> unsubscribeCallback)
+                      std::function<void(const std::string&, uint64_t)> unsubscribeCallback,
+                      std::shared_ptr<detail::SubscriptionEventSink> eventSink)
         : m_registry(registry)
         , m_event(event)
         , m_handleId(handleId)
-        , m_unsubscribeCallback(std::move(unsubscribeCallback)) {
+        , m_unsubscribeCallback(std::move(unsubscribeCallback))
+        , m_eventSink(std::move(eventSink)) {
     }
 
-    ~SubscriptionState() override = default;
+    // Unsubscribe when the last state owner is destroyed: move-assigning a
+    // FireboltSubscription replaces the shared state without running the
+    // wrapper destructor, so cleanup must happen here for RAII semantics.
+    ~SubscriptionState() override { Unsubscribe(); }
 
     bool IsActive() const override {
         if (m_handleId.load() == 0) {
@@ -88,19 +94,30 @@ public:
         return m_event;
     }
 
+    void AddEventHandler(std::function<void(const std::string&)> handler) override {
+        // Handlers added after unsubscription are inert: the registry listener
+        // is already removed, so the sink will never be dispatched again.
+        if (m_handleId.load() != 0 && m_eventSink) {
+            m_eventSink->Add(std::move(handler));
+        }
+    }
+
 private:
     std::weak_ptr<EventRegistry> m_registry;
     std::string m_event;
     std::atomic<uint64_t> m_handleId;
     std::function<void(const std::string&, uint64_t)> m_unsubscribeCallback;
+    std::shared_ptr<detail::SubscriptionEventSink> m_eventSink;
 };
 
 std::shared_ptr<ISubscriptionState> StateFactory::CreateSubscriptionState(
     std::shared_ptr<EventRegistry> registry,
     const std::string& event,
     uint64_t handleId,
-    std::function<void(const std::string&, uint64_t)> unsubscribeCallback) {
-    return std::make_shared<SubscriptionState>(registry, event, handleId, std::move(unsubscribeCallback));
+    std::function<void(const std::string&, uint64_t)> unsubscribeCallback,
+    std::shared_ptr<detail::SubscriptionEventSink> eventSink) {
+    return std::make_shared<SubscriptionState>(registry, event, handleId,
+                                               std::move(unsubscribeCallback), std::move(eventSink));
 }
 
 } // namespace common

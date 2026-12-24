@@ -45,13 +45,31 @@ TEST(UnitMetrics, Signin_AsyncError) {
     auto& module = GetMetricsHandle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysError("auth failed"));
-    bool errorCalled = false;
-    bool successCalled = false;
+    std::atomic<bool> errorCalled{false};
+    std::atomic<bool> successCalled{false};
     auto op = module.Signin();
-    op.OnError([&](const std::string&) { errorCalled = true; });
-        op.Then([&](const std::string&) { successCalled = true; });
-    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled; }));
-    EXPECT_FALSE(successCalled);
+    op.OnError([&](const std::string&) { errorCalled.store(true); });
+        op.Then([&](const std::string&) { successCalled.store(true); });
+    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled.load(); }));
+    EXPECT_FALSE(successCalled.load());
+}
+
+TEST(UnitMetrics, Appinfo_SendsFlatBuildParam) {
+    auto transport = std::make_shared<firebolt::test::MockTextTransport>();
+    FireboltClient client(transport);
+    auto& module = GetMetricsHandle(client);
+
+    transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
+    AppInfoParamsBuild params;
+    params.build = "abc123";
+    module.Appinfo(params).Get(std::chrono::milliseconds(500));
+
+    // The gateway contract is a flat string param: {"build":"abc123"}, not
+    // a nested object wrapper.
+    auto sent = nlohmann::json::parse(transport->LastSentMessage());
+    EXPECT_EQ(sent["method"], "metrics.appInfo");
+    EXPECT_EQ(sent["params"]["build"], "abc123");
+    EXPECT_TRUE(sent["params"]["build"].is_string());
 }
 
 TEST(UnitMetrics, Ready_Timeout) {

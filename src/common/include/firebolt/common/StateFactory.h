@@ -21,6 +21,7 @@
 #include "firebolt/common/IOperationState.h"
 #include "firebolt/common/ISubscriptionState.h"
 #include "firebolt/common/EventRegistry.h"
+#include "firebolt/common/detail/SubscriptionEventSink.h"
 #include <memory>
 #include <string>
 #include <functional>
@@ -44,7 +45,8 @@ public:
         std::shared_ptr<EventRegistry> registry,
         const std::string& event,
         uint64_t handleId,
-        std::function<void(const std::string&, uint64_t)> unsubscribeCallback);
+        std::function<void(const std::string&, uint64_t)> unsubscribeCallback,
+        std::shared_ptr<detail::SubscriptionEventSink> eventSink);
 };
 
 } // namespace common

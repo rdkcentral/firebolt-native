@@ -45,25 +45,23 @@ using firebolt::test::WaitFor;
 using firebolt::common::FireboltOperation;
 using firebolt::common::FireboltSubscription;
 
-TEST(Lifecycle, OnErrorOnly_ReceivesErrorCallback) {
+TEST(ClientLifecycle, OnErrorOnly_ReceivesErrorCallback) {
     auto transport = std::make_shared<MockTextTransport>();
     FireboltClient client(transport);
 
     transport->SetAutoResponder(firebolt::test::AlwaysError("boom"));
 
-    bool errorCalled = false;
-    std::string errorMessage;
+    firebolt::test::PublishedValue<std::string> error;
     auto op = client.Send("test.fail", "{}");
     op.OnError([&](const std::string& message) {
-        errorCalled = true;
-        errorMessage = message;
+        error.Publish(message);
     });
 
-    EXPECT_TRUE(WaitFor([&] { return errorCalled; }));
-    EXPECT_NE(errorMessage.find("boom"), std::string::npos);
+    ASSERT_TRUE(error.Wait());
+    EXPECT_NE(error.value.find("boom"), std::string::npos);
 }
 
-TEST(Lifecycle, OperationDestroyedBeforeResponse_DoesNotCrash) {
+TEST(ClientLifecycle, OperationDestroyedBeforeResponse_DoesNotCrash) {
     auto transport = std::make_shared<MockTextTransport>();
     FireboltClient client(transport);
 
@@ -83,7 +81,7 @@ TEST(Lifecycle, OperationDestroyedBeforeResponse_DoesNotCrash) {
     SUCCEED();
 }
 
-TEST(Lifecycle, CancelThenLateResponse_IsDiscarded) {
+TEST(ClientLifecycle, CancelThenLateResponse_IsDiscarded) {
     auto transport = std::make_shared<MockTextTransport>();
     FireboltClient client(transport);
 
@@ -106,7 +104,7 @@ TEST(Lifecycle, CancelThenLateResponse_IsDiscarded) {
     EXPECT_TRUE(op.IsCompleted());
 }
 
-TEST(Lifecycle, LateThenRegistration_AfterSuccess_Fires) {
+TEST(ClientLifecycle, LateThenRegistration_AfterSuccess_Fires) {
     auto transport = std::make_shared<MockTextTransport>();
     FireboltClient client(transport);
 
@@ -115,12 +113,12 @@ TEST(Lifecycle, LateThenRegistration_AfterSuccess_Fires) {
     ASSERT_NE(op.Get(std::chrono::milliseconds(500)).find("\"result\":5"), std::string::npos);
     ASSERT_TRUE(op.IsCompleted());
 
-    bool called = false;
-    op.Then([&](const std::string&) { called = true; });
-    EXPECT_TRUE(WaitFor([&] { return called; }));
+    std::atomic<bool> called{false};
+    op.Then([&](const std::string&) { called.store(true); });
+    EXPECT_TRUE(WaitFor([&] { return called.load(); }));
 }
 
-TEST(Lifecycle, LateOnErrorRegistration_AfterSuccess_NotCalled) {
+TEST(ClientLifecycle, LateOnErrorRegistration_AfterSuccess_NotCalled) {
     auto transport = std::make_shared<MockTextTransport>();
     FireboltClient client(transport);
 
@@ -128,13 +126,48 @@ TEST(Lifecycle, LateOnErrorRegistration_AfterSuccess_NotCalled) {
     auto op = client.Send("test.lateErr", "{}");
     ASSERT_NE(op.Get(std::chrono::milliseconds(500)).find("\"result\":5"), std::string::npos);
 
-    bool errorCalled = false;
-    op.OnError([&](const std::string&) { errorCalled = true; });
+    std::atomic<bool> errorCalled{false};
+    op.OnError([&](const std::string&) { errorCalled.store(true); });
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    EXPECT_FALSE(errorCalled);
+    EXPECT_FALSE(errorCalled.load());
 }
 
-TEST(Lifecycle, DisconnectFailsPendingOperations) {
+TEST(ClientLifecycle, ResultStringContainingError_FiresSuccessCallback) {
+    auto transport = std::make_shared<MockTextTransport>();
+    FireboltClient client(transport);
+
+    transport->ClearAutoResponder();
+    auto op = client.Send("test.resultError", "{}");
+    ASSERT_TRUE(WaitFor([&] { return transport->SentCount() == 1u; }));
+    uint64_t requestId = transport->LastRequestId();
+
+    std::atomic<bool> successCalled{false};
+    std::atomic<bool> errorCalled{false};
+    op.Then([&](const std::string&) { successCalled.store(true); });
+    op.OnError([&](const std::string&) { errorCalled.store(true); });
+
+    // {"result":"error"} contains the substring "error" but has no top-level
+    // JSON-RPC error member; it must be delivered as a success.
+    transport->Emit(MockTextTransport::ResultResponse(requestId, "\"error\""));
+
+    EXPECT_TRUE(WaitFor([&] { return successCalled.load(); }));
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    EXPECT_FALSE(errorCalled.load());
+}
+
+TEST(ClientLifecycle, ResultWithNestedErrorMember_IsNotTreatedAsError) {
+    auto transport = std::make_shared<MockTextTransport>();
+    FireboltClient client(transport);
+
+    transport->SetAutoResponder(firebolt::test::AlwaysResult(R"({"nested":{"error":"x"}})"));
+    auto op = client.Send("test.nestedError", "{}");
+
+    ASSERT_NE(op.Get(std::chrono::milliseconds(500)).find("\"result\""), std::string::npos);
+    EXPECT_FALSE(op.HasError());
+    EXPECT_TRUE(op.GetError().empty());
+}
+
+TEST(ClientLifecycle, DisconnectFailsPendingOperations) {
     auto transport = std::make_shared<MockTextTransport>();
     FireboltClient client(transport);
 
@@ -150,7 +183,7 @@ TEST(Lifecycle, DisconnectFailsPendingOperations) {
     EXPECT_NE(response.find("\"error\""), std::string::npos);
 }
 
-TEST(Lifecycle, ShutdownFailsPendingAndRejectsNewSends) {
+TEST(ClientLifecycle, ShutdownFailsPendingAndRejectsNewSends) {
     auto transport = std::make_shared<MockTextTransport>();
     FireboltClient client(transport);
 
@@ -170,7 +203,7 @@ TEST(Lifecycle, ShutdownFailsPendingAndRejectsNewSends) {
     EXPECT_EQ(transport->SentCount(), sentBefore);
 }
 
-TEST(Lifecycle, UnsubscribeAfterShutdownSendsNothing) {
+TEST(ClientLifecycle, UnsubscribeAfterShutdownSendsNothing) {
     auto transport = std::make_shared<MockTextTransport>();
     transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
     FireboltClient client(transport);
@@ -188,30 +221,35 @@ TEST(Lifecycle, UnsubscribeAfterShutdownSendsNothing) {
     EXPECT_EQ(transport->SentCount(), sentAtShutdown);
 }
 
-TEST(Lifecycle, BlockingThenCallbackDoesNotStallOtherOperations) {
+TEST(ClientLifecycle, BlockingThenCallbackDoesNotStallOtherOperations) {
     auto transport = std::make_shared<MockTextTransport>();
     FireboltClient client(transport);
 
     transport->SetAutoResponder(firebolt::test::AlwaysResult("1"));
 
-    std::atomic<bool> release{false};
+    // Shared ownership: the dispatcher may run this callback after the test
+    // body returns, so the flag must outlive the stack frame.
+    auto release = std::make_shared<std::atomic<bool>>(false);
+    auto done = std::make_shared<std::atomic<bool>>(false);
     auto blocking = client.Send("test.blocking", "{}");
-    blocking.Then([&](const std::string&) {
+    blocking.Then([release, done](const std::string&) {
         // Blocks the single dispatcher thread briefly; completion and
         // transport paths must stay responsive.
-        while (!release.load()) {
+        while (!release->load()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
+        done->store(true);
     });
 
     auto other = client.Send("test.other", "{}");
     // Get() completes via the state CV, independent of the dispatcher.
     EXPECT_NE(other.Get(std::chrono::milliseconds(500)).find("\"result\":1"), std::string::npos);
 
-    release = true;
+    release->store(true);
+    EXPECT_TRUE(WaitFor([&] { return done->load(); }));
 }
 
-TEST(Lifecycle, ThrowingCallbackDoesNotTerminateDispatcher) {
+TEST(ClientLifecycle, ThrowingCallbackDoesNotTerminateDispatcher) {
     auto transport = std::make_shared<MockTextTransport>();
     FireboltClient client(transport);
 
@@ -220,14 +258,14 @@ TEST(Lifecycle, ThrowingCallbackDoesNotTerminateDispatcher) {
     auto bad = client.Send("test.bad", "{}");
     bad.Then([](const std::string&) { throw std::runtime_error("user callback bug"); });
 
-    bool goodCalled = false;
+    std::atomic<bool> goodCalled{false};
     auto good = client.Send("test.good", "{}");
-    good.Then([&](const std::string&) { goodCalled = true; });
+    good.Then([&](const std::string&) { goodCalled.store(true); });
 
-    EXPECT_TRUE(WaitFor([&] { return goodCalled; }));
+    EXPECT_TRUE(WaitFor([&] { return goodCalled.load(); }));
 }
 
-TEST(Lifecycle, EventDeliveryWorksWhenListenerBlocksBriefly) {
+TEST(ClientLifecycle, EventDeliveryWorksWhenListenerBlocksBriefly) {
     auto transport = std::make_shared<MockTextTransport>();
     transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
     FireboltClient client(transport);
@@ -246,7 +284,7 @@ TEST(Lifecycle, EventDeliveryWorksWhenListenerBlocksBriefly) {
     EXPECT_TRUE(WaitFor([&] { return delivered.load() == 2; }, std::chrono::milliseconds(2000)));
 }
 
-TEST(Lifecycle, ConcurrentSendsArriveIntact) {
+TEST(ClientLifecycle, ConcurrentSendsArriveIntact) {
     auto transport = std::make_shared<MockTextTransport>();
     transport->SetAutoResponder(firebolt::test::AlwaysResult("1"));
     FireboltClient client(transport);
@@ -288,7 +326,7 @@ TEST(Lifecycle, ConcurrentSendsArriveIntact) {
     }
 }
 
-TEST(Lifecycle, ThenCallbackCanIssueAnotherOperation) {
+TEST(ClientLifecycle, ThenCallbackCanIssueAnotherOperation) {
     auto transport = std::make_shared<MockTextTransport>();
     transport->SetAutoResponder(firebolt::test::AlwaysResult("1"));
     FireboltClient client(transport);
@@ -296,18 +334,18 @@ TEST(Lifecycle, ThenCallbackCanIssueAnotherOperation) {
     auto first = client.Send("test.first", "{}");
 
     std::optional<FireboltOperation> second;
-    bool secondCalled = false;
+    std::atomic<bool> secondCalled{false};
     first.Then([&](const std::string&) {
         second.emplace(client.Send("test.second", "{}"));
-        second->Then([&](const std::string&) { secondCalled = true; });
+        second->Then([&](const std::string&) { secondCalled.store(true); });
     });
 
     EXPECT_NE(first.Get(std::chrono::milliseconds(500)).find("\"result\":1"), std::string::npos);
     EXPECT_TRUE(WaitFor([&] { return transport->SentCount() >= 2u; }));
-    EXPECT_TRUE(WaitFor([&] { return secondCalled; }));
+    EXPECT_TRUE(WaitFor([&] { return secondCalled.load(); }));
 }
 
-TEST(Lifecycle, GetTimeoutLeavesOperationPending) {
+TEST(ClientLifecycle, GetTimeoutLeavesOperationPending) {
     auto transport = std::make_shared<MockTextTransport>();
     FireboltClient client(transport);
 
@@ -326,7 +364,7 @@ TEST(Lifecycle, GetTimeoutLeavesOperationPending) {
     EXPECT_NE(op.Get(std::chrono::milliseconds(100)).find("\"result\":9"), std::string::npos);
 }
 
-TEST(Lifecycle, SubscriptionStateSurvivesConcurrentAccess) {
+TEST(ClientLifecycle, SubscriptionStateSurvivesConcurrentAccess) {
     auto transport = std::make_shared<MockTextTransport>();
     transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
     FireboltClient client(transport);

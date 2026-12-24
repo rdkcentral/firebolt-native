@@ -26,11 +26,10 @@ namespace common {
 
 struct UInt64Subscription::Impl {
     FireboltSubscription subscription;
-    std::function<void(uint64_t, bool)> eventCallback;
 
     explicit Impl(FireboltSubscription sub) : subscription(std::move(sub)) {}
 
-    uint64_t parseUInt64(const std::string& json) const {
+    static uint64_t parseUInt64(const std::string& json) {
         auto node = detail::ExtractPayload(json);
         if (node.is_object() && node.contains("value")) {
             return node["value"].get<uint64_t>();
@@ -44,6 +43,7 @@ UInt64Subscription::UInt64Subscription(FireboltSubscription subscription)
 }
 
 UInt64Subscription::~UInt64Subscription() = default;
+UInt64Subscription& UInt64Subscription::operator=(UInt64Subscription&&) noexcept = default;
 
 bool UInt64Subscription::IsValid() const {
     return m_impl->subscription.IsValid();
@@ -58,10 +58,13 @@ bool UInt64Subscription::Unsubscribe() {
 }
 
 void UInt64Subscription::OnEvent(std::function<void(uint64_t, bool)> callback) {
-    m_impl->eventCallback = callback;
-    // Note: The actual event callback registration would happen through
-    // the EventRegistry mechanism. This wrapper is for type safety at
-    // the consumer API boundary.
+    m_impl->subscription.AddEventHandler([callback](const std::string& message) {
+        if (message.empty()) {
+            callback(0, true);
+            return;
+        }
+        callback(Impl::parseUInt64(message), false);
+    });
 }
 
 } // namespace common

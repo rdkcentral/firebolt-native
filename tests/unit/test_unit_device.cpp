@@ -60,6 +60,38 @@ TEST(UnitDevice, GetHdr_ErrorResponse) {
     EXPECT_FALSE(result.hdr10Plus);
 }
 
+TEST(UnitDevice, Device_MoveAssignment) {
+    auto transport = std::make_shared<firebolt::test::MockTextTransport>();
+    FireboltClient client(transport);
+
+    Device first(client);
+    Device second(client);
+    second = std::move(first);
+
+    // The moved-to object must remain fully functional.
+    second.GetName();
+    EXPECT_TRUE(firebolt::test::WaitFor([&] { return transport->SentCount() > 0u; }));
+}
+
+TEST(UnitDevice, HdrCapabilitiesSubscription_MoveAssignment) {
+    auto transport = std::make_shared<firebolt::test::MockTextTransport>();
+    transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
+    FireboltClient client(transport);
+    auto& module = GetDeviceHandle(client);
+
+    HdrCapabilitiesSubscription source = module.OnHdrChanged(
+        [](const HdrCapabilities&, bool) {});
+    HdrCapabilitiesSubscription target = module.OnHdrChanged(
+        [](const HdrCapabilities&, bool) {});
+    ASSERT_TRUE(source.IsActive());
+    ASSERT_TRUE(target.IsActive());
+
+    target = std::move(source);
+
+    EXPECT_TRUE(target.IsValid());
+    EXPECT_TRUE(target.IsActive());
+}
+
 } // namespace test
 } // namespace device
 } // namespace core

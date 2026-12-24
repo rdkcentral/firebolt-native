@@ -100,7 +100,7 @@ public:
 class Advertising : public IAdvertising {
 public:
     explicit Advertising(core::FireboltClient& client);
-    ~Advertising() = default;
+    ~Advertising();
 
     AdvertisingIdOperation Advertisingid();
 

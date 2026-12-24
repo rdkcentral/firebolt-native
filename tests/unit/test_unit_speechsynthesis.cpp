@@ -57,11 +57,11 @@ TEST(UnitSpeechSynthesis, Pause_Error) {
     auto& module = GetSpeechSynthesisHandle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysError("not speaking"));
-    bool errorCalled = false;
+    std::atomic<bool> errorCalled{false};
     auto op = module.Pause(1);
-    op.OnError([&](const std::string&) { errorCalled = true; });
+    op.OnError([&](const std::string&) { errorCalled.store(true); });
     op.Then([](const auto&) {});
-    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled; }));
+    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled.load(); }));
 }
 
 } // namespace test

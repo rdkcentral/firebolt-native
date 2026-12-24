@@ -40,6 +40,8 @@ firebolt::core::discovery::DiscoveryV2::DiscoveryV2(core::FireboltClient& client
 
 firebolt::core::discovery::DiscoveryV2::~DiscoveryV2() = default;
 
+DiscoveryV2& DiscoveryV2::operator=(DiscoveryV2&&) noexcept = default;
+
 FireboltOperation firebolt::core::discovery::DiscoveryV2::Watched(const WatchedParams& params)
 {
     return Discovery::Watched(params);

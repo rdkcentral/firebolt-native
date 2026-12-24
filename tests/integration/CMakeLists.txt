@@ -23,28 +23,6 @@ endif()
 find_package(GTest QUIET)
 
 if(GTest_FOUND)
-    # Core path integration tests (requires Eyil)
-    if(BUILD_WITH_EYIL)
-        add_executable(test_core_lifecycle
-            test_core_lifecycle.cpp
-        )
-
-        target_link_libraries(test_core_lifecycle PRIVATE
-            firebolt-core
-            firebolt-common
-            EyilProtocol::EyilProtocol
-            firebolt-example-transport
-            GTest::gtest
-            GTest::gtest_main
-        )
-
-        target_include_directories(test_core_lifecycle PRIVATE
-            ${CMAKE_SOURCE_DIR}/include
-        )
-
-        add_test(NAME test_core_lifecycle COMMAND test_core_lifecycle)
-    endif()
-
     # Unified client buffer-transport unit tests (requires Eyil for the protobuf codec)
     if(BUILD_WITH_EYIL)
         add_executable(test_unified_client
@@ -53,7 +31,7 @@ if(GTest_FOUND)
 
         target_link_libraries(test_unified_client PRIVATE
             firebolt-core
-            firebolt-common
+            nlohmann_json::nlohmann_json
             EyilProtocol::EyilProtocol
             GTest::gtest
             GTest::gtest_main
@@ -64,27 +42,6 @@ if(GTest_FOUND)
         )
 
         add_test(NAME test_unified_client COMMAND test_unified_client)
-    endif()
-
-    # Core/secure transport parity integration tests (requires Eyil)
-    if(BUILD_WITH_EYIL)
-        add_executable(test_unified_lifecycle
-            test_unified_lifecycle.cpp
-        )
-
-        target_link_libraries(test_unified_lifecycle PRIVATE
-            firebolt-core
-            firebolt-common
-            EyilProtocol::EyilProtocol
-            GTest::gtest
-            GTest::gtest_main
-        )
-
-        target_include_directories(test_unified_lifecycle PRIVATE
-            ${CMAKE_SOURCE_DIR}/include
-        )
-
-        add_test(NAME test_unified_lifecycle COMMAND test_unified_lifecycle)
     endif()
 
     # Crypto client integration test (requires Eyil for crypto.pb.h)
@@ -115,7 +72,7 @@ if(GTest_FOUND)
 
     target_link_libraries(test_websocket_lifecycle PRIVATE
         firebolt-core
-        firebolt-common
+        nlohmann_json::nlohmann_json
         GTest::gtest
         GTest::gtest_main
     )
@@ -133,7 +90,7 @@ if(GTest_FOUND)
 
     target_link_libraries(test_abi_stability PRIVATE
         firebolt-core
-        firebolt-common
+        nlohmann_json::nlohmann_json
         GTest::gtest
         GTest::gtest_main
         ${CMAKE_DL_LIBS}
@@ -154,7 +111,6 @@ if(GTest_FOUND)
 
         target_link_libraries(test_core_${module} PRIVATE
             firebolt-core
-            firebolt-common
             firebolt-example-transport
             GTest::gtest
             GTest::gtest_main

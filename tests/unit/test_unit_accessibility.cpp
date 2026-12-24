@@ -44,16 +44,16 @@ TEST(UnitAccessibility, GetHighContrastUI_Error) {
     auto& module = GetAccessibilityHandle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysError("device error"));
-    bool errorCalled = false;
-    bool successCalled = false;
+    std::atomic<bool> errorCalled{false};
+    std::atomic<bool> successCalled{false};
     auto op = module.GetHighcontrastui();
     op.OnError([&](const std::string& msg) {
-        errorCalled = true;
+        errorCalled.store(true);
         EXPECT_NE(msg.find("device error"), std::string::npos);
     });
-        op.Then([&](bool) { successCalled = true; });
-    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled; }));
-    EXPECT_FALSE(successCalled);
+        op.Then([&](bool) { successCalled.store(true); });
+    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled.load(); }));
+    EXPECT_FALSE(successCalled.load());
 }
 
 TEST(UnitAccessibility, OnAudioDescriptionChanged_EventAndUnsubscribe) {
@@ -62,17 +62,13 @@ TEST(UnitAccessibility, OnAudioDescriptionChanged_EventAndUnsubscribe) {
     auto& module = GetAccessibilityHandle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
-    bool received = false;
-    bool value = false;
-    auto sub = module.OnAudioDescriptionChanged([&](bool payload, bool cancelled) {
-        received = true;
-        value = payload;
-    });
+    firebolt::test::PublishedValue<bool> event;
+    auto sub = module.OnAudioDescriptionChanged([&](bool payload, bool) { event.Publish(payload); });
     ASSERT_TRUE(sub.IsActive());
 
     transport->EmitEvent("accessibility.onAudioDescriptionChanged", "true");
-    ASSERT_TRUE(firebolt::test::WaitFor([&] { return received; }));
-    EXPECT_TRUE(value);
+    ASSERT_TRUE(event.Wait());
+    EXPECT_TRUE(event.value);
 
     size_t before = transport->SentCount();
     sub.Unsubscribe();

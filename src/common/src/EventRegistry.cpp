@@ -47,6 +47,20 @@ EventRegistry::~EventRegistry() {
     CancelAll();
 }
 
+EventRegistry::EventRegistry(EventRegistry&& other) noexcept
+    : m_impl(std::move(other.m_impl)) {
+}
+
+EventRegistry& EventRegistry::operator=(EventRegistry&& other) noexcept {
+    if (this != &other) {
+        // Cancel this registry's registrations before replacing them; the
+        // moved-from source is left with a null Impl that is safe to destroy.
+        CancelAll();
+        m_impl = std::move(other.m_impl);
+    }
+    return *this;
+}
+
 bool EventRegistry::AddListener(const std::string& event,
                                 std::function<void(const std::string&)> callback,
                                 uint64_t requestId,
@@ -157,15 +171,22 @@ namespace {
 // Runs a user event callback off the calling (transport) thread on the shared
 // dispatcher, with the thread-local tracking used for self-unsubscribe depth
 // and the in-flight delivery counter maintained around the invocation.
+// When pendingWork is provided it is incremented before posting and
+// decremented when the task finishes, so callers can wait for work that is
+// still queued on the dispatcher rather than only for executing callbacks.
 void DeliverCallback(const std::string& event,
                      uint64_t handleId,
                      const std::function<void(const std::string&)>& callback,
                      const std::string& payload,
                      std::shared_ptr<std::atomic<bool>> active,
                      std::shared_ptr<std::atomic<int>> inflight,
-                     bool requireActive) {
+                     bool requireActive,
+                     std::shared_ptr<std::atomic<int>> pendingWork = nullptr) {
+    if (pendingWork) {
+        (*pendingWork)++;
+    }
     firebolt::common::detail::CallbackDispatcher::instance().postOrRun(
-        [event, handleId, callback, payload, active, inflight, requireActive]() mutable {
+        [event, handleId, callback, payload, active, inflight, requireActive, pendingWork]() mutable {
             (*inflight)++;
             if (!requireActive || *active) {
                 ThreadCallbackInfo prev = s_currentCallback;
@@ -178,6 +199,9 @@ void DeliverCallback(const std::string& event,
                 s_currentCallback = prev;
             }
             (*inflight)--;
+            if (pendingWork) {
+                (*pendingWork)--;
+            }
         });
 }
 
@@ -251,21 +275,29 @@ void EventRegistry::CancelSubscription(const std::string& event) {
         }
     }
 
-    // Deliver cancelled=true to all callbacks on the dispatcher thread
+    // Deliver cancelled=true to all callbacks on the dispatcher thread.
+    // pendingWork is counted before posting so this call cannot return while
+    // cancellation callbacks are still queued; when invoked on the dispatcher
+    // thread itself, postOrRun executes them inline and the count is already
+    // zero, so the barrier cannot deadlock.
+    auto pendingWork = std::make_shared<std::atomic<int>>(0);
     for (auto& delivery : deliveries) {
         DeliverCallback(event, delivery.handleId, delivery.callback, "",
-                        nullptr, delivery.inflight, false);
+                        nullptr, delivery.inflight, false, pendingWork);
     }
 
-    // Wait for all in-flight callbacks to complete
-    for (auto& delivery : deliveries) {
-        while (delivery.inflight->load() > 0) {
-            std::this_thread::sleep_for(std::chrono::microseconds(100));
-        }
+    // Wait for all queued and in-flight cancellation callbacks to complete
+    while (pendingWork->load() > 0) {
+        std::this_thread::sleep_for(std::chrono::microseconds(100));
     }
 }
 
 void EventRegistry::CancelAll() {
+    // A moved-from registry has no Impl; destruction must be a safe no-op.
+    if (!m_impl) {
+        return;
+    }
+
     struct CancelDelivery {
         std::function<void(const std::string&)> callback;
         std::shared_ptr<std::atomic<int>> inflight;
@@ -298,17 +330,20 @@ void EventRegistry::CancelAll() {
         }
     }
 
-    // Deliver cancelled=true to all callbacks on the dispatcher thread
+    // Deliver cancelled=true to all callbacks on the dispatcher thread.
+    // pendingWork is counted before posting so this call cannot return while
+    // cancellation callbacks are still queued; when invoked on the dispatcher
+    // thread itself, postOrRun executes them inline and the count is already
+    // zero, so the barrier cannot deadlock.
+    auto pendingWork = std::make_shared<std::atomic<int>>(0);
     for (auto& delivery : deliveries) {
         DeliverCallback("", delivery.handleId, delivery.callback, "",
-                        nullptr, delivery.inflight, false);
+                        nullptr, delivery.inflight, false, pendingWork);
     }
 
-    // Wait for all in-flight callbacks to complete
-    for (auto& delivery : deliveries) {
-        while (delivery.inflight->load() > 0) {
-            std::this_thread::sleep_for(std::chrono::microseconds(100));
-        }
+    // Wait for all queued and in-flight cancellation callbacks to complete
+    while (pendingWork->load() > 0) {
+        std::this_thread::sleep_for(std::chrono::microseconds(100));
     }
 }
 

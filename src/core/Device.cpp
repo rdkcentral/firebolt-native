@@ -84,7 +84,7 @@ struct HdrCapabilitiesOperation::Impl {
     explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
 
     HdrCapabilities parseHdrCapabilities(const std::string& json) const {
-        HdrCapabilities result;
+        HdrCapabilities result{};
         auto node = common::detail::ExtractPayload(json);
         FireboltObject obj;
         obj.fromString(node.is_discarded() ? "{}" : node.dump());
@@ -107,19 +107,21 @@ HdrCapabilities HdrCapabilitiesOperation::Get(std::chrono::milliseconds timeout)
 void HdrCapabilitiesOperation::Then(std::function<void(const HdrCapabilities&)> callback) {
     auto impl = m_impl;
     m_impl->op.Then([callback, impl](const std::string& json) {
-        HdrCapabilities result = impl->parseHdrCapabilities(json);
-        callback(result);
+        try {
+            callback(impl->parseHdrCapabilities(json));
+        } catch (const std::exception& e) {
+            impl->op.ReportLocalError("Malformed operation response: " + std::string(e.what()));
+        }
     });
 }
 
 struct HdrCapabilitiesSubscription::Impl {
     FireboltSubscription subscription;
-    std::function<void(const HdrCapabilities&, bool)> eventCallback;
 
     explicit Impl(FireboltSubscription sub) : subscription(std::move(sub)) {}
 
-    HdrCapabilities parseHdrCapabilities(const std::string& json) const {
-        HdrCapabilities result;
+    static HdrCapabilities parseHdrCapabilities(const std::string& json) {
+        HdrCapabilities result{};
         auto node = common::detail::ExtractPayload(json);
         FireboltObject obj;
         obj.fromString(node.is_discarded() ? "{}" : node.dump());
@@ -134,6 +136,8 @@ HdrCapabilitiesSubscription::HdrCapabilitiesSubscription(FireboltSubscription su
 
 HdrCapabilitiesSubscription::~HdrCapabilitiesSubscription() = default;
 
+HdrCapabilitiesSubscription& HdrCapabilitiesSubscription::operator=(HdrCapabilitiesSubscription&&) noexcept = default;
+
 bool HdrCapabilitiesSubscription::IsValid() const {
     return m_impl->subscription.IsValid();
 }
@@ -147,7 +151,13 @@ bool HdrCapabilitiesSubscription::Unsubscribe() {
 }
 
 void HdrCapabilitiesSubscription::OnEvent(std::function<void(const HdrCapabilities&, bool)> callback) {
-    m_impl->eventCallback = callback;
+    m_impl->subscription.AddEventHandler([callback](const std::string& message) {
+        if (message.empty()) {
+            callback(HdrCapabilities{}, true);
+            return;
+        }
+        callback(Impl::parseHdrCapabilities(message), false);
+    });
 }
 
 struct Device::Impl {
@@ -159,6 +169,10 @@ struct Device::Impl {
 firebolt::core::device::Device::Device(core::FireboltClient& client)
     : m_impl(std::make_unique<Impl>(&client)) {
 }
+
+firebolt::core::device::Device::~Device() = default;
+
+Device& Device::operator=(Device&&) noexcept = default;
 
 HdrCapabilitiesOperation firebolt::core::device::Device::GetHdr() {
     return HdrCapabilitiesOperation(m_impl->client->Send("device.hdr", "{}"));
@@ -235,7 +249,7 @@ HdrCapabilitiesSubscription firebolt::core::device::Device::OnHdrChanged(std::fu
         auto node = common::detail::ExtractPayload(message);
         FireboltObject obj;
         obj.fromString(node.is_discarded() ? "{}" : node.dump());
-        HdrCapabilities result;
+        HdrCapabilities result{};
         result.read(obj);
         listener(result, false);
     }));

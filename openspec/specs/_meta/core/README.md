@@ -35,8 +35,9 @@ transport rules are in `_meta/common` and `api-header-client`.
 - **Module structure**: `firebolt::<surface>::<module>` namespace; `I<Module>`
   interface + `<Module>` Pimpl implementation + `Get<Module>Handle(client)`
   backed by the `FireboltClient` interface registry.
-- **Operations**: common types (`BoolOperation`, `StringOperation`, etc.) in
-  `libfirebolt-common`; custom types for module structs in the module header.
+- **Operations**: common types (`BoolOperation`, `StringOperation`, etc.) from
+  the common runtime (embedded in `libfirebolt-core.so`); custom types for
+  module structs in the module header.
 - **Subscriptions**: common types for primitive payloads; typed wrappers
   (`VideoResolutionSubscription`, etc.) for struct payloads.
 - **Wire names**: methods `<module>.<action>`, events `<module>.on<Event>` —

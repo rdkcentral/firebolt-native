@@ -16,12 +16,8 @@
 
 #include "firebolt/IFireboltTextTransport.h"
 #include "firebolt/core/FireboltClient.h"
-#include "firebolt/core/Lifecycle.h"
 
 namespace {
-
-const char* kLifecycleState = "FOREGROUND";
-const char* kStateChanged = "BACKGROUND";
 
 inline bool WaitFor(const std::function<bool()>& pred, std::chrono::milliseconds timeout = std::chrono::milliseconds(500)) {
     auto deadline = std::chrono::steady_clock::now() + timeout;
@@ -50,10 +46,7 @@ public:
         if (method == holdMethod) {
             return true; // leave the request pending
         }
-        if (method == "lifecycle.state") {
-            receiver(nlohmann::json{{"id", id}, {"result", {{"state", kLifecycleState}}}}.dump());
-        } else if (method == "lifecycle.onStateChanged") {
-            subscriptionId = id;
+        if (method == "device.onNameChanged") {
             // Send success response for subscription
             receiver(nlohmann::json{{"id", id}, {"result", {}}}.dump());
         }
@@ -64,10 +57,6 @@ public:
     }
     void disconnect() override {}
 
-    void emitStateChanged() {
-        receiver(nlohmann::json{{"method", "lifecycle.onStateChanged"}, {"params", {{"state", kStateChanged}}}}.dump());
-    }
-
     void simulateDisconnect() {
         if (connectionCallback) {
             connectionCallback(false, "link lost");
@@ -76,37 +65,11 @@ public:
 
     std::function<void(const std::string&)> receiver;
     std::function<void(bool, const std::string&)> connectionCallback;
-    uint64_t subscriptionId = 0;
     std::atomic<int> sentCount{0};
     std::string holdMethod;
 };
 
 } // namespace
-
-TEST(WebSocketLifecycleIntegration, GetLifecycleStateThroughMockDevice) {
-    auto device = std::make_shared<MockWebSocketDevice>();
-    firebolt::core::FireboltClient client(device);
-    firebolt::core::lifecycle::Lifecycle lifecycle(client);
-
-    auto result = lifecycle.GetLifecycleState().Get(std::chrono::milliseconds(100));
-
-    EXPECT_EQ(result.state, kLifecycleState);
-}
-
-TEST(WebSocketLifecycleIntegration, OnStateChangedDeliversEventsThroughMockDevice) {
-    auto device = std::make_shared<MockWebSocketDevice>();
-    firebolt::core::FireboltClient client(device);
-    firebolt::core::lifecycle::Lifecycle lifecycle(client);
-
-    std::vector<std::string> events;
-    auto subscription = lifecycle.OnStateChanged([&events](const auto& state) {
-        events.push_back(state.state);
-    });
-    device->emitStateChanged();
-
-    ASSERT_TRUE(WaitFor([&] { return events.size() == 1u; }));
-    EXPECT_EQ(events[0], kStateChanged);
-}
 
 TEST(WebSocketLifecycleIntegration, DisconnectFailsPendingOperation) {
     auto device = std::make_shared<MockWebSocketDevice>();
@@ -149,7 +112,7 @@ TEST(WebSocketLifecycleIntegration, SubscriptionCancelledOnDisconnect) {
 
     // Platform-initiated cancellation delivers an empty message to listeners.
     bool cancelled = false;
-    auto subscription = client.Subscribe("lifecycle.onStateChanged",
+    auto subscription = client.Subscribe("device.onNameChanged",
         [&](const std::string& message) {
             if (message.empty()) {
                 cancelled = true;

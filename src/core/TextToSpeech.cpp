@@ -62,8 +62,11 @@ SpeakResult SpeakResultOperation::Get(std::chrono::milliseconds timeout) {
 void SpeakResultOperation::Then(std::function<void(const SpeakResult&)> callback) {
     auto impl = m_impl;
     m_impl->op.Then([callback, impl](const std::string& json) {
-        SpeakResult result = impl->parseSpeakResult(json);
-        callback(result);
+        try {
+            callback(impl->parseSpeakResult(json));
+        } catch (const std::exception& e) {
+            impl->op.ReportLocalError("Malformed operation response: " + std::string(e.what()));
+        }
     });
 }
 
@@ -101,8 +104,11 @@ StatusResult StatusResultOperation::Get(std::chrono::milliseconds timeout) {
 void StatusResultOperation::Then(std::function<void(const StatusResult&)> callback) {
     auto impl = m_impl;
     m_impl->op.Then([callback, impl](const std::string& json) {
-        StatusResult result = impl->parseStatusResult(json);
-        callback(result);
+        try {
+            callback(impl->parseStatusResult(json));
+        } catch (const std::exception& e) {
+            impl->op.ReportLocalError("Malformed operation response: " + std::string(e.what()));
+        }
     });
 }
 
@@ -140,8 +146,11 @@ SpeechStateResult SpeechStateResultOperation::Get(std::chrono::milliseconds time
 void SpeechStateResultOperation::Then(std::function<void(const SpeechStateResult&)> callback) {
     auto impl = m_impl;
     m_impl->op.Then([callback, impl](const std::string& json) {
-        SpeechStateResult result = impl->parseSpeechStateResult(json);
-        callback(result);
+        try {
+            callback(impl->parseSpeechStateResult(json));
+        } catch (const std::exception& e) {
+            impl->op.ReportLocalError("Malformed operation response: " + std::string(e.what()));
+        }
     });
 }
 
@@ -179,8 +188,11 @@ VoicesResult VoicesResultOperation::Get(std::chrono::milliseconds timeout) {
 void VoicesResultOperation::Then(std::function<void(const VoicesResult&)> callback) {
     auto impl = m_impl;
     m_impl->op.Then([callback, impl](const std::string& json) {
-        VoicesResult result = impl->parseVoicesResult(json);
-        callback(result);
+        try {
+            callback(impl->parseVoicesResult(json));
+        } catch (const std::exception& e) {
+            impl->op.ReportLocalError("Malformed operation response: " + std::string(e.what()));
+        }
     });
 }
 

@@ -356,7 +356,7 @@ struct InterfacesOperation::Impl {
             for (const auto& item : node) {
                 FireboltObject obj;
                 obj.fromString(item.dump());
-                Interface iface;
+                Interface iface{};
                 iface.read(obj);
                 interfaces.push_back(iface);
             }
@@ -379,7 +379,11 @@ std::vector<Interface> InterfacesOperation::Get(std::chrono::milliseconds timeou
 void InterfacesOperation::Then(std::function<void(const std::vector<Interface>&)> callback) {
     auto impl = m_impl;
     m_impl->op.Then([callback, impl](const std::string& json) {
-        callback(impl->parseInterfaces(json));
+        try {
+            callback(impl->parseInterfaces(json));
+        } catch (const std::exception& e) {
+            impl->op.ReportLocalError("Malformed operation response: " + std::string(e.what()));
+        }
     });
 }
 
@@ -394,7 +398,7 @@ struct InterfaceConfigResultOperation::Impl {
     explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
 
     InterfaceConfigResult parseResult(const std::string& json) const {
-        InterfaceConfigResult result;
+        InterfaceConfigResult result{};
         auto node = common::detail::ExtractPayload(json);
         FireboltObject obj;
         obj.fromString(node.is_discarded() ? "{}" : node.dump());
@@ -417,7 +421,11 @@ InterfaceConfigResult InterfaceConfigResultOperation::Get(std::chrono::milliseco
 void InterfaceConfigResultOperation::Then(std::function<void(const InterfaceConfigResult&)> callback) {
     auto impl = m_impl;
     m_impl->op.Then([callback, impl](const std::string& json) {
-        callback(impl->parseResult(json));
+        try {
+            callback(impl->parseResult(json));
+        } catch (const std::exception& e) {
+            impl->op.ReportLocalError("Malformed operation response: " + std::string(e.what()));
+        }
     });
 }
 
@@ -432,7 +440,7 @@ struct InterfaceStatisticsResultOperation::Impl {
     explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
 
     InterfaceStatisticsResult parseResult(const std::string& json) const {
-        InterfaceStatisticsResult result;
+        InterfaceStatisticsResult result{};
         auto node = common::detail::ExtractPayload(json);
         FireboltObject obj;
         obj.fromString(node.is_discarded() ? "{}" : node.dump());
@@ -455,7 +463,11 @@ InterfaceStatisticsResult InterfaceStatisticsResultOperation::Get(std::chrono::m
 void InterfaceStatisticsResultOperation::Then(std::function<void(const InterfaceStatisticsResult&)> callback) {
     auto impl = m_impl;
     m_impl->op.Then([callback, impl](const std::string& json) {
-        callback(impl->parseResult(json));
+        try {
+            callback(impl->parseResult(json));
+        } catch (const std::exception& e) {
+            impl->op.ReportLocalError("Malformed operation response: " + std::string(e.what()));
+        }
     });
 }
 
@@ -470,7 +482,7 @@ struct InterfaceDetailsResultOperation::Impl {
     explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
 
     InterfaceDetailsResult parseResult(const std::string& json) const {
-        InterfaceDetailsResult result;
+        InterfaceDetailsResult result{};
         auto node = common::detail::ExtractPayload(json);
         FireboltObject obj;
         obj.fromString(node.is_discarded() ? "{}" : node.dump());
@@ -493,7 +505,11 @@ InterfaceDetailsResult InterfaceDetailsResultOperation::Get(std::chrono::millise
 void InterfaceDetailsResultOperation::Then(std::function<void(const InterfaceDetailsResult&)> callback) {
     auto impl = m_impl;
     m_impl->op.Then([callback, impl](const std::string& json) {
-        callback(impl->parseResult(json));
+        try {
+            callback(impl->parseResult(json));
+        } catch (const std::exception& e) {
+            impl->op.ReportLocalError("Malformed operation response: " + std::string(e.what()));
+        }
     });
 }
 
@@ -504,7 +520,6 @@ void InterfaceDetailsResultOperation::OnError(std::function<void(const std::stri
 // InterfaceStatusChangedPayloadSubscription implementation
 struct InterfaceStatusChangedPayloadSubscription::Impl {
     FireboltSubscription subscription;
-    std::function<void(const InterfaceStatusChangedPayload&, bool)> eventCallback;
 
     explicit Impl(FireboltSubscription sub) : subscription(std::move(sub)) {}
 };
@@ -514,6 +529,8 @@ InterfaceStatusChangedPayloadSubscription::InterfaceStatusChangedPayloadSubscrip
 }
 
 InterfaceStatusChangedPayloadSubscription::~InterfaceStatusChangedPayloadSubscription() = default;
+
+InterfaceStatusChangedPayloadSubscription& InterfaceStatusChangedPayloadSubscription::operator=(InterfaceStatusChangedPayloadSubscription&&) noexcept = default;
 
 bool InterfaceStatusChangedPayloadSubscription::IsValid() const {
     return m_impl->subscription.IsValid();
@@ -528,13 +545,23 @@ bool InterfaceStatusChangedPayloadSubscription::Unsubscribe() {
 }
 
 void InterfaceStatusChangedPayloadSubscription::OnEvent(std::function<void(const InterfaceStatusChangedPayload&, bool)> callback) {
-    m_impl->eventCallback = callback;
+    m_impl->subscription.AddEventHandler([callback](const std::string& message) {
+        if (message.empty()) {
+            callback(InterfaceStatusChangedPayload{}, true);
+            return;
+        }
+        auto node = common::detail::ExtractPayload(message);
+        FireboltObject obj;
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
+        InterfaceStatusChangedPayload payload{};
+        payload.read(obj);
+        callback(payload, false);
+    });
 }
 
 // InterfaceConfigChangedPayloadSubscription implementation
 struct InterfaceConfigChangedPayloadSubscription::Impl {
     FireboltSubscription subscription;
-    std::function<void(const InterfaceConfigChangedPayload&, bool)> eventCallback;
 
     explicit Impl(FireboltSubscription sub) : subscription(std::move(sub)) {}
 };
@@ -544,6 +571,8 @@ InterfaceConfigChangedPayloadSubscription::InterfaceConfigChangedPayloadSubscrip
 }
 
 InterfaceConfigChangedPayloadSubscription::~InterfaceConfigChangedPayloadSubscription() = default;
+
+InterfaceConfigChangedPayloadSubscription& InterfaceConfigChangedPayloadSubscription::operator=(InterfaceConfigChangedPayloadSubscription&&) noexcept = default;
 
 bool InterfaceConfigChangedPayloadSubscription::IsValid() const {
     return m_impl->subscription.IsValid();
@@ -558,13 +587,23 @@ bool InterfaceConfigChangedPayloadSubscription::Unsubscribe() {
 }
 
 void InterfaceConfigChangedPayloadSubscription::OnEvent(std::function<void(const InterfaceConfigChangedPayload&, bool)> callback) {
-    m_impl->eventCallback = callback;
+    m_impl->subscription.AddEventHandler([callback](const std::string& message) {
+        if (message.empty()) {
+            callback(InterfaceConfigChangedPayload{}, true);
+            return;
+        }
+        auto node = common::detail::ExtractPayload(message);
+        FireboltObject obj;
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
+        InterfaceConfigChangedPayload payload{};
+        payload.read(obj);
+        callback(payload, false);
+    });
 }
 
 // InterfaceDetailsChangedPayloadSubscription implementation
 struct InterfaceDetailsChangedPayloadSubscription::Impl {
     FireboltSubscription subscription;
-    std::function<void(const InterfaceDetailsChangedPayload&, bool)> eventCallback;
 
     explicit Impl(FireboltSubscription sub) : subscription(std::move(sub)) {}
 };
@@ -574,6 +613,8 @@ InterfaceDetailsChangedPayloadSubscription::InterfaceDetailsChangedPayloadSubscr
 }
 
 InterfaceDetailsChangedPayloadSubscription::~InterfaceDetailsChangedPayloadSubscription() = default;
+
+InterfaceDetailsChangedPayloadSubscription& InterfaceDetailsChangedPayloadSubscription::operator=(InterfaceDetailsChangedPayloadSubscription&&) noexcept = default;
 
 bool InterfaceDetailsChangedPayloadSubscription::IsValid() const {
     return m_impl->subscription.IsValid();
@@ -588,7 +629,18 @@ bool InterfaceDetailsChangedPayloadSubscription::Unsubscribe() {
 }
 
 void InterfaceDetailsChangedPayloadSubscription::OnEvent(std::function<void(const InterfaceDetailsChangedPayload&, bool)> callback) {
-    m_impl->eventCallback = callback;
+    m_impl->subscription.AddEventHandler([callback](const std::string& message) {
+        if (message.empty()) {
+            callback(InterfaceDetailsChangedPayload{}, true);
+            return;
+        }
+        auto node = common::detail::ExtractPayload(message);
+        FireboltObject obj;
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
+        InterfaceDetailsChangedPayload payload{};
+        payload.read(obj);
+        callback(payload, false);
+    });
 }
 
 struct NRDP::Impl {
@@ -645,7 +697,7 @@ InterfaceStatusChangedPayloadSubscription firebolt::extension::nrdp::NRDP::OnInt
         auto node = common::detail::ExtractPayload(message);
         FireboltObject obj;
         obj.fromString(node.is_discarded() ? "{}" : node.dump());
-        InterfaceStatusChangedPayload payload;
+        InterfaceStatusChangedPayload payload{};
         payload.read(obj);
         listener(payload, false);
     }));
@@ -661,7 +713,7 @@ InterfaceConfigChangedPayloadSubscription firebolt::extension::nrdp::NRDP::OnInt
         auto node = common::detail::ExtractPayload(message);
         FireboltObject obj;
         obj.fromString(node.is_discarded() ? "{}" : node.dump());
-        InterfaceConfigChangedPayload payload;
+        InterfaceConfigChangedPayload payload{};
         payload.read(obj);
         listener(payload, false);
     }));
@@ -677,7 +729,7 @@ InterfaceDetailsChangedPayloadSubscription firebolt::extension::nrdp::NRDP::OnIn
         auto node = common::detail::ExtractPayload(message);
         FireboltObject obj;
         obj.fromString(node.is_discarded() ? "{}" : node.dump());
-        InterfaceDetailsChangedPayload payload;
+        InterfaceDetailsChangedPayload payload{};
         payload.read(obj);
         listener(payload, false);
     }));

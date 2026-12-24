@@ -271,7 +271,7 @@ public:
     InterfaceStatusChangedPayloadSubscription& operator=(const InterfaceStatusChangedPayloadSubscription&) = delete;
 
     InterfaceStatusChangedPayloadSubscription(InterfaceStatusChangedPayloadSubscription&&) noexcept = default;
-    InterfaceStatusChangedPayloadSubscription& operator=(InterfaceStatusChangedPayloadSubscription&&) noexcept = default;
+    InterfaceStatusChangedPayloadSubscription& operator=(InterfaceStatusChangedPayloadSubscription&&) noexcept;
 
     bool IsValid() const;
     bool IsActive() const;
@@ -293,7 +293,7 @@ public:
     InterfaceConfigChangedPayloadSubscription& operator=(const InterfaceConfigChangedPayloadSubscription&) = delete;
 
     InterfaceConfigChangedPayloadSubscription(InterfaceConfigChangedPayloadSubscription&&) noexcept = default;
-    InterfaceConfigChangedPayloadSubscription& operator=(InterfaceConfigChangedPayloadSubscription&&) noexcept = default;
+    InterfaceConfigChangedPayloadSubscription& operator=(InterfaceConfigChangedPayloadSubscription&&) noexcept;
 
     bool IsValid() const;
     bool IsActive() const;
@@ -315,7 +315,7 @@ public:
     InterfaceDetailsChangedPayloadSubscription& operator=(const InterfaceDetailsChangedPayloadSubscription&) = delete;
 
     InterfaceDetailsChangedPayloadSubscription(InterfaceDetailsChangedPayloadSubscription&&) noexcept = default;
-    InterfaceDetailsChangedPayloadSubscription& operator=(InterfaceDetailsChangedPayloadSubscription&&) noexcept = default;
+    InterfaceDetailsChangedPayloadSubscription& operator=(InterfaceDetailsChangedPayloadSubscription&&) noexcept;
 
     bool IsValid() const;
     bool IsActive() const;

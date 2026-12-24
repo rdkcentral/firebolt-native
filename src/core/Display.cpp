@@ -108,7 +108,7 @@ struct PhysicalSizeOperation::Impl {
         auto node = common::detail::ExtractPayload(json);
         FireboltObject obj;
         obj.fromString(node.is_discarded() ? "{}" : node.dump());
-        PhysicalSize size;
+        PhysicalSize size{};
         size.read(obj);
         return size;
     }
@@ -127,8 +127,11 @@ PhysicalSize PhysicalSizeOperation::Get(std::chrono::milliseconds timeout) {
 void PhysicalSizeOperation::Then(std::function<void(const PhysicalSize&)> callback) {
     auto impl = m_impl;
     m_impl->op.Then([callback, impl](const std::string& json) {
-        PhysicalSize size = impl->parseSize(json);
-        callback(size);
+        try {
+            callback(impl->parseSize(json));
+        } catch (const std::exception& e) {
+            impl->op.ReportLocalError("Malformed operation response: " + std::string(e.what()));
+        }
     });
 }
 
@@ -146,7 +149,7 @@ struct MaxResolutionOperation::Impl {
         auto node = common::detail::ExtractPayload(json);
         FireboltObject obj;
         obj.fromString(node.is_discarded() ? "{}" : node.dump());
-        Resolution resolution;
+        Resolution resolution{};
         resolution.read(obj);
         return resolution;
     }
@@ -165,8 +168,11 @@ Resolution MaxResolutionOperation::Get(std::chrono::milliseconds timeout) {
 void MaxResolutionOperation::Then(std::function<void(const Resolution&)> callback) {
     auto impl = m_impl;
     m_impl->op.Then([callback, impl](const std::string& json) {
-        Resolution resolution = impl->parseResolution(json);
-        callback(resolution);
+        try {
+            callback(impl->parseResolution(json));
+        } catch (const std::exception& e) {
+            impl->op.ReportLocalError("Malformed operation response: " + std::string(e.what()));
+        }
     });
 }
 

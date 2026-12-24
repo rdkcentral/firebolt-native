@@ -74,6 +74,16 @@ public:
      * @return Event name
      */
     virtual const std::string& GetEvent() const = 0;
+
+    /**
+     * @brief Adds a raw event handler to this subscription
+     *
+     * The handler is invoked with the raw JSON-RPC event message; an empty
+     * message signals cancellation. Used by typed subscription wrappers to
+     * connect OnEvent() callbacks to the registered dispatch path. Default is
+     * a no-op for implementations that do not support additional handlers.
+     */
+    virtual void AddEventHandler(std::function<void(const std::string&)> /*handler*/) {}
 };
 
 } // namespace common

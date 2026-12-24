@@ -75,16 +75,16 @@ The system SHALL provide core.proto with CoreRequest and CoreResponse message ty
 - **AND** params is a string field containing JSON-RPC notification/event parameters
 
 ### Requirement: Runtime libraries provide shared state management
-The system SHALL provide libfirebolt-common.so with shared runtime infrastructure for operation state, subscription state, and callback dispatching, usable by the core client.
+The system SHALL provide shared runtime infrastructure for operation state, subscription state, and callback dispatching. This common runtime is built from the `firebolt-common` static archive and shipped inside `libfirebolt-core.so`; consumers link only `libfirebolt-core`.
 
 #### Scenario: Common library provides operation state interface
 - **WHEN** a client creates an operation
-- **THEN** the operation uses IOperationState from libfirebolt-common.so
+- **THEN** the operation uses IOperationState from the common runtime shipped in libfirebolt-core.so
 - **AND** the state manages request lifecycle and correlation
 
 #### Scenario: Common library provides subscription state interface
 - **WHEN** a client creates a subscription
-- **THEN** the subscription uses ISubscriptionState from libfirebolt-common.so
+- **THEN** the subscription uses ISubscriptionState from the common runtime shipped in libfirebolt-core.so
 - **AND** the state manages event registration and cleanup
 
 ### Requirement: Build system integrates protobuf code generation
@@ -132,7 +132,7 @@ The system SHALL provide a single `FireboltClient` class that accepts either an 
 The system SHALL provide one set of generated module interface headers under `firebolt/core/` that work with `FireboltClient` regardless of which transport the client was constructed with. No parallel `firebolt/secure/` interface tree SHALL exist.
 
 #### Scenario: Module header works with any transport-backed client
-- **WHEN** an application includes `<firebolt/core/Lifecycle.h>` (or any module header)
+- **WHEN** an application includes `<firebolt/core/Lifecycle2.h>` (or any module header)
 - **THEN** the module constructor accepts `FireboltClient&`
 - **AND** the same header works whether the client wraps a text or buffer transport
 
@@ -189,8 +189,8 @@ The system SHALL provide custom operation types (BoolOperation, StringOperation,
 - **WHEN** generated interface calls Then(callback) on an AdvertisingIdOperation
 - **THEN** the callback receives an AdvertisingId struct when the operation completes
 
-### Requirement: Common operation types in libfirebolt-common
-The system SHALL provide common operation types (BoolOperation, StringOperation, IntOperation, DoubleOperation, UInt64Operation) in libfirebolt-common for reuse across all modules.
+### Requirement: Common operation types in the common runtime
+The system SHALL provide common operation types (BoolOperation, StringOperation, IntOperation, DoubleOperation, UInt64Operation) via the common runtime for reuse across all modules. The types are declared in `include/firebolt/common/` and their implementations ship inside `libfirebolt-core.so`.
 
 #### Scenario: BoolOperation reused across modules
 - **WHEN** Device.GetDolbyAtmosExperienceAvailable() returns a BoolOperation
@@ -236,7 +236,7 @@ The system SHALL provide libfirebolt-core.so with implementation for text transp
 
 #### Scenario: Core client library links to common runtime
 - **WHEN** libfirebolt-core.so is built
-- **THEN** it links to libfirebolt-common.so
+- **THEN** it links to libfirebolt-core.so, which embeds the common runtime objects
 - **AND** it implements FireboltClient with text-transport-specific logic
 - **AND** all public classes use Pimpl pattern for ABI stability
 

@@ -55,17 +55,13 @@ TEST(UnitVideoOutput, OnHdcpChanged_EventDelivery) {
     auto& module = GetVideoOutputHandle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
-    bool received = false;
-    HdcpType value = HdcpType::None;
-    auto sub = module.OnHdcpChanged([&](const HdcpType& payload, bool cancelled) {
-        received = true;
-        value = payload;
-    });
+    firebolt::test::PublishedValue<HdcpType> event;
+    auto sub = module.OnHdcpChanged([&](const HdcpType& payload, bool) { event.Publish(payload); });
     ASSERT_TRUE(sub.IsActive());
 
     transport->EmitEvent("videooutput.onHdcpChanged", R"("hdcp2.2")");
-    ASSERT_TRUE(firebolt::test::WaitFor([&] { return received; }));
-    EXPECT_EQ(value, HdcpType::Hdcp2_2);
+    ASSERT_TRUE(event.Wait());
+    EXPECT_EQ(event.value, HdcpType::Hdcp2_2);
 }
 
 TEST(UnitVideoOutput, OnResolutionChanged_EventAndUnsubscribe) {
@@ -74,17 +70,15 @@ TEST(UnitVideoOutput, OnResolutionChanged_EventAndUnsubscribe) {
     auto& module = GetVideoOutputHandle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
-    bool received = false;
-    int width = 0;
-    auto sub = module.OnResolutionChanged([&](const VideoResolution& payload, bool cancelled) {
-        received = true;
-        width = payload.width;
+    firebolt::test::PublishedValue<uint64_t> event;
+    auto sub = module.OnResolutionChanged([&](const VideoResolution& payload, bool) {
+        event.Publish(payload.width);
     });
     ASSERT_TRUE(sub.IsActive());
 
     transport->EmitEvent("videooutput.onResolutionChanged", R"({"width":1280,"height":720})");
-    ASSERT_TRUE(firebolt::test::WaitFor([&] { return received; }));
-    EXPECT_EQ(width, 1280);
+    ASSERT_TRUE(event.Wait());
+    EXPECT_EQ(event.value, 1280);
 
     size_t before = transport->SentCount();
     sub.Unsubscribe();

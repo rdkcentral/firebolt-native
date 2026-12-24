@@ -167,7 +167,7 @@ public:
 
     // Enable move
     VideoResolutionSubscription(VideoResolutionSubscription&&) noexcept = default;
-    VideoResolutionSubscription& operator=(VideoResolutionSubscription&&) noexcept = default;
+    VideoResolutionSubscription& operator=(VideoResolutionSubscription&&) noexcept;
 
     bool IsValid() const;
     bool IsActive() const;
@@ -196,7 +196,7 @@ public:
 
     // Enable move
     HdrCapabilitiesSubscription(HdrCapabilitiesSubscription&&) noexcept = default;
-    HdrCapabilitiesSubscription& operator=(HdrCapabilitiesSubscription&&) noexcept = default;
+    HdrCapabilitiesSubscription& operator=(HdrCapabilitiesSubscription&&) noexcept;
 
     bool IsValid() const;
     bool IsActive() const;
@@ -244,7 +244,7 @@ public:
     HdcpTypeSubscription& operator=(const HdcpTypeSubscription&) = delete;
 
     HdcpTypeSubscription(HdcpTypeSubscription&&) noexcept = default;
-    HdcpTypeSubscription& operator=(HdcpTypeSubscription&&) noexcept = default;
+    HdcpTypeSubscription& operator=(HdcpTypeSubscription&&) noexcept;
 
     bool IsValid() const;
     bool IsActive() const;

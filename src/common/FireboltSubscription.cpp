@@ -21,27 +21,42 @@
 namespace firebolt {
 namespace common {
 
+struct FireboltSubscription::Impl {
+    std::shared_ptr<ISubscriptionState> state;
+
+    explicit Impl(std::shared_ptr<ISubscriptionState> s) : state(std::move(s)) {}
+};
+
 FireboltSubscription::FireboltSubscription(std::shared_ptr<ISubscriptionState> state)
-    : m_state(state) {
+    : m_impl(std::make_unique<Impl>(std::move(state))) {
 }
+
+FireboltSubscription::FireboltSubscription(FireboltSubscription&&) noexcept = default;
+FireboltSubscription& FireboltSubscription::operator=(FireboltSubscription&&) noexcept = default;
 
 FireboltSubscription::~FireboltSubscription() {
     // Automatically unsubscribe on destruction
-    if (m_state) {
-        m_state->Unsubscribe();
+    if (m_impl && m_impl->state) {
+        m_impl->state->Unsubscribe();
     }
 }
 
 bool FireboltSubscription::IsValid() const {
-    return m_state != nullptr;
+    return m_impl && m_impl->state != nullptr;
 }
 
 bool FireboltSubscription::IsActive() const {
-    return m_state ? m_state->IsActive() : false;
+    return m_impl && m_impl->state ? m_impl->state->IsActive() : false;
 }
 
 bool FireboltSubscription::Unsubscribe() {
-    return m_state ? m_state->Unsubscribe() : false;
+    return m_impl && m_impl->state ? m_impl->state->Unsubscribe() : false;
+}
+
+void FireboltSubscription::AddEventHandler(std::function<void(const std::string&)> handler) {
+    if (m_impl && m_impl->state) {
+        m_impl->state->AddEventHandler(std::move(handler));
+    }
 }
 
 } // namespace common

@@ -82,7 +82,7 @@ struct AdvertisingIdOperation::Impl {
     explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
 
     AdvertisingId parseAdvertisingId(const std::string& json) const {
-        AdvertisingId result;
+        AdvertisingId result{};
         auto node = common::detail::ExtractPayload(json);
         FireboltObject obj;
         obj.fromString(node.is_discarded() ? "{}" : node.dump());
@@ -105,8 +105,11 @@ AdvertisingId AdvertisingIdOperation::Get(std::chrono::milliseconds timeout) {
 void AdvertisingIdOperation::Then(std::function<void(const AdvertisingId&)> callback) {
     auto impl = m_impl;
     m_impl->op.Then([callback, impl](const std::string& json) {
-        AdvertisingId result = impl->parseAdvertisingId(json);
-        callback(result);
+        try {
+            callback(impl->parseAdvertisingId(json));
+        } catch (const std::exception& e) {
+            impl->op.ReportLocalError("Malformed operation response: " + std::string(e.what()));
+        }
     });
 }
 
@@ -119,6 +122,8 @@ struct Advertising::Impl {
 Advertising::Advertising(core::FireboltClient& client)
     : m_impl(std::make_unique<Impl>(&client)) {
 }
+
+Advertising::~Advertising() = default;
 
 AdvertisingIdOperation Advertising::Advertisingid() {
     return AdvertisingIdOperation(m_impl->client->Send("advertising.advertisingId", "{}"));

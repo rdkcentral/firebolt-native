@@ -79,9 +79,7 @@ firebolt-native/
 │
 └── tests/
     └── integration/                        # Integration tests (requires eyil)
-        ├── test_core_lifecycle.cpp
         ├── test_unified_client.cpp
-        ├── test_unified_lifecycle.cpp
         └── test_websocket_lifecycle.cpp
 ```
 
@@ -131,12 +129,13 @@ cmake --build build --clean-first
 **Building specific libraries:**
 
 ```bash
-cmake --build build --target firebolt-common firebolt-core
+cmake --build build --target firebolt-core
 ```
 
-Outputs (`.dylib` on macOS, `.so` on Linux):
+`firebolt-common` is a static build-time archive folded into `libfirebolt-core`
+(`--whole-archive`); it is not deployed or linked by consumers. Output
+(`.dylib` on macOS, `.so` on Linux):
 
-- `build/src/common/libfirebolt-common`
 - `build/src/core/libfirebolt-core`
 
 The client is distributed as compiled shared libraries, not headers. Each
@@ -341,7 +340,7 @@ The script stops at the first failed build step and exits non-zero if any test f
 | Suite       | Tests (requires eyil)                     | Tests (websocket)          |
 |-------------|--------------------------------------------|----------------------------|
 | unit        | `test_unified_client`                     | `test_websocket_transport` |
-| integration | `test_core_lifecycle`, `test_unified_lifecycle` | -                          |
+| integration | `test_unified_client`                    | -                          |
 
 To run ctest directly, build first and then run it against the build directory:
 
@@ -387,6 +386,95 @@ This enables:
 - Flexible protocol selection at runtime
 - Type-safe separation between text and binary protocols
 - Identical response correlation, subscription ACK, and event routing on both transports
+
+## Writing Application Code
+
+Applications consume the SDK as compiled shared libraries — there is no
+source-level `firebolt-common` to link. Link `libfirebolt-core` for the core
+modules and `libfirebolt-<module>` for each extension you enable (e.g.
+`libfirebolt-nrdp`, `libfirebolt-larboard`); the common operation/subscription
+types ship inside `libfirebolt-core`.
+
+### Client and module handles
+
+Create one `FireboltClient` per transport, then obtain module interfaces via
+their `Get<Module>Handle` factories. Handles are interface references owned by
+the client — do not delete them and keep the client alive for the handle's
+lifetime:
+
+```cpp
+#include "firebolt/IFireboltTextTransport.h"
+#include "firebolt/core/FireboltClient.h"
+#include "firebolt/core/Audio.h"
+#include "firebolt/transport/WebSocketTransport.h"
+
+// WebSocketTransport reads the endpoint from the FIREBOLT_ENDPOINT
+// environment variable. The client opens the transport lazily on the
+// first Send/Subscribe.
+auto transport = std::make_shared<firebolt::transport::WebSocketTransport>();
+firebolt::core::FireboltClient client(transport);
+
+firebolt::core::audio::IAudio& audio = firebolt::core::audio::GetAudioHandle(client);
+```
+
+### Requests: typed operations
+
+Every request returns a typed operation object (`UInt64Operation`,
+`BoolOperation`, `StringOperation`, module-specific result types, ...). Two
+completion styles:
+
+```cpp
+// Synchronous: blocks up to timeout, throws OperationError on
+// timeout, cancellation, JSON-RPC error, or malformed payload.
+uint64_t volume = audio.GetVolume().Get(std::chrono::milliseconds(2000));
+
+// Asynchronous: Then() fires only on a successfully deserialized result;
+// OnError() fires on transport/JSON-RPC errors AND on local parse failures.
+auto op = audio.GetVolume();
+op.Then([](uint64_t v) { /* use v */ });
+op.OnError([](const std::string& msg) { /* handle failure */ });
+```
+
+`Then` never runs when deserialization fails — the failure is routed to
+`OnError` with a `"Malformed operation response: ..."` message. Register
+`OnError` before the response arrives for the normal path; callbacks registered
+after completion still observe a recorded local error.
+
+### Subscriptions: typed event handles
+
+`On<Change>` methods return typed subscription handles. Keep the handle alive
+for as long as you want events; destroying or `Unsubscribe()`-ing it removes
+the listener:
+
+```cpp
+auto sub = audio.OnVolumeChanged(
+    [](uint64_t volume, bool cancelled) {
+        if (!cancelled) { /* volume changed */ }
+    });
+// ... later:
+sub.Unsubscribe();
+```
+
+The `cancelled` flag is set when the gateway reports the subscription was
+cancelled (e.g. on disconnect). All `Then`/`OnError`/event callbacks run on an
+internal dispatcher thread — never block in them, and do not call back into
+the transport.
+
+### Extension modules
+
+Extensions use the identical pattern against the same `FireboltClient`:
+
+```cpp
+#include "firebolt/extension/nrdp/NRDP.h"
+
+auto& nrdp = firebolt::extension::nrdp::GetNRDPHandle(client);
+auto interfaces = nrdp.Interfaces();   // InterfacesOperation
+interfaces.Then([](const std::vector<Interface>& list) { /* ... */ });
+interfaces.OnError([](const std::string& msg) { /* ... */ });
+```
+
+Link only `libfirebolt-core` and the extension's own `libfirebolt-<module>` —
+extensions resolve common types from core and must not link `firebolt-common`.
 
 ## ABI and Versioning
 

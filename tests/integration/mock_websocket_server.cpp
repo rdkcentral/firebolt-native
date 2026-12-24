@@ -290,14 +290,6 @@ void onMessage(websocketpp::connection_hdl hdl, server::message_ptr msg) {
                 g_subscriptions[hdl][id] = method;
                 sendJsonRpcResponse(hdl, id, json::object());
             }
-            else if (method == "lifecycle.state") {
-                sendJsonRpcResponse(hdl, id, {{"state", "FOREGROUND"}});
-            }
-            else if (method == "lifecycle.onStateChanged") {
-                std::lock_guard<std::mutex> lock(g_state_mutex);
-                g_subscriptions[hdl][id] = method;
-                sendJsonRpcResponse(hdl, id, json::object());
-            }
             else if (method == "lifecycle2.onStateChanged") {
                 std::lock_guard<std::mutex> lock(g_state_mutex);
                 g_subscriptions[hdl][id] = method;

@@ -48,11 +48,11 @@ TEST(UnitStats, GetMemoryUsage_Error) {
     auto& module = GetStatsHandle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysError("stats unavailable"));
-    bool errorCalled = false;
+    std::atomic<bool> errorCalled{false};
     auto op = module.GetMemoryusage();
-    op.OnError([&](const std::string&) { errorCalled = true; });
+    op.OnError([&](const std::string&) { errorCalled.store(true); });
     op.Then([](const auto&) {});
-    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled; }));
+    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled.load(); }));
 }
 
 } // namespace test

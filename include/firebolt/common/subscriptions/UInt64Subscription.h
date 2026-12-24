@@ -46,7 +46,7 @@ public:
 
     // Enable move
     UInt64Subscription(UInt64Subscription&&) noexcept = default;
-    UInt64Subscription& operator=(UInt64Subscription&&) noexcept = default;
+    UInt64Subscription& operator=(UInt64Subscription&&) noexcept;
 
     /**
      * @brief Checks if the subscription is valid

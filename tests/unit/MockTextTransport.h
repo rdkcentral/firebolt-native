@@ -26,6 +26,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <atomic>
 #include <functional>
 #include <mutex>
 #include <string>
@@ -50,10 +51,20 @@ public:
 
     bool send(const std::string& message) override {
         std::function<std::string(const std::string&)> responder;
+        std::function<void()> hook;
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             m_sent.push_back(message);
+            if (!m_sendOk.load()) {
+                // A failed send produces no response, like a real transport.
+                return false;
+            }
             responder = m_autoResponder;
+            hook = m_sendHook;
+        }
+        // Invoked outside the lock so a blocking hook cannot deadlock readers.
+        if (hook) {
+            hook();
         }
         if (responder) {
             std::string response = responder(message);
@@ -88,6 +99,21 @@ public:
     void ClearAutoResponder() {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_autoResponder = nullptr;
+    }
+
+    /** When false, send() records the message but reports failure. */
+    void SetSendOk(bool ok) {
+        m_sendOk.store(ok);
+    }
+
+    /**
+     * @brief Install a hook invoked inside send() after the message is
+     * recorded but before the responder runs. Useful for blocking the
+     * sender thread to exercise queued-job races deterministically.
+     */
+    void SetSendHook(std::function<void()> hook) {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_sendHook = std::move(hook);
     }
 
     std::vector<std::string> SentMessages() const {
@@ -149,8 +175,10 @@ private:
     mutable std::mutex m_mutex;
     std::vector<std::string> m_sent;
     std::function<std::string(const std::string&)> m_autoResponder;
+    std::function<void()> m_sendHook;
     std::function<void(bool, const std::string&)> m_connectionCallback;
     std::function<void(const std::string&)> m_messageCallback;
+    std::atomic<bool> m_sendOk{true};
     bool m_connected = true;
 };
 

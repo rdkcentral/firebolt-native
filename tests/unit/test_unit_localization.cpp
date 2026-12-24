@@ -55,17 +55,15 @@ TEST(UnitLocalization, OnCountryChanged_EventAndUnsubscribe) {
     auto& module = GetLocalizationHandle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
-    bool received = false;
-    std::string value;
-    auto sub = module.OnCountryChanged([&](const std::string& payload, bool cancelled) {
-        received = true;
-        value = payload;
+    firebolt::test::PublishedValue<std::string> event;
+    auto sub = module.OnCountryChanged([&](const std::string& payload, bool) {
+        event.Publish(payload);
     });
     ASSERT_TRUE(sub.IsActive());
 
     transport->EmitEvent("localization.onCountryChanged", R"("CA")");
-    ASSERT_TRUE(firebolt::test::WaitFor([&] { return received; }));
-    EXPECT_EQ(value, "CA");
+    ASSERT_TRUE(event.Wait());
+    EXPECT_EQ(event.value, "CA");
 
     size_t before = transport->SentCount();
     sub.Unsubscribe();

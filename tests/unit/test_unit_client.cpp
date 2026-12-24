@@ -132,20 +132,18 @@ TEST(ClientPimpl, SubscribeDeliversEventsAndUnsubscribes)
 
     transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
 
-    bool eventReceived = false;
-    std::string payload;
+    firebolt::test::PublishedValue<std::string> event;
     auto subscription = client.Subscribe("test.event",
         [&](const std::string& message) {
-            eventReceived = true;
-            payload = message;
+            event.Publish(message);
         });
 
     ASSERT_TRUE(subscription.IsActive());
     EXPECT_TRUE(firebolt::test::WaitFor([&] { return transport->SentCount() > 0u; }));
 
     transport->EmitEvent("test.event", R"({"value":7})");
-    EXPECT_TRUE(firebolt::test::WaitFor([&] { return eventReceived; }));
-    EXPECT_NE(payload.find("7"), std::string::npos);
+    ASSERT_TRUE(event.Wait());
+    EXPECT_NE(event.value.find("7"), std::string::npos);
 
     subscription.Unsubscribe();
     EXPECT_FALSE(subscription.IsActive());

@@ -67,11 +67,11 @@ TEST(UnitNRDP, Interfaces_Error) {
     auto& module = GetNRDPHandle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysError("nrdp unavailable"));
-    bool errorCalled = false;
+    std::atomic<bool> errorCalled{false};
     auto op = module.Interfaces();
-    op.OnError([&](const std::string&) { errorCalled = true; });
+    op.OnError([&](const std::string&) { errorCalled.store(true); });
     op.Then([](const std::vector<Interface>&) {});
-    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled; }));
+    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled.load(); }));
 }
 
 TEST(UnitNRDP, Interfaceconfig_SyncResult) {
@@ -144,20 +144,18 @@ TEST(UnitNRDP, OnInterfaceStatusChanged_EventAndUnsubscribe) {
     auto& module = GetNRDPHandle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
-    bool received = false;
-    InterfaceStatusChangedPayload payload;
+    firebolt::test::PublishedValue<InterfaceStatusChangedPayload> event;
     auto sub = module.OnInterfaceStatusChanged([&](const InterfaceStatusChangedPayload& p, bool) {
-        received = true;
-        payload = p;
+        event.Publish(p);
     });
     ASSERT_TRUE(sub.IsActive());
 
     transport->EmitEvent("nrdp.onInterfaceStatusChanged", R"({"name":"eth0","enabled":true,"connected":true,"preferred":false})");
-    ASSERT_TRUE(firebolt::test::WaitFor([&] { return received; }));
-    EXPECT_EQ(payload.name, "eth0");
-    EXPECT_TRUE(payload.enabled);
-    EXPECT_TRUE(payload.connected);
-    EXPECT_FALSE(payload.preferred);
+    ASSERT_TRUE(event.Wait());
+    EXPECT_EQ(event.value.name, "eth0");
+    EXPECT_TRUE(event.value.enabled);
+    EXPECT_TRUE(event.value.connected);
+    EXPECT_FALSE(event.value.preferred);
 
     size_t before = transport->SentCount();
     sub.Unsubscribe();
@@ -170,20 +168,18 @@ TEST(UnitNRDP, OnInterfaceConfigChanged_Event) {
     auto& module = GetNRDPHandle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
-    bool received = false;
-    InterfaceConfigChangedPayload payload;
+    firebolt::test::PublishedValue<InterfaceConfigChangedPayload> event;
     auto sub = module.OnInterfaceConfigChanged([&](const InterfaceConfigChangedPayload& p, bool) {
-        received = true;
-        payload = p;
+        event.Publish(p);
     });
     ASSERT_TRUE(sub.IsActive());
 
     transport->EmitEvent("nrdp.onInterfaceConfigChanged", R"({"interfaceName":"eth0","ipv4Address":"10.0.0.5","ipv4DNSAddresses":["8.8.8.8"],"ipv6Addresses":[],"ipv6DNSAddresses":[]})");
-    ASSERT_TRUE(firebolt::test::WaitFor([&] { return received; }));
-    EXPECT_EQ(payload.interfaceName, "eth0");
-    EXPECT_EQ(payload.ipv4Address, "10.0.0.5");
-    ASSERT_EQ(payload.ipv4DNSAddresses.size(), 1u);
-    EXPECT_EQ(payload.ipv4DNSAddresses[0], "8.8.8.8");
+    ASSERT_TRUE(event.Wait());
+    EXPECT_EQ(event.value.interfaceName, "eth0");
+    EXPECT_EQ(event.value.ipv4Address, "10.0.0.5");
+    ASSERT_EQ(event.value.ipv4DNSAddresses.size(), 1u);
+    EXPECT_EQ(event.value.ipv4DNSAddresses[0], "8.8.8.8");
 
     sub.Unsubscribe();
 }
@@ -194,20 +190,18 @@ TEST(UnitNRDP, OnInterfaceDetailsChanged_Event) {
     auto& module = GetNRDPHandle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
-    bool received = false;
-    InterfaceDetailsChangedPayload payload;
+    firebolt::test::PublishedValue<InterfaceDetailsChangedPayload> event;
     auto sub = module.OnInterfaceDetailsChanged([&](const InterfaceDetailsChangedPayload& p, bool) {
-        received = true;
-        payload = p;
+        event.Publish(p);
     });
     ASSERT_TRUE(sub.IsActive());
 
     transport->EmitEvent("nrdp.onInterfaceDetailsChanged", R"({"name":"wlan0","ssid":"OtherNetwork"})");
-    ASSERT_TRUE(firebolt::test::WaitFor([&] { return received; }));
-    EXPECT_EQ(payload.name, "wlan0");
-    ASSERT_TRUE(payload.ssid.has_value());
-    EXPECT_EQ(payload.ssid.value(), "OtherNetwork");
-    EXPECT_FALSE(payload.bssid.has_value());
+    ASSERT_TRUE(event.Wait());
+    EXPECT_EQ(event.value.name, "wlan0");
+    ASSERT_TRUE(event.value.ssid.has_value());
+    EXPECT_EQ(event.value.ssid.value(), "OtherNetwork");
+    EXPECT_FALSE(event.value.bssid.has_value());
 
     sub.Unsubscribe();
 }

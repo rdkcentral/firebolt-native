@@ -109,7 +109,7 @@ public:
 
     // Enable move
     ClosedCaptionsSettingsSubscription(ClosedCaptionsSettingsSubscription&&) noexcept = default;
-    ClosedCaptionsSettingsSubscription& operator=(ClosedCaptionsSettingsSubscription&&) noexcept = default;
+    ClosedCaptionsSettingsSubscription& operator=(ClosedCaptionsSettingsSubscription&&) noexcept;
 
     bool IsValid() const;
     bool IsActive() const;
@@ -138,7 +138,7 @@ public:
 
     // Enable move
     VoiceGuidanceSettingsSubscription(VoiceGuidanceSettingsSubscription&&) noexcept = default;
-    VoiceGuidanceSettingsSubscription& operator=(VoiceGuidanceSettingsSubscription&&) noexcept = default;
+    VoiceGuidanceSettingsSubscription& operator=(VoiceGuidanceSettingsSubscription&&) noexcept;
 
     bool IsValid() const;
     bool IsActive() const;
@@ -169,7 +169,7 @@ public:
 class Accessibility : public IAccessibility {
 public:
     explicit Accessibility(core::FireboltClient& client);
-    ~Accessibility() = default;
+    ~Accessibility();
 
     BoolOperation GetAudiodescription() override;
     ClosedCaptionsSettingsOperation GetClosedcaptionssettings() override;

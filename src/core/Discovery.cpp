@@ -128,6 +128,8 @@ firebolt::core::discovery::Discovery::Discovery(core::FireboltClient& client)
 
 firebolt::core::discovery::Discovery::~Discovery() = default;
 
+Discovery& Discovery::operator=(Discovery&&) noexcept = default;
+
 FireboltOperation firebolt::core::discovery::Discovery::Watched(const WatchedParams& params) {
     FireboltObject request;
     params.write(request);
@@ -143,7 +145,10 @@ IDiscovery& GetDiscoveryHandle(core::FireboltClient& client) {
 
 IDiscoveryV2& GetDiscoveryV2Handle(core::FireboltClient& client) {
     auto instance = client.GetInterface(typeid(IDiscoveryV2), [&client]() -> std::shared_ptr<void> {
-        return std::shared_ptr<DiscoveryV2>(std::make_shared<DiscoveryV2>(client));
+        // Convert to IDiscoveryV2 before type erasure: DiscoveryV2 inherits
+        // IDiscoveryV2 virtually, so the subobject is not at the
+        // complete-object address and a void* round-trip cannot adjust it.
+        return std::shared_ptr<IDiscoveryV2>(std::make_shared<DiscoveryV2>(client));
     });
     return *static_cast<IDiscoveryV2*>(instance.get());
 }

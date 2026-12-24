@@ -181,7 +181,7 @@ struct VoicesOperation::Impl {
             for (const auto& item : node) {
                 FireboltObject obj;
                 obj.fromString(item.dump());
-                Voice voice;
+                Voice voice{};
                 voice.read(obj);
                 voices.push_back(voice);
             }
@@ -204,7 +204,11 @@ std::vector<Voice> VoicesOperation::Get(std::chrono::milliseconds timeout) {
 void VoicesOperation::Then(std::function<void(const std::vector<Voice>&)> callback) {
     auto impl = m_impl;
     m_impl->op.Then([callback, impl](const std::string& json) {
-        callback(impl->parseVoices(json));
+        try {
+            callback(impl->parseVoices(json));
+        } catch (const std::exception& e) {
+            impl->op.ReportLocalError("Malformed operation response: " + std::string(e.what()));
+        }
     });
 }
 
@@ -215,7 +219,6 @@ void VoicesOperation::OnError(std::function<void(const std::string&)> callback) 
 // UtteranceEventPayloadSubscription implementation
 struct UtteranceEventPayloadSubscription::Impl {
     FireboltSubscription subscription;
-    std::function<void(const UtteranceEventPayload&, bool)> eventCallback;
 
     explicit Impl(FireboltSubscription sub) : subscription(std::move(sub)) {}
 };
@@ -225,6 +228,8 @@ UtteranceEventPayloadSubscription::UtteranceEventPayloadSubscription(FireboltSub
 }
 
 UtteranceEventPayloadSubscription::~UtteranceEventPayloadSubscription() = default;
+
+UtteranceEventPayloadSubscription& UtteranceEventPayloadSubscription::operator=(UtteranceEventPayloadSubscription&&) noexcept = default;
 
 bool UtteranceEventPayloadSubscription::IsValid() const {
     return m_impl->subscription.IsValid();
@@ -239,7 +244,18 @@ bool UtteranceEventPayloadSubscription::Unsubscribe() {
 }
 
 void UtteranceEventPayloadSubscription::OnEvent(std::function<void(const UtteranceEventPayload&, bool)> callback) {
-    m_impl->eventCallback = callback;
+    m_impl->subscription.AddEventHandler([callback](const std::string& message) {
+        if (message.empty()) {
+            callback(UtteranceEventPayload{}, true);
+            return;
+        }
+        auto node = common::detail::ExtractPayload(message);
+        FireboltObject obj;
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
+        UtteranceEventPayload payload{};
+        payload.read(obj);
+        callback(payload, false);
+    });
 }
 
 struct SpeechSynthesis::Impl {
@@ -298,7 +314,7 @@ UtteranceEventPayloadSubscription firebolt::core::speechsynthesis::SpeechSynthes
         auto node = common::detail::ExtractPayload(message);
         FireboltObject obj;
         obj.fromString(node.is_discarded() ? "{}" : node.dump());
-        UtteranceEventPayload payload;
+        UtteranceEventPayload payload{};
         payload.read(obj);
         listener(payload, false);
     }));

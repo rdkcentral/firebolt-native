@@ -29,11 +29,7 @@ struct UInt64Operation::Impl {
     explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
 
     uint64_t parseUInt64(const std::string& json) const {
-        auto node = detail::ExtractPayload(json);
-        if (node.is_object() && node.contains("value")) {
-            return node["value"].get<uint64_t>();
-        }
-        return node.get<uint64_t>();
+        return detail::ExtractPayloadNode(json).get<uint64_t>();
     }
 };
 
@@ -44,20 +40,30 @@ UInt64Operation::UInt64Operation(FireboltOperation op)
 UInt64Operation::~UInt64Operation() = default;
 
 uint64_t UInt64Operation::Get(std::chrono::milliseconds timeout) {
-    std::string json = m_impl->op.Get(timeout);
-    return m_impl->parseUInt64(json);
+    return detail::GetSyncResult<uint64_t>(m_impl->op, timeout);
 }
 
 void UInt64Operation::Then(std::function<void(uint64_t)> callback) {
     auto impl = m_impl;
     m_impl->op.Then([callback, impl](const std::string& json) {
-        uint64_t value = impl->parseUInt64(json);
-        callback(value);
+        try {
+            callback(impl->parseUInt64(json));
+        } catch (const std::exception& e) {
+            impl->op.ReportLocalError("Malformed operation response: " + std::string(e.what()));
+        }
     });
 }
 
 void UInt64Operation::OnError(std::function<void(const std::string&)> callback) {
     m_impl->op.OnError(callback);
+}
+
+bool UInt64Operation::HasError() const {
+    return m_impl->op.HasError();
+}
+
+std::string UInt64Operation::GetError() const {
+    return m_impl->op.GetError();
 }
 
 } // namespace common

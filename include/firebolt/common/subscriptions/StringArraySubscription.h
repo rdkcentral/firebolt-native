@@ -46,7 +46,7 @@ public:
 
     // Enable move
     StringArraySubscription(StringArraySubscription&&) noexcept = default;
-    StringArraySubscription& operator=(StringArraySubscription&&) noexcept = default;
+    StringArraySubscription& operator=(StringArraySubscription&&) noexcept;
 
     /**
      * @brief Checks if the subscription is valid

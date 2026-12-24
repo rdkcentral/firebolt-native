@@ -44,18 +44,51 @@ TEST(UnitLifecycle2, OnStateChanged_EventDelivery) {
     auto& module = GetLifecycle2Handle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
-    bool received = false;
-    auto sub = module.OnStateChanged([&](const StateChangedEvent& payload, bool cancelled) {
-        received = true;
+    std::atomic<bool> received{false};
+    auto sub = module.OnStateChanged([&](const StateChangedEvent&, bool) {
+        received.store(true);
     });
     ASSERT_TRUE(sub.IsActive());
 
     transport->EmitEvent("lifecycle2.onStateChanged", R"({"oldState":"active","newState":"inactive"})");
-    ASSERT_TRUE(firebolt::test::WaitFor([&] { return received; }));
+    ASSERT_TRUE(firebolt::test::WaitFor([&] { return received.load(); }));
 
     size_t before = transport->SentCount();
     sub.Unsubscribe();
     EXPECT_TRUE(firebolt::test::WaitFor([&] { return transport->SentCount() > before; }));
+}
+
+TEST(UnitLifecycle2, OnStateChanged_OnEventReceivesParsedPayloadAndCancellation) {
+    auto transport = std::make_shared<firebolt::test::MockTextTransport>();
+    FireboltClient client(transport);
+    auto& module = GetLifecycle2Handle(client);
+
+    transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
+    auto sub = module.OnStateChanged([](const StateChangedEvent&, bool) {});
+    ASSERT_TRUE(sub.IsActive());
+
+    struct EventResult {
+        LifecycleState newState = LifecycleState::Initializing;
+        bool cancelled = true;
+    };
+    firebolt::test::PublishedValue<EventResult> event;
+    sub.OnEvent([&](const StateChangedEvent& payload, bool cancelled) {
+        event.Publish({payload.newState, cancelled});
+    });
+
+    transport->EmitEvent("lifecycle2.onStateChanged", R"({"oldState":"active","newState":"suspended"})");
+    ASSERT_TRUE(event.Wait());
+    EXPECT_EQ(event.value.newState, LifecycleState::Suspended);
+    EXPECT_FALSE(event.value.cancelled);
+
+    std::atomic<bool> cancelReceived{false};
+    sub.OnEvent([&](const StateChangedEvent&, bool cancelled) {
+        if (cancelled) {
+            cancelReceived.store(true);
+        }
+    });
+    transport->setConnected(false);
+    EXPECT_TRUE(firebolt::test::WaitFor([&] { return cancelReceived.load(); }));
 }
 
 TEST(UnitLifecycle2, Close_Error) {
@@ -64,11 +97,11 @@ TEST(UnitLifecycle2, Close_Error) {
     auto& module = GetLifecycle2Handle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysError("cannot close"));
-    bool errorCalled = false;
+    std::atomic<bool> errorCalled{false};
     auto op = module.Close(CloseType::Deactivate);
-    op.OnError([&](const std::string&) { errorCalled = true; });
+    op.OnError([&](const std::string&) { errorCalled.store(true); });
     op.Then([](const auto&) {});
-    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled; }));
+    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled.load(); }));
 }
 
 } // namespace test

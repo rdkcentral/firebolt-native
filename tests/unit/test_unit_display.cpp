@@ -55,11 +55,11 @@ TEST(UnitDisplay, Edid_Error) {
     auto& module = GetDisplayHandle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysError("no display"));
-    bool errorCalled = false;
+    std::atomic<bool> errorCalled{false};
     auto op = module.Edid();
-    op.OnError([&](const std::string&) { errorCalled = true; });
+    op.OnError([&](const std::string&) { errorCalled.store(true); });
     op.Then([](const auto&) {});
-    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled; }));
+    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled.load(); }));
 }
 
 } // namespace test

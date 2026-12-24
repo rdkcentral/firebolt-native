@@ -25,11 +25,10 @@ namespace common {
 
 struct BoolSubscription::Impl {
     FireboltSubscription subscription;
-    std::function<void(bool, bool)> eventCallback;
 
     explicit Impl(FireboltSubscription sub) : subscription(std::move(sub)) {}
 
-    bool parseBool(const std::string& json) const {
+    static bool parseBool(const std::string& json) {
         auto node = detail::ExtractPayload(json);
         if (node.is_object() && node.contains("value")) {
             return node["value"].get<bool>();
@@ -43,6 +42,7 @@ BoolSubscription::BoolSubscription(FireboltSubscription subscription)
 }
 
 BoolSubscription::~BoolSubscription() = default;
+BoolSubscription& BoolSubscription::operator=(BoolSubscription&&) noexcept = default;
 
 bool BoolSubscription::IsValid() const {
     return m_impl->subscription.IsValid();
@@ -57,10 +57,13 @@ bool BoolSubscription::Unsubscribe() {
 }
 
 void BoolSubscription::OnEvent(std::function<void(bool, bool)> callback) {
-    m_impl->eventCallback = callback;
-    // Note: The actual event callback registration would happen through
-    // the EventRegistry mechanism. This wrapper is for type safety at
-    // the consumer API boundary.
+    m_impl->subscription.AddEventHandler([callback](const std::string& message) {
+        if (message.empty()) {
+            callback(false, true);
+            return;
+        }
+        callback(Impl::parseBool(message), false);
+    });
 }
 
 } // namespace common

@@ -55,17 +55,13 @@ TEST(UnitNetwork, OnConnectedChanged_EventDelivery) {
     auto& module = GetNetworkHandle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
-    bool received = false;
-    bool value = false;
-    auto sub = module.OnConnectedChanged([&](bool payload, bool cancelled) {
-        received = true;
-        value = payload;
-    });
+    firebolt::test::PublishedValue<bool> event;
+    auto sub = module.OnConnectedChanged([&](bool payload, bool) { event.Publish(payload); });
     ASSERT_TRUE(sub.IsActive());
 
     transport->EmitEvent("network.onConnectedChanged", "true");
-    ASSERT_TRUE(firebolt::test::WaitFor([&] { return received; }));
-    EXPECT_TRUE(value);
+    ASSERT_TRUE(event.Wait());
+    EXPECT_TRUE(event.value);
 }
 
 } // namespace test

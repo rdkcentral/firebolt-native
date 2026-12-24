@@ -43,6 +43,9 @@ public:
     void Then(std::function<void(const std::string&)> callback);
     void OnError(std::function<void(const std::string&)> callback);
 
+    bool HasError() const;
+    std::string GetError() const;
+
 private:
     struct Impl;
     std::shared_ptr<Impl> m_impl;

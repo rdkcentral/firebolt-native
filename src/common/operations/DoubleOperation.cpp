@@ -29,11 +29,7 @@ struct DoubleOperation::Impl {
     explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
 
     double parseDouble(const std::string& json) const {
-        auto node = detail::ExtractPayload(json);
-        if (node.is_object() && node.contains("value")) {
-            return node["value"].get<double>();
-        }
-        return node.get<double>();
+        return detail::ExtractPayloadNode(json).get<double>();
     }
 };
 
@@ -44,20 +40,30 @@ DoubleOperation::DoubleOperation(FireboltOperation op)
 DoubleOperation::~DoubleOperation() = default;
 
 double DoubleOperation::Get(std::chrono::milliseconds timeout) {
-    std::string json = m_impl->op.Get(timeout);
-    return m_impl->parseDouble(json);
+    return detail::GetSyncResult<double>(m_impl->op, timeout);
 }
 
 void DoubleOperation::Then(std::function<void(double)> callback) {
     auto impl = m_impl;
     m_impl->op.Then([callback, impl](const std::string& json) {
-        double value = impl->parseDouble(json);
-        callback(value);
+        try {
+            callback(impl->parseDouble(json));
+        } catch (const std::exception& e) {
+            impl->op.ReportLocalError("Malformed operation response: " + std::string(e.what()));
+        }
     });
 }
 
 void DoubleOperation::OnError(std::function<void(const std::string&)> callback) {
     m_impl->op.OnError(callback);
+}
+
+bool DoubleOperation::HasError() const {
+    return m_impl->op.HasError();
+}
+
+std::string DoubleOperation::GetError() const {
+    return m_impl->op.GetError();
 }
 
 } // namespace common

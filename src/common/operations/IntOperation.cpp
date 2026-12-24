@@ -29,11 +29,7 @@ struct IntOperation::Impl {
     explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
 
     int32_t parseInt(const std::string& json) const {
-        auto node = detail::ExtractPayload(json);
-        if (node.is_object() && node.contains("value")) {
-            return node["value"].get<int32_t>();
-        }
-        return node.get<int32_t>();
+        return detail::ExtractPayloadNode(json).get<int32_t>();
     }
 };
 
@@ -44,20 +40,30 @@ IntOperation::IntOperation(FireboltOperation op)
 IntOperation::~IntOperation() = default;
 
 int32_t IntOperation::Get(std::chrono::milliseconds timeout) {
-    std::string json = m_impl->op.Get(timeout);
-    return m_impl->parseInt(json);
+    return detail::GetSyncResult<int32_t>(m_impl->op, timeout);
 }
 
 void IntOperation::Then(std::function<void(int32_t)> callback) {
     auto impl = m_impl;
     m_impl->op.Then([callback, impl](const std::string& json) {
-        int32_t value = impl->parseInt(json);
-        callback(value);
+        try {
+            callback(impl->parseInt(json));
+        } catch (const std::exception& e) {
+            impl->op.ReportLocalError("Malformed operation response: " + std::string(e.what()));
+        }
     });
 }
 
 void IntOperation::OnError(std::function<void(const std::string&)> callback) {
     m_impl->op.OnError(callback);
+}
+
+bool IntOperation::HasError() const {
+    return m_impl->op.HasError();
+}
+
+std::string IntOperation::GetError() const {
+    return m_impl->op.GetError();
 }
 
 } // namespace common

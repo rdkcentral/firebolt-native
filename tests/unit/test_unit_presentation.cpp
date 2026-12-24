@@ -44,11 +44,11 @@ TEST(UnitPresentation, GetFocused_Error) {
     auto& module = GetPresentationHandle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysError("no presentation"));
-    bool errorCalled = false;
+    std::atomic<bool> errorCalled{false};
     auto op = module.GetFocused();
-    op.OnError([&](const std::string&) { errorCalled = true; });
+    op.OnError([&](const std::string&) { errorCalled.store(true); });
     op.Then([](const auto&) {});
-    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled; }));
+    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled.load(); }));
 }
 
 TEST(UnitPresentation, OnFocusedChanged_EventAndUnsubscribe) {
@@ -57,17 +57,13 @@ TEST(UnitPresentation, OnFocusedChanged_EventAndUnsubscribe) {
     auto& module = GetPresentationHandle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
-    bool received = false;
-    bool value = false;
-    auto sub = module.OnFocusedChanged([&](bool payload, bool cancelled) {
-        received = true;
-        value = payload;
-    });
+    firebolt::test::PublishedValue<bool> event;
+    auto sub = module.OnFocusedChanged([&](bool payload, bool) { event.Publish(payload); });
     ASSERT_TRUE(sub.IsActive());
 
     transport->EmitEvent("presentation.onFocusedChanged", "true");
-    ASSERT_TRUE(firebolt::test::WaitFor([&] { return received; }));
-    EXPECT_TRUE(value);
+    ASSERT_TRUE(event.Wait());
+    EXPECT_TRUE(event.value);
 
     size_t before = transport->SentCount();
     sub.Unsubscribe();

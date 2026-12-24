@@ -45,17 +45,15 @@ TEST(UnitActions, OnIntent_EventDelivery) {
     auto& module = GetActionsHandle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
-    bool received = false;
-    uint64_t intentId = 0;
-    auto sub = module.OnIntent([&](const IntentPayload& payload, bool cancelled) {
-        received = true;
-        intentId = payload.intentId;
+    firebolt::test::PublishedValue<uint64_t> event;
+    auto sub = module.OnIntent([&](const IntentPayload& payload, bool) {
+        event.Publish(payload.intentId);
     });
     ASSERT_TRUE(sub.IsActive());
 
     transport->EmitEvent("actions.onIntent", R"({"intentId":3,"intent":{"action":"play"}})");
-    ASSERT_TRUE(firebolt::test::WaitFor([&] { return received; }));
-    EXPECT_EQ(intentId, 3u);
+    ASSERT_TRUE(event.Wait());
+    EXPECT_EQ(event.value, 3u);
 }
 
 TEST(UnitActions, Start_Timeout) {
@@ -68,6 +66,21 @@ TEST(UnitActions, Start_Timeout) {
     auto op = module.Start(params);
     EXPECT_TRUE(op.Get(std::chrono::milliseconds(50)).empty());
     EXPECT_NE(transport->LastSentMessage().find("actions.start"), std::string::npos);
+}
+
+TEST(UnitActions, Start_SerializesStringLiteralAsString) {
+    auto transport = std::make_shared<firebolt::test::MockTextTransport>();
+    FireboltClient client(transport);
+    auto& module = GetActionsHandle(client);
+
+    StartParams params;
+    params.intent.set("action", "play");
+    auto op = module.Start(params);
+    (void)op.Get(std::chrono::milliseconds(50));
+
+    const auto sent = transport->LastSentMessage();
+    EXPECT_NE(sent.find(R"("action":"play")"), std::string::npos);
+    EXPECT_EQ(sent.find(R"("action":true)"), std::string::npos);
 }
 
 } // namespace test

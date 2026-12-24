@@ -76,7 +76,7 @@ struct WiFiSignalQualityOperation::Impl {
         auto node = common::detail::ExtractPayload(json);
         FireboltObject obj;
         obj.fromString(node.is_discarded() ? "{}" : node.dump());
-        WiFiSignalQuality result;
+        WiFiSignalQuality result{};
         result.read(obj);
         return result;
     }
@@ -96,8 +96,11 @@ WiFiSignalQuality WiFiSignalQualityOperation::Get(std::chrono::milliseconds time
 void WiFiSignalQualityOperation::Then(std::function<void(const WiFiSignalQuality&)> callback) {
     auto impl = m_impl;
     m_impl->op.Then([callback, impl](const std::string& json) {
-        WiFiSignalQuality result = impl->parseQuality(json);
-        callback(result);
+        try {
+            callback(impl->parseQuality(json));
+        } catch (const std::exception& e) {
+            impl->op.ReportLocalError("Malformed operation response: " + std::string(e.what()));
+        }
     });
 }
 

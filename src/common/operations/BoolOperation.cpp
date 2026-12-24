@@ -29,11 +29,7 @@ struct BoolOperation::Impl {
     explicit Impl(FireboltOperation operation) : op(std::move(operation)) {}
 
     bool parseBool(const std::string& json) const {
-        auto node = detail::ExtractPayload(json);
-        if (node.is_object() && node.contains("value")) {
-            return node["value"].get<bool>();
-        }
-        return node.get<bool>();
+        return detail::ExtractPayloadNode(json).get<bool>();
     }
 };
 
@@ -44,20 +40,30 @@ BoolOperation::BoolOperation(FireboltOperation op)
 BoolOperation::~BoolOperation() = default;
 
 bool BoolOperation::Get(std::chrono::milliseconds timeout) {
-    std::string json = m_impl->op.Get(timeout);
-    return m_impl->parseBool(json);
+    return detail::GetSyncResult<bool>(m_impl->op, timeout);
 }
 
 void BoolOperation::Then(std::function<void(bool)> callback) {
     auto impl = m_impl;
     m_impl->op.Then([callback, impl](const std::string& json) {
-        bool enabled = impl->parseBool(json);
-        callback(enabled);
+        try {
+            callback(impl->parseBool(json));
+        } catch (const std::exception& e) {
+            impl->op.ReportLocalError("Malformed operation response: " + std::string(e.what()));
+        }
     });
 }
 
 void BoolOperation::OnError(std::function<void(const std::string&)> callback) {
     m_impl->op.OnError(callback);
+}
+
+bool BoolOperation::HasError() const {
+    return m_impl->op.HasError();
+}
+
+std::string BoolOperation::GetError() const {
+    return m_impl->op.GetError();
 }
 
 } // namespace common

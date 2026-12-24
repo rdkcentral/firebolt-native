@@ -49,7 +49,7 @@ Each extension module SHALL maintain an SO_VERSION file in its own `src/extensio
 - **THEN** its VERSION and SOVERSION properties derive from `src/extension/<module>/SO_VERSION`
 
 ### Requirement: Extension libraries link the unified core client
-Each extension library SHALL link `firebolt-core` and `firebolt-common` so module code can issue requests and subscriptions through `FireboltClient` and use common operation/subscription types; the link SHALL be PUBLIC because the module's public headers expose `core::FireboltClient&`.
+Each extension library SHALL PUBLIC-link `firebolt-core` so module code can issue requests and subscriptions through `FireboltClient` and use common operation/subscription types (whose symbols resolve from `libfirebolt-core.so`). Extensions SHALL NOT link `firebolt-common` directly — it is a static build-time archive folded into `libfirebolt-core`, and linking it would embed a second copy of common objects in the extension.
 
 #### Scenario: Extension consumes FireboltClient
 - **WHEN** an extension module method issues a request

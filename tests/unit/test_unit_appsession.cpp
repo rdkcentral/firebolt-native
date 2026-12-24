@@ -44,13 +44,13 @@ TEST(UnitAppSession, SetLowLatencyMode_AsyncError) {
     auto& module = GetAppSessionHandle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysError("invalid state"));
-    bool errorCalled = false;
-    bool successCalled = false;
+    std::atomic<bool> errorCalled{false};
+    std::atomic<bool> successCalled{false};
     auto op = module.Setlowlatencymode(false);
-    op.OnError([&](const std::string&) { errorCalled = true; });
-        op.Then([&](bool) { successCalled = true; });
-    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled; }));
-    EXPECT_FALSE(successCalled);
+    op.OnError([&](const std::string&) { errorCalled.store(true); });
+        op.Then([&](bool) { successCalled.store(true); });
+    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled.load(); }));
+    EXPECT_FALSE(successCalled.load());
 }
 
 } // namespace test

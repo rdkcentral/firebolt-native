@@ -62,7 +62,7 @@ struct MemoryUsageOperation::Impl {
         auto node = common::detail::ExtractPayload(json);
         FireboltObject obj;
         obj.fromString(node.is_discarded() ? "{}" : node.dump());
-        MemoryUsage result;
+        MemoryUsage result{};
         result.read(obj);
         return result;
     }
@@ -82,8 +82,11 @@ MemoryUsage MemoryUsageOperation::Get(std::chrono::milliseconds timeout) {
 void MemoryUsageOperation::Then(std::function<void(const MemoryUsage&)> callback) {
     auto impl = m_impl;
     m_impl->op.Then([callback, impl](const std::string& json) {
-        MemoryUsage result = impl->parseMemoryUsage(json);
-        callback(result);
+        try {
+            callback(impl->parseMemoryUsage(json));
+        } catch (const std::exception& e) {
+            impl->op.ReportLocalError("Malformed operation response: " + std::string(e.what()));
+        }
     });
 }
 

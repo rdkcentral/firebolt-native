@@ -45,10 +45,10 @@ The system SHALL replace reference member variables (e.g., FireboltClient& m_cli
 ### Requirement: Inline implementations moved to .cpp
 The system SHALL move all inline method implementations from headers to .cpp files, to avoid ABI breaks from implementation changes.
 
-#### Scenario: Lifecycle methods not inline
-- **WHEN** Lifecycle.h is inspected
+#### Scenario: Lifecycle2 methods not inline
+- **WHEN** Lifecycle2.h is inspected
 - **THEN** method declarations are in the header
-- **AND** method implementations are in Lifecycle.cpp
+- **AND** method implementations are in Lifecycle2.cpp
 
 ### Requirement: Generated models are serialization structs
 The system SHALL represent generated model types (LifecycleState, DeviceInfo, HdrCapabilities, etc.) as plain structs with public fields and `write(FireboltObject&)`/`read(const FireboltObject&)` methods declared in module headers, removing FireboltModel<T> CRTP entirely. JSON serialization is delegated to the public, template-free `FireboltObject` facade.
@@ -96,11 +96,11 @@ The system SHALL apply Pimpl pattern to all custom operation types (BoolOperatio
 - **AND** the Impl struct contains parsing logic (JSON to typed value)
 - **AND** JSON parsing happens only in the .cpp file
 
-### Requirement: Common operations in libfirebolt-common
-The system SHALL provide common operation types (BoolOperation, StringOperation, IntOperation, DoubleOperation, UInt64Operation) in libfirebolt-common for reuse across modules.
+### Requirement: Common operations in the common runtime
+The system SHALL provide common operation types (BoolOperation, StringOperation, IntOperation, DoubleOperation, UInt64Operation) via the common runtime for reuse across modules. The `firebolt-common` target remains a STATIC build-time archive whose objects are linked into `libfirebolt-core.so` with `--whole-archive`; no `libfirebolt-common.so` is deployed.
 
 #### Scenario: Common operation types defined in common library
-- **WHEN** libfirebolt-common headers are inspected
+- **WHEN** the common runtime headers (include/firebolt/common/) are inspected
 - **THEN** BoolOperation, StringOperation, IntOperation, DoubleOperation, UInt64Operation are defined
 - **AND** each uses Pimpl pattern with implementation in src/common/operations/
 

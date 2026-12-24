@@ -24,6 +24,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "firebolt/common/FireboltOperation.h"
+
 namespace firebolt {
 namespace common {
 namespace detail {
@@ -47,6 +49,14 @@ inline nlohmann::json ExtractPayload(const std::string& message) {
         node = node["value"];
     }
     return node;
+}
+
+// Returns true when the message is a JSON object with a top-level "error"
+// member (a JSON-RPC error response). Checking the parsed document avoids
+// matching "error" inside result strings or nested payload members.
+inline bool HasJsonRpcError(const std::string& message) {
+    const auto node = nlohmann::json::parse(message, nullptr, false);
+    return node.is_object() && node.contains("error");
 }
 
 // Returns the payload node with any remaining {"value": X} member unwrapped.
@@ -83,6 +93,27 @@ inline double ExtractDoublePayload(const std::string& message) {
 
 inline std::vector<std::string> ExtractStringVectorPayload(const std::string& message) {
     return ExtractPayloadNode(message).get<std::vector<std::string>>();
+}
+
+// Synchronous failure contract for typed operation Get() methods: blocks for
+// the response, then throws OperationError on timeout/cancellation, a
+// top-level JSON-RPC error member, or an unparseable payload — never a
+// nlohmann exception. Returns the typed payload on success.
+template <typename T>
+T GetSyncResult(FireboltOperation& op, std::chrono::milliseconds timeout) {
+    const std::string json = op.Get(timeout);
+    if (json.empty()) {
+        throw OperationError("Operation timed out or was cancelled");
+    }
+    if (op.HasError()) {
+        const std::string error = op.GetError();
+        throw OperationError(error.empty() ? "Operation failed" : error);
+    }
+    try {
+        return ExtractPayloadNode(json).get<T>();
+    } catch (const std::exception& e) {
+        throw OperationError(std::string("Malformed operation response: ") + e.what());
+    }
 }
 
 } // namespace detail

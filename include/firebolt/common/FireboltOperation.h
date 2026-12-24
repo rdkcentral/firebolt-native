@@ -20,6 +20,7 @@
 
 #include <functional>
 #include <chrono>
+#include <stdexcept>
 #include <string>
 #include <memory>
 #include "IOperationState.h"
@@ -39,13 +40,18 @@ using OperationCallback = std::function<void(const std::string&)>;
  */
 using OperationErrorCallback = std::function<void(const std::string&)>;
 
-namespace detail {
-// Holds the user callbacks so the completion dispatcher registered on the
-// operation state can reach them without capturing the wrapper. Complete
-// only in the .cpp; shared ownership keeps callbacks valid until the state
-// completes even if the wrapper is destroyed first.
-struct OperationCallbackBox;
-}
+/**
+ * @brief Exception thrown by synchronous operation getters on failure
+ *
+ * Thrown by typed operation Get() methods when the operation times out, is
+ * cancelled, returns a JSON-RPC error, or yields an unparseable payload.
+ * Callers may inspect HasError()/GetError() before calling Get() to handle
+ * failures without exceptions.
+ */
+class OperationError : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
 
 /**
  * @brief Wrapper for a pending Firebolt request
@@ -67,25 +73,23 @@ public:
     FireboltOperation(const FireboltOperation&) = delete;
     FireboltOperation& operator=(const FireboltOperation&) = delete;
 
-    // Enable move
-    FireboltOperation(FireboltOperation&&) noexcept = default;
-    FireboltOperation& operator=(FireboltOperation&&) noexcept = default;
+    // Enable move. Out-of-line: Impl is complete only in the .cpp, so
+    // defaulted move ops cannot be instantiated by consumers (GCC/libstdc++
+    // rejects unique_ptr<Impl> moves with an incomplete Impl).
+    FireboltOperation(FireboltOperation&&) noexcept;
+    FireboltOperation& operator=(FireboltOperation&&) noexcept;
 
     /**
      * @brief Checks if the operation is valid
      * @return true if valid, false if invalid
      */
-    bool IsValid() const {
-        return m_state != nullptr;
-    }
+    bool IsValid() const;
 
     /**
      * @brief Checks if the operation is completed
      * @return true if completed, false if pending
      */
-    bool IsCompleted() const {
-        return m_state ? m_state->IsCompleted() : false;
-    }
+    bool IsCompleted() const;
 
     /**
      * @brief Checks if the operation has an error
@@ -103,9 +107,9 @@ public:
      * @brief Cancels the operation
      * @return true if cancellation succeeded, false otherwise
      */
-    bool Cancel() {
-        return m_state ? m_state->Cancel() : false;
-    }
+    // Out-of-line: needs the complete callback box to release stored
+    // callbacks on this terminal path.
+    bool Cancel();
 
     /**
      * @brief Registers a callback for async success
@@ -122,34 +126,25 @@ public:
     void OnError(OperationErrorCallback callback);
 
     /**
+     * @brief Reports a client-side processing failure through the error channel
+     *
+     * Used by typed operation wrappers when a successful response cannot be
+     * parsed into the expected payload. Dispatches the registered OnError
+     * callback on the internal dispatcher thread; no-op when no error
+     * callback is registered or the operation has not completed.
+     */
+    void ReportLocalError(const std::string& message);
+
+    /**
      * @brief Blocks until operation completes or timeout expires
      * @param timeout Maximum time to wait
      * @return JSON-RPC response string
      */
-    std::string Get(std::chrono::milliseconds timeout) {
-        if (!m_state) {
-            return "";
-        }
-
-        // Block on internal state until completion or timeout
-        std::string responseJson = m_state->Get(timeout);
-
-        if (responseJson.empty()) {
-            return "";
-        }
-
-        return responseJson;
-    }
+    std::string Get(std::chrono::milliseconds timeout);
 
 private:
-    std::shared_ptr<IOperationState> m_state;
-    std::shared_ptr<detail::OperationCallbackBox> m_callbacks;
-
-    // Delivers the stored response to a just-registered callback when the
-    // operation already completed before registration.
-    void InvokeIfCompleted();
-
-    static std::string extractErrorMessage(const std::string& response);
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 } // namespace common

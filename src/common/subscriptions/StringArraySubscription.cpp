@@ -26,11 +26,10 @@ namespace common {
 
 struct StringArraySubscription::Impl {
     FireboltSubscription subscription;
-    std::function<void(const std::vector<std::string>&, bool)> eventCallback;
 
     explicit Impl(FireboltSubscription sub) : subscription(std::move(sub)) {}
 
-    std::vector<std::string> parseStringArray(const std::string& json) const {
+    static std::vector<std::string> parseStringArray(const std::string& json) {
         auto node = detail::ExtractPayload(json);
         if (node.is_object() && node.contains("value")) {
             return node["value"].get<std::vector<std::string>>();
@@ -44,6 +43,7 @@ StringArraySubscription::StringArraySubscription(FireboltSubscription subscripti
 }
 
 StringArraySubscription::~StringArraySubscription() = default;
+StringArraySubscription& StringArraySubscription::operator=(StringArraySubscription&&) noexcept = default;
 
 bool StringArraySubscription::IsValid() const {
     return m_impl->subscription.IsValid();
@@ -58,10 +58,13 @@ bool StringArraySubscription::Unsubscribe() {
 }
 
 void StringArraySubscription::OnEvent(std::function<void(const std::vector<std::string>&, bool)> callback) {
-    m_impl->eventCallback = callback;
-    // Note: The actual event callback registration would happen through
-    // the EventRegistry mechanism. This wrapper is for type safety at
-    // the consumer API boundary.
+    m_impl->subscription.AddEventHandler([callback](const std::string& message) {
+        if (message.empty()) {
+            callback({}, true);
+            return;
+        }
+        callback(Impl::parseStringArray(message), false);
+    });
 }
 
 } // namespace common

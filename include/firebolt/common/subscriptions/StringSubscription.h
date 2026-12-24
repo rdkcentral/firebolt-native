@@ -44,7 +44,7 @@ public:
 
     // Enable move
     StringSubscription(StringSubscription&&) noexcept = default;
-    StringSubscription& operator=(StringSubscription&&) noexcept = default;
+    StringSubscription& operator=(StringSubscription&&) noexcept;
 
     /**
      * @brief Checks if the subscription is valid

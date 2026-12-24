@@ -25,7 +25,6 @@ target_include_directories(your_target PRIVATE
 
 # Link against pre-built libraries
 target_link_libraries(your_target PRIVATE
-    /path/to/firebolt-native/build/src/common/${CMAKE_SHARED_LIBRARY_PREFIX}firebolt-common${CMAKE_SHARED_LIBRARY_SUFFIX}
     /path/to/firebolt-native/build/src/core/${CMAKE_SHARED_LIBRARY_PREFIX}firebolt-core${CMAKE_SHARED_LIBRARY_SUFFIX}
     /path/to/firebolt-native/build/transports/websocket/${CMAKE_SHARED_LIBRARY_PREFIX}firebolt-core-transport${CMAKE_SHARED_LIBRARY_SUFFIX}
 )

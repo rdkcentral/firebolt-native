@@ -87,7 +87,7 @@ public:
     IntentPayloadSubscription& operator=(const IntentPayloadSubscription&) = delete;
 
     IntentPayloadSubscription(IntentPayloadSubscription&&) noexcept = default;
-    IntentPayloadSubscription& operator=(IntentPayloadSubscription&&) noexcept = default;
+    IntentPayloadSubscription& operator=(IntentPayloadSubscription&&) noexcept;
 
     bool IsValid() const;
     bool IsActive() const;

@@ -18,10 +18,12 @@
 
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace firebolt {
 namespace common {
@@ -80,9 +82,10 @@ public:
     EventRegistry(const EventRegistry&) = delete;
     EventRegistry& operator=(const EventRegistry&) = delete;
 
-    // Enable move
-    EventRegistry(EventRegistry&&) noexcept = default;
-    EventRegistry& operator=(EventRegistry&&) noexcept = default;
+    // Enable move (out-of-line: Impl is incomplete here, and move-assign must
+    // cancel this registry's registrations before taking over the source's)
+    EventRegistry(EventRegistry&& other) noexcept;
+    EventRegistry& operator=(EventRegistry&& other) noexcept;
 
     /**
      * @brief Adds a listener to an event

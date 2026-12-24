@@ -23,7 +23,15 @@ target_include_directories(firebolt-nrdp
 target_link_libraries(firebolt-nrdp
     PUBLIC
         firebolt-core
-        firebolt-common
+    PRIVATE
+        # Internal common helpers (detail/Payload.h) used by NRDP.cpp; common
+        # symbols themselves resolve from libfirebolt-core at runtime.
+        nlohmann_json::nlohmann_json
+)
+
+target_include_directories(firebolt-nrdp
+    PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/common/include
 )
 
 install(TARGETS firebolt-nrdp

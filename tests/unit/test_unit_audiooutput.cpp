@@ -47,11 +47,11 @@ TEST(UnitAudioOutput, GetPassthrough_Error) {
     auto& module = GetAudioOutputHandle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysError("no audio"));
-    bool errorCalled = false;
+    std::atomic<bool> errorCalled{false};
     auto op = module.GetPassthrough();
-    op.OnError([&](const std::string&) { errorCalled = true; });
+    op.OnError([&](const std::string&) { errorCalled.store(true); });
     op.Then([](const auto&) {});
-    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled; }));
+    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled.load(); }));
 }
 
 TEST(UnitAudioOutput, OnPassthroughChanged_EventDelivery) {
@@ -60,17 +60,13 @@ TEST(UnitAudioOutput, OnPassthroughChanged_EventDelivery) {
     auto& module = GetAudioOutputHandle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
-    bool received = false;
-    bool value = false;
-    auto sub = module.OnPassthroughChanged([&](bool payload, bool cancelled) {
-        received = true;
-        value = payload;
-    });
+    firebolt::test::PublishedValue<bool> event;
+    auto sub = module.OnPassthroughChanged([&](bool payload, bool) { event.Publish(payload); });
     ASSERT_TRUE(sub.IsActive());
 
     transport->EmitEvent("audiooutput.onPassthroughChanged", "true");
-    ASSERT_TRUE(firebolt::test::WaitFor([&] { return received; }));
-    EXPECT_TRUE(value);
+    ASSERT_TRUE(event.Wait());
+    EXPECT_TRUE(event.value);
 }
 
 } // namespace test

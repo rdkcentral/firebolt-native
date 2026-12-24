@@ -23,7 +23,6 @@ target_include_directories(firebolt-larboard
 target_link_libraries(firebolt-larboard
     PUBLIC
         firebolt-core
-        firebolt-common
 )
 
 install(TARGETS firebolt-larboard

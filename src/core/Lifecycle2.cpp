@@ -101,7 +101,6 @@ void firebolt::core::lifecycle2::CloseParams::read(const FireboltObject& object)
 // StateChangedEventSubscription implementation
 struct StateChangedEventSubscription::Impl {
     FireboltSubscription subscription;
-    std::function<void(const StateChangedEvent&, bool)> eventCallback;
 
     explicit Impl(FireboltSubscription sub) : subscription(std::move(sub)) {}
 };
@@ -111,6 +110,8 @@ StateChangedEventSubscription::StateChangedEventSubscription(FireboltSubscriptio
 }
 
 StateChangedEventSubscription::~StateChangedEventSubscription() = default;
+
+StateChangedEventSubscription& StateChangedEventSubscription::operator=(StateChangedEventSubscription&&) noexcept = default;
 
 bool StateChangedEventSubscription::IsValid() const {
     return m_impl->subscription.IsValid();
@@ -125,7 +126,18 @@ bool StateChangedEventSubscription::Unsubscribe() {
 }
 
 void StateChangedEventSubscription::OnEvent(std::function<void(const StateChangedEvent&, bool)> callback) {
-    m_impl->eventCallback = callback;
+    m_impl->subscription.AddEventHandler([callback](const std::string& message) {
+        if (message.empty()) {
+            callback(StateChangedEvent{}, true);
+            return;
+        }
+        auto node = common::detail::ExtractPayload(message);
+        FireboltObject obj;
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
+        StateChangedEvent event{};
+        event.read(obj);
+        callback(event, false);
+    });
 }
 
 struct Lifecycle2::Impl {

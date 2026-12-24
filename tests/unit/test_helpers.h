@@ -20,7 +20,9 @@
 
 #include "MockTextTransport.h"
 
+#include <atomic>
 #include <chrono>
+#include <functional>
 #include <thread>
 
 namespace firebolt {
@@ -37,6 +39,28 @@ inline bool WaitFor(const std::function<bool()>& pred, std::chrono::milliseconds
     }
     return pred();
 }
+
+/**
+ * Publishes a value from a callback running on another thread (dispatcher,
+ * sender, ...). Publish() writes the payload and then release-stores the
+ * ready flag; Wait() acquire-loads the flag before the caller reads value,
+ * so the payload is never observed half-written. For single flags prefer
+ * std::atomic<bool> directly.
+ */
+template <typename T>
+struct PublishedValue {
+    void Publish(const T& v) {
+        value = v;
+        ready.store(true, std::memory_order_release);
+    }
+
+    bool Wait() const {
+        return WaitFor([this] { return ready.load(std::memory_order_acquire); });
+    }
+
+    T value{};
+    std::atomic<bool> ready{false};
+};
 
 } // namespace test
 } // namespace firebolt

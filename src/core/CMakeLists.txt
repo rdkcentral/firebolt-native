@@ -29,9 +29,21 @@ target_include_directories(firebolt-core
 )
 
 # Link libraries
+# firebolt-common is an implementation detail of firebolt-core: keep the link
+# PRIVATE so consumers resolve common symbols from libfirebolt-core itself.
 target_link_libraries(firebolt-core
-    PUBLIC
+    PRIVATE
         firebolt-common
+)
+
+# Static archives only pull in referenced members, which would omit public
+# common types that no core module currently uses (for example IntOperation).
+# Include the whole common archive so every public runtime object is deployed
+# as part of libfirebolt-core.
+target_link_options(firebolt-core PRIVATE
+    "LINKER:--whole-archive"
+    "$<TARGET_FILE:firebolt-common>"
+    "LINKER:--no-whole-archive"
 )
 
 # Buffer transport (protobuf envelope) support requires the Eyil protocol

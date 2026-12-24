@@ -59,11 +59,11 @@ TEST(UnitWindow, AddKeyIntercepts_Error) {
     auto& module = GetWindowHandle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysError("invalid key"));
-    bool errorCalled = false;
+    std::atomic<bool> errorCalled{false};
     auto op = module.Addkeyintercepts({"bogus"});
-    op.OnError([&](const std::string&) { errorCalled = true; });
+    op.OnError([&](const std::string&) { errorCalled.store(true); });
     op.Then([](const auto&) {});
-    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled; }));
+    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled.load(); }));
 }
 
 } // namespace test

@@ -43,11 +43,11 @@ TEST(UnitLarboard, Certscope_Error) {
     auto& module = GetLarboardHandle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysError("larboard unavailable"));
-    bool errorCalled = false;
+    std::atomic<bool> errorCalled{false};
     auto op = module.Certscope();
-    op.OnError([&](const std::string&) { errorCalled = true; });
+    op.OnError([&](const std::string&) { errorCalled.store(true); });
     op.Then([](const std::string&) {});
-    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled; }));
+    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled.load(); }));
 }
 
 TEST(UnitLarboard, GetLarboardHandle_SameInstancePerClient) {

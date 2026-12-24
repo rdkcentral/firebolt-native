@@ -18,6 +18,7 @@
 
 #include "firebolt/common/FireboltOperation.h"
 #include "firebolt/common/IOperationState.h"
+#include <firebolt/common/detail/Payload.h>
 
 #include "src/CallbackDispatcher.h"
 
@@ -40,34 +41,23 @@ struct OperationCallbackBox {
 };
 
 std::string ExtractErrorMessage(const std::string& response) {
-    // Try to extract error message from JSON-RPC error format
     // Error response: {"jsonrpc":"2.0","error":{"code":-1,"message":"..."},"id":1}
-    size_t errorStart = response.find("\"error\"");
-    if (errorStart == std::string::npos) {
+    const auto node = nlohmann::json::parse(response, nullptr, false);
+    if (node.is_discarded() || !node.is_object()) {
         return "Unknown error format";
     }
-
-    size_t messageStart = response.find("\"message\"", errorStart);
-    if (messageStart == std::string::npos) {
-        return "Error without message";
+    const auto errorIt = node.find("error");
+    if (errorIt == node.end() || !errorIt->is_object()) {
+        return "Unknown error format";
     }
-
-    size_t colonPos = response.find(":", messageStart);
-    if (colonPos == std::string::npos) {
-        return "Error without message separator";
+    const auto& error = *errorIt;
+    if (error.contains("message") && error["message"].is_string()) {
+        return error["message"].get<std::string>();
     }
-
-    size_t valueStart = response.find("\"", colonPos + 1);
-    if (valueStart == std::string::npos) {
-        return "Error without message value";
+    if (error.contains("code") && error["code"].is_number()) {
+        return "Error code " + std::to_string(error["code"].get<int64_t>());
     }
-
-    size_t valueEnd = response.find("\"", valueStart + 1);
-    if (valueEnd == std::string::npos) {
-        return "Error without message end";
-    }
-
-    return response.substr(valueStart + 1, valueEnd - valueStart - 1);
+    return "Error without message";
 }
 
 namespace {
@@ -78,9 +68,16 @@ namespace {
  * so a late response is safe even if the wrapper was destroyed. Each stored
  * callback is dispatched at most once; registering a new callback re-arms it.
  */
+// Builds a synthetic JSON-RPC error envelope for client-side failures
+// (e.g. a result payload that failed to deserialize in a typed wrapper).
+std::string MakeLocalErrorJson(const std::string& message) {
+    return "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32603,"
+           "\"message\":" + nlohmann::json(message).dump() + "}}";
+}
+
 void DispatchCompletion(const std::shared_ptr<OperationCallbackBox>& box,
                         const std::string& responseJson) {
-    const bool hasError = responseJson.find("\"error\"") != std::string::npos;
+    const bool hasError = HasJsonRpcError(responseJson);
 
     OperationCallback success;
     OperationErrorCallback error;
@@ -99,6 +96,19 @@ void DispatchCompletion(const std::shared_ptr<OperationCallbackBox>& box,
                 success = box->success;
             }
         }
+        // Terminal dispatch: release the stored callbacks. Typed-operation
+        // Then() wrappers capture their Impl in the stored lambda, and Impl
+        // owns this operation and its callback box — keeping the callback
+        // would leave a reference cycle alive after completion.
+        // The error callback stays armed on a real success dispatch: a typed
+        // wrapper may still route a local parse failure through
+        // ReportLocalError() after the success callback runs. It holds no
+        // reference back to the Impl, so it cannot recreate the cycle.
+        // Empty responses (cancelled/abandoned operations) release it too.
+        box->success = nullptr;
+        if (hasError || responseJson.empty()) {
+            box->error = nullptr;
+        }
     }
 
     if (hasError) {
@@ -116,47 +126,92 @@ void DispatchCompletion(const std::shared_ptr<OperationCallbackBox>& box,
 
 } // namespace detail
 
-FireboltOperation::FireboltOperation(std::shared_ptr<IOperationState> state)
-    : m_state(std::move(state))
-    , m_callbacks(std::make_shared<detail::OperationCallbackBox>()) {
-    if (!m_state) {
-        return;
+struct FireboltOperation::Impl {
+    std::shared_ptr<IOperationState> state;
+    std::shared_ptr<detail::OperationCallbackBox> callbacks;
+    // Set when a typed wrapper fails to deserialize a successful response;
+    // late-registered callbacks must see the error, not the raw response.
+    std::string localError;
+
+    explicit Impl(std::shared_ptr<IOperationState> s)
+        : state(std::move(s))
+        , callbacks(std::make_shared<detail::OperationCallbackBox>()) {
+        if (!state) {
+            return;
+        }
+
+        // Register the completion dispatcher up front so OnError works without
+        // a prior Then(). The lambda captures the callback box, never `this`:
+        // the operation state can outlive this wrapper (it is held by the
+        // client's pending-request map until the response arrives).
+        auto box = callbacks;
+        state->OnComplete([box](const std::string& responseJson) {
+            detail::DispatchCompletion(box, responseJson);
+        });
     }
 
-    // Register the completion dispatcher up front so OnError works without a
-    // prior Then(). The lambda captures the callback box, never `this`: the
-    // operation state can outlive this wrapper (it is held by the client's
-    // pending-request map until the response arrives).
-    auto box = m_callbacks;
-    m_state->OnComplete([box](const std::string& responseJson) {
-        detail::DispatchCompletion(box, responseJson);
-    });
+    // Delivers the stored response to a just-registered callback when the
+    // operation already completed before registration.
+    void InvokeIfCompleted() {
+        if (!state || !state->IsCompleted()) {
+            return;
+        }
+        // A cancelled operation completes with an empty response; there is no
+        // result or error to dispatch. Release stored callbacks so wrappers
+        // that capture Impl in their Then() lambda do not form a reference
+        // cycle.
+        std::string response = state->GetResponse();
+        if (response.empty()) {
+            if (callbacks) {
+                std::lock_guard<std::mutex> lock(callbacks->mutex);
+                callbacks->success = nullptr;
+                callbacks->error = nullptr;
+            }
+            return;
+        }
+        if (!localError.empty()) {
+            response = detail::MakeLocalErrorJson(localError);
+        }
+        detail::DispatchCompletion(callbacks, response);
+    }
+};
+
+FireboltOperation::FireboltOperation(std::shared_ptr<IOperationState> state)
+    : m_impl(std::make_unique<Impl>(std::move(state))) {
 }
+
+FireboltOperation::FireboltOperation(FireboltOperation&&) noexcept = default;
+FireboltOperation& FireboltOperation::operator=(FireboltOperation&&) noexcept = default;
 
 FireboltOperation::~FireboltOperation() = default;
 
+bool FireboltOperation::IsValid() const {
+    return m_impl && m_impl->state != nullptr;
+}
+
+bool FireboltOperation::IsCompleted() const {
+    return m_impl && m_impl->state && m_impl->state->IsCompleted();
+}
+
 bool FireboltOperation::HasError() const {
-    if (!m_state) {
+    if (!m_impl || !m_impl->state) {
         return true;
     }
 
-    // Check if the response contains an error
-    std::string response = m_state->GetResponse();
-
-    // Simple check for JSON-RPC error format
-    // Error response: {"jsonrpc":"2.0","error":{"code":-1,"message":"..."},"id":1}
-    return response.find("\"error\"") != std::string::npos;
+    // Check if the response is a JSON-RPC error (top-level "error" member)
+    std::string response = m_impl->state->GetResponse();
+    return detail::HasJsonRpcError(response);
 }
 
 std::string FireboltOperation::GetError() const {
-    if (!m_state) {
+    if (!m_impl || !m_impl->state) {
         return "Invalid operation";
     }
 
-    std::string response = m_state->GetResponse();
+    std::string response = m_impl->state->GetResponse();
 
-    // Check if response contains error
-    if (response.find("\"error\"") == std::string::npos) {
+    // Check if response is a JSON-RPC error
+    if (!detail::HasJsonRpcError(response)) {
         return ""; // No error
     }
 
@@ -164,40 +219,70 @@ std::string FireboltOperation::GetError() const {
 }
 
 void FireboltOperation::Then(OperationCallback callback) {
-    if (m_callbacks) {
-        std::lock_guard<std::mutex> lock(m_callbacks->mutex);
-        m_callbacks->success = std::move(callback);
-        m_callbacks->successFired = false;
+    if (m_impl && m_impl->callbacks) {
+        std::lock_guard<std::mutex> lock(m_impl->callbacks->mutex);
+        m_impl->callbacks->success = std::move(callback);
+        m_impl->callbacks->successFired = false;
     }
 
-    InvokeIfCompleted();
+    if (m_impl) {
+        m_impl->InvokeIfCompleted();
+    }
 }
 
 void FireboltOperation::OnError(OperationErrorCallback callback) {
-    if (m_callbacks) {
-        std::lock_guard<std::mutex> lock(m_callbacks->mutex);
-        m_callbacks->error = std::move(callback);
-        m_callbacks->errorFired = false;
+    if (m_impl && m_impl->callbacks) {
+        std::lock_guard<std::mutex> lock(m_impl->callbacks->mutex);
+        m_impl->callbacks->error = std::move(callback);
+        m_impl->callbacks->errorFired = false;
     }
 
-    InvokeIfCompleted();
+    if (m_impl) {
+        m_impl->InvokeIfCompleted();
+    }
 }
 
-void FireboltOperation::InvokeIfCompleted() {
-    if (!m_state || !m_state->IsCompleted()) {
+void FireboltOperation::ReportLocalError(const std::string& message) {
+    if (!m_impl || !m_impl->state || !m_impl->state->IsCompleted()) {
         return;
     }
-    // A cancelled operation completes with an empty response; there is no
-    // result or error to dispatch.
-    const std::string response = m_state->GetResponse();
-    if (response.empty()) {
-        return;
-    }
-    detail::DispatchCompletion(m_callbacks, response);
+    // Synthesize a JSON-RPC error envelope so DispatchCompletion takes the
+    // error path: it fires the registered error callback at most once and
+    // releases the stored callbacks like any other terminal dispatch.
+    // localError lets late-registered callbacks observe the same failure.
+    m_impl->localError = message;
+    detail::DispatchCompletion(m_impl->callbacks, detail::MakeLocalErrorJson(message));
 }
 
-std::string FireboltOperation::extractErrorMessage(const std::string& response) {
-    return detail::ExtractErrorMessage(response);
+bool FireboltOperation::Cancel() {
+    if (!m_impl || !m_impl->state) {
+        return false;
+    }
+    const bool cancelled = m_impl->state->Cancel();
+    if (cancelled && m_impl->callbacks) {
+        // Cancellation never reaches DispatchCompletion; release the stored
+        // callbacks here so typed-operation Then() wrappers capturing Impl do
+        // not form a reference cycle.
+        std::lock_guard<std::mutex> lock(m_impl->callbacks->mutex);
+        m_impl->callbacks->success = nullptr;
+        m_impl->callbacks->error = nullptr;
+    }
+    return cancelled;
+}
+
+std::string FireboltOperation::Get(std::chrono::milliseconds timeout) {
+    if (!m_impl || !m_impl->state) {
+        return "";
+    }
+
+    // Block on internal state until completion or timeout
+    std::string responseJson = m_impl->state->Get(timeout);
+
+    if (responseJson.empty()) {
+        return "";
+    }
+
+    return responseJson;
 }
 
 } // namespace common

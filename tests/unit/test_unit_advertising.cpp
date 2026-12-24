@@ -45,10 +45,13 @@ TEST(UnitAdvertising, AdvertisingId_ErrorResponse) {
     auto& module = GetAdvertisingHandle(client);
 
     // AdvertisingIdOperation exposes no OnError; an error response parses to a
-    // default-constructed AdvertisingId (all fields guarded by has()).
+    // value-initialized AdvertisingId (all fields guarded by has()), so the
+    // enum members must be defined rather than indeterminate.
     transport->SetAutoResponder(firebolt::test::AlwaysError("not supported"));
     auto result = module.Advertisingid().Get(std::chrono::milliseconds(500));
     EXPECT_TRUE(result.ifa.empty());
+    EXPECT_EQ(result.ifa_type, IfaType::Dpid);
+    EXPECT_EQ(result.lmt, Lmt::_0);
 }
 
 } // namespace test

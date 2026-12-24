@@ -95,7 +95,7 @@ public:
 
     // Enable move
     Discovery(Discovery&&) noexcept = default;
-    Discovery& operator=(Discovery&&) noexcept = default;
+    Discovery& operator=(Discovery&&) noexcept;
 
     FireboltOperation Watched(const WatchedParams& params);
 
@@ -115,7 +115,7 @@ public:
 
     // Enable move
     DiscoveryV2(DiscoveryV2&&) noexcept = default;
-    DiscoveryV2& operator=(DiscoveryV2&&) noexcept = default;
+    DiscoveryV2& operator=(DiscoveryV2&&) noexcept;
 
     FireboltOperation Watched(const WatchedParams& params) override;
     FireboltOperation WatchedV2(const WatchedParamsV2& params);

@@ -290,14 +290,25 @@ void WebSocketTransport::internalCleanup() {
 }
 
 void WebSocketTransport::disconnect() {
+    // Detach callbacks before cleanup so the async close/fail handlers
+    // cannot deliver a second notification while io_thread is joined.
+    std::function<void(bool, const std::string&)> callback;
+    {
+        std::lock_guard<std::mutex> lock(m_callbackMutex);
+        callback = m_connectionCallback;
+        m_connectionCallback = nullptr;
+        m_messageCallback = nullptr;
+    }
+    const bool wasConnected = m_connected.load();
+
     // Perform internal cleanup
     internalCleanup();
 
-    // Clear callbacks to prevent use-after-free if client is destroyed
-    {
-        std::lock_guard<std::mutex> lock(m_callbackMutex);
-        m_connectionCallback = nullptr;
-        m_messageCallback = nullptr;
+    // Notify the client synchronously: the async close handler is not
+    // guaranteed to fire (e.g. an already-dead connection), and consumers
+    // rely on the status callback to invalidate queued sends.
+    if (wasConnected && callback) {
+        callback(false, "Connection closed");
     }
 }
 

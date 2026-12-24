@@ -40,6 +40,10 @@ void FireboltObject::set(const std::string& name, const std::string& value) {
     m_impl->json[name] = value;
 }
 
+void FireboltObject::set(const std::string& name, const char* value) {
+    set(name, std::string(value));
+}
+
 void FireboltObject::set(const std::string& name, int32_t value) {
     m_impl->json[name] = value;
 }

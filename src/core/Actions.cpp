@@ -91,8 +91,11 @@ IntentPayload IntentPayloadOperation::Get(std::chrono::milliseconds timeout) {
 void IntentPayloadOperation::Then(std::function<void(const IntentPayload&)> callback) {
     auto impl = m_impl;
     m_impl->op.Then([callback, impl](const std::string& json) {
-        IntentPayload payload = impl->parsePayload(json);
-        callback(payload);
+        try {
+            callback(impl->parsePayload(json));
+        } catch (const std::exception& e) {
+            impl->op.ReportLocalError("Malformed operation response: " + std::string(e.what()));
+        }
     });
 }
 
@@ -104,7 +107,6 @@ void IntentPayloadOperation::OnError(std::function<void(const std::string&)> cal
 // IntentPayloadSubscription implementation
 struct IntentPayloadSubscription::Impl {
     FireboltSubscription subscription;
-    std::function<void(const IntentPayload&, bool)> eventCallback;
 
     explicit Impl(FireboltSubscription sub) : subscription(std::move(sub)) {}
 };
@@ -114,6 +116,8 @@ IntentPayloadSubscription::IntentPayloadSubscription(FireboltSubscription subscr
 }
 
 IntentPayloadSubscription::~IntentPayloadSubscription() = default;
+
+IntentPayloadSubscription& IntentPayloadSubscription::operator=(IntentPayloadSubscription&&) noexcept = default;
 
 bool IntentPayloadSubscription::IsValid() const {
     return m_impl->subscription.IsValid();
@@ -128,7 +132,18 @@ bool IntentPayloadSubscription::Unsubscribe() {
 }
 
 void IntentPayloadSubscription::OnEvent(std::function<void(const IntentPayload&, bool)> callback) {
-    m_impl->eventCallback = callback;
+    m_impl->subscription.AddEventHandler([callback](const std::string& message) {
+        if (message.empty()) {
+            callback(IntentPayload{}, true);
+            return;
+        }
+        auto node = common::detail::ExtractPayload(message);
+        FireboltObject obj;
+        obj.fromString(node.is_discarded() ? "{}" : node.dump());
+        IntentPayload payload{};
+        payload.read(obj);
+        callback(payload, false);
+    });
 }
 
 struct Actions::Impl {

@@ -67,17 +67,15 @@ TEST(UnitTextToSpeech, OnSpeechComplete_EventAndUnsubscribe) {
     auto& module = GetTextToSpeechHandle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
-    bool received = false;
-    uint64_t utteranceId = 0;
-    auto sub = module.OnSpeechComplete([&](uint64_t payload, bool cancelled) {
-        received = true;
-        utteranceId = payload;
+    firebolt::test::PublishedValue<uint64_t> event;
+    auto sub = module.OnSpeechComplete([&](uint64_t payload, bool) {
+        event.Publish(payload);
     });
     ASSERT_TRUE(sub.IsActive());
 
     transport->EmitEvent("texttospeech.onSpeechComplete", "9");
-    ASSERT_TRUE(firebolt::test::WaitFor([&] { return received; }));
-    EXPECT_EQ(utteranceId, 9u);
+    ASSERT_TRUE(event.Wait());
+    EXPECT_EQ(event.value, 9u);
 
     size_t before = transport->SentCount();
     sub.Unsubscribe();
@@ -90,11 +88,11 @@ TEST(UnitTextToSpeech, Resume_Error) {
     auto& module = GetTextToSpeechHandle(client);
 
     transport->SetAutoResponder(firebolt::test::AlwaysError("not paused"));
-    bool errorCalled = false;
+    std::atomic<bool> errorCalled{false};
     auto op = module.Resume(7);
-    op.OnError([&](const std::string&) { errorCalled = true; });
+    op.OnError([&](const std::string&) { errorCalled.store(true); });
     op.Then([](const auto&) {});
-    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled; }));
+    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled.load(); }));
 }
 
 } // namespace test

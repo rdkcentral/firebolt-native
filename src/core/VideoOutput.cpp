@@ -221,12 +221,11 @@ void VideoResolution::read(const FireboltObject& object) {
 
 struct VideoResolutionSubscription::Impl {
     FireboltSubscription subscription;
-    std::function<void(const VideoResolution&, bool)> eventCallback;
 
     explicit Impl(FireboltSubscription sub) : subscription(std::move(sub)) {}
 
-    VideoResolution parseVideoResolution(const std::string& json) const {
-        VideoResolution result;
+    static VideoResolution parseVideoResolution(const std::string& json) {
+        VideoResolution result{};
         auto node = common::detail::ExtractPayload(json);
         FireboltObject obj;
         obj.fromString(node.is_discarded() ? "{}" : node.dump());
@@ -241,6 +240,8 @@ VideoResolutionSubscription::VideoResolutionSubscription(FireboltSubscription su
 
 VideoResolutionSubscription::~VideoResolutionSubscription() = default;
 
+VideoResolutionSubscription& VideoResolutionSubscription::operator=(VideoResolutionSubscription&&) noexcept = default;
+
 bool VideoResolutionSubscription::IsValid() const {
     return m_impl->subscription.IsValid();
 }
@@ -254,17 +255,22 @@ bool VideoResolutionSubscription::Unsubscribe() {
 }
 
 void VideoResolutionSubscription::OnEvent(std::function<void(const VideoResolution&, bool)> callback) {
-    m_impl->eventCallback = callback;
+    m_impl->subscription.AddEventHandler([callback](const std::string& message) {
+        if (message.empty()) {
+            callback(VideoResolution{}, true);
+            return;
+        }
+        callback(Impl::parseVideoResolution(message), false);
+    });
 }
 
 struct HdrCapabilitiesSubscription::Impl {
     FireboltSubscription subscription;
-    std::function<void(const HdrCapabilities&, bool)> eventCallback;
 
     explicit Impl(FireboltSubscription sub) : subscription(std::move(sub)) {}
 
-    HdrCapabilities parseHdrCapabilities(const std::string& json) const {
-        HdrCapabilities result;
+    static HdrCapabilities parseHdrCapabilities(const std::string& json) {
+        HdrCapabilities result{};
         auto node = common::detail::ExtractPayload(json);
         FireboltObject obj;
         obj.fromString(node.is_discarded() ? "{}" : node.dump());
@@ -276,7 +282,6 @@ struct HdrCapabilitiesSubscription::Impl {
 
 struct HdcpTypeSubscription::Impl {
     FireboltSubscription subscription;
-    std::function<void(const HdcpType&, bool)> eventCallback;
 
     explicit Impl(FireboltSubscription sub) : subscription(std::move(sub)) {}
 };
@@ -286,6 +291,8 @@ HdcpTypeSubscription::HdcpTypeSubscription(FireboltSubscription subscription)
 }
 
 HdcpTypeSubscription::~HdcpTypeSubscription() = default;
+
+HdcpTypeSubscription& HdcpTypeSubscription::operator=(HdcpTypeSubscription&&) noexcept = default;
 
 bool HdcpTypeSubscription::IsValid() const {
     return m_impl->subscription.IsValid();
@@ -300,7 +307,13 @@ bool HdcpTypeSubscription::Unsubscribe() {
 }
 
 void HdcpTypeSubscription::OnEvent(std::function<void(const HdcpType&, bool)> callback) {
-    m_impl->eventCallback = callback;
+    m_impl->subscription.AddEventHandler([callback](const std::string& message) {
+        if (message.empty()) {
+            callback(HdcpType::None, true);
+            return;
+        }
+        callback(HdcpTypeFromString(common::detail::ExtractStringPayload(message)), false);
+    });
 }
 
 HdrCapabilitiesSubscription::HdrCapabilitiesSubscription(FireboltSubscription subscription)
@@ -308,6 +321,8 @@ HdrCapabilitiesSubscription::HdrCapabilitiesSubscription(FireboltSubscription su
 }
 
 HdrCapabilitiesSubscription::~HdrCapabilitiesSubscription() = default;
+
+HdrCapabilitiesSubscription& HdrCapabilitiesSubscription::operator=(HdrCapabilitiesSubscription&&) noexcept = default;
 
 bool HdrCapabilitiesSubscription::IsValid() const {
     return m_impl->subscription.IsValid();
@@ -322,7 +337,13 @@ bool HdrCapabilitiesSubscription::Unsubscribe() {
 }
 
 void HdrCapabilitiesSubscription::OnEvent(std::function<void(const HdrCapabilities&, bool)> callback) {
-    m_impl->eventCallback = callback;
+    m_impl->subscription.AddEventHandler([callback](const std::string& message) {
+        if (message.empty()) {
+            callback(HdrCapabilities{}, true);
+            return;
+        }
+        callback(Impl::parseHdrCapabilities(message), false);
+    });
 }
 
 
@@ -358,8 +379,11 @@ VideoResolution VideoResolutionOperation::Get(std::chrono::milliseconds timeout)
 void VideoResolutionOperation::Then(std::function<void(const VideoResolution&)> callback) {
     auto impl = m_impl;
     m_impl->op.Then([callback, impl](const std::string& json) {
-        VideoResolution result = impl->parseResolution(json);
-        callback(result);
+        try {
+            callback(impl->parseResolution(json));
+        } catch (const std::exception& e) {
+            impl->op.ReportLocalError("Malformed operation response: " + std::string(e.what()));
+        }
     });
 }
 
@@ -440,7 +464,7 @@ VideoResolutionSubscription firebolt::core::videooutput::VideoOutput::OnResoluti
         auto node = common::detail::ExtractPayload(message);
         FireboltObject obj;
         obj.fromString(node.is_discarded() ? "{}" : node.dump());
-        VideoResolution result;
+        VideoResolution result{};
         result.read(obj);
         listener(result, false);
     }));

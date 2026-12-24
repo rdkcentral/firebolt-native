@@ -23,6 +23,7 @@
 #include "firebolt/common/StateFactory.h"
 #include "firebolt/common/EventRegistry.h"
 #include "firebolt/common/Logging.h"
+#include "firebolt/common/detail/SubscriptionEventSink.h"
 #include <nlohmann/json.hpp>
 #include <thread>
 #include <chrono>
@@ -159,6 +160,13 @@ struct SendJob {
     std::weak_ptr<firebolt::common::IOperationState> state;
     std::weak_ptr<PendingRequests> pending;
     uint64_t requestId = 0;
+    // Connection generation the job was enqueued under; bumped on disconnect
+    // so stale jobs are never transmitted to a reconnected transport.
+    uint64_t generation = 0;
+    // Optional callback for jobs that have no operation state (e.g. gateway
+    // subscribe requests): invoked when the send fails so the caller can
+    // roll back request-scoped bookkeeping.
+    std::function<void()> onSendFailure;
 };
 
 struct SendQueue {
@@ -166,6 +174,10 @@ struct SendQueue {
     std::condition_variable cv;
     bool closed = false;
     std::deque<SendJob> jobs;
+    // Incremented whenever the connection is lost or the client shuts down.
+    // Jobs stamped with an older generation belong to the dead connection:
+    // their operations were already failed, so they must not be sent.
+    std::atomic<uint64_t> generation{0};
 };
 
 std::string ErrorJson(uint64_t id, const std::string& message) {
@@ -193,6 +205,13 @@ void SenderLoop(std::shared_ptr<SendQueue> queue) {
             queue->jobs.pop_front();
         }
 
+        // Skip jobs from a previous connection generation: their operations
+        // were already failed when the connection was lost, and sending them
+        // now could duplicate actions the caller was told failed.
+        if (job.generation != queue->generation.load()) {
+            continue;
+        }
+
         bool sent = false;
         try {
             sent = job.send();
@@ -213,6 +232,9 @@ void SenderLoop(std::shared_ptr<SendQueue> queue) {
         }
         if (auto state = job.state.lock()) {
             state->Complete(ErrorJson(job.requestId, "Failed to send request"));
+        }
+        if (job.onSendFailure) {
+            job.onSendFailure();
         }
     }
 }
@@ -398,12 +420,28 @@ struct FireboltClient::Impl {
      */
     bool EnqueueSend(const std::string& jsonRpc,
                      std::weak_ptr<common::IOperationState> state,
-                     uint64_t requestId) {
+                     uint64_t requestId,
+                     std::function<void()> onSendFailure = nullptr) {
+        // Stamp the job with the current connection generation. The send
+        // lambda re-checks it immediately before touching the transport so a
+        // job dequeued just before a disconnect cannot slip a stale send
+        // through to a reconnected transport.
+        const uint64_t generation = sendQueue->generation.load();
+        auto queue = sendQueue;
         std::function<bool()> send;
         if (textTransport) {
             auto transport = textTransport;
             auto message = jsonRpc;
-            send = [transport, message]() { return transport->send(message); };
+            send = [transport, message, queue, generation]() {
+                // Report "sent" for stale jobs: the sender must not run its
+                // failure/rollback path for operations already failed by the
+                // disconnect drain (e.g. a stale subscribe job cancelling a
+                // subscription re-established after reconnect).
+                if (queue->generation.load() != generation) {
+                    return true;
+                }
+                return transport->send(message);
+            };
         } else if (bufferTransport) {
 #if defined(FIREBOLT_CLIENT_BUFFER_TRANSPORT)
             auto json = nlohmann::json::parse(jsonRpc, nullptr, false);
@@ -415,7 +453,12 @@ struct FireboltClient::Impl {
             const std::string paramsJson = json.contains("params") ? json["params"].dump() : "";
             const auto wire = WrapRpcRequest(id, method, paramsJson);
             auto transport = bufferTransport;
-            send = [transport, wire]() { return transport->send(wire); };
+            send = [transport, wire, queue, generation]() {
+                if (queue->generation.load() != generation) {
+                    return true;
+                }
+                return transport->send(wire);
+            };
 #else
             return false;
 #endif
@@ -428,6 +471,8 @@ struct FireboltClient::Impl {
         job.state = std::move(state);
         job.pending = pending;
         job.requestId = requestId;
+        job.generation = generation;
+        job.onSendFailure = std::move(onSendFailure);
         {
             std::lock_guard<std::mutex> lock(sendQueue->mutex);
             if (sendQueue->closed) {
@@ -568,6 +613,9 @@ void FireboltClient::shutdown() {
     // Close the send queue before draining pending requests: an enqueue that
     // observes a live queue is always drained+failed, and one that observes a
     // closed queue is never queued (mirrors the crypto lifetime-token rule).
+    // Bumping the generation first invalidates jobs already dequeued by the
+    // sender but not yet transmitted.
+    m_impl->sendQueue->generation.fetch_add(1);
     m_impl->CloseSendQueue();
     FailAllPending(m_impl->pending, "Client shut down");
 
@@ -587,6 +635,10 @@ void FireboltClient::OnConnectionStatusChanged(bool connected, const std::string
     if (!connected) {
         // Connection lost - cancel all subscriptions, fail pending requests,
         // and clear request ID mappings
+        // Invalidate queued/dequeued send jobs before failing pending
+        // operations: a reconnect must not transmit actions the caller was
+        // already told failed.
+        m_impl->sendQueue->generation.fetch_add(1);
         m_impl->eventRegistry->CancelAll();
         {
             std::lock_guard<std::mutex> lock(m_impl->mutex);
@@ -814,8 +866,19 @@ FireboltSubscription FireboltClient::Subscribe(const std::string& event, std::fu
         gatewayRequestId = m_impl->nextRequestId++;
     }
 
+    // Route every delivery through a shared sink so typed wrappers can attach
+    // additional OnEvent() handlers after the subscription exists. The sink is
+    // owned by both the registry listener and the subscription state, so it
+    // lives exactly as long as the registration.
+    auto eventSink = std::make_shared<common::detail::SubscriptionEventSink>();
+    if (listener) {
+        eventSink->Add(listener);
+    }
+
     // Add the callback to EventRegistry
-    bool needsGatewayCall = m_impl->eventRegistry->AddListener(event, listener, gatewayRequestId, handleId, gatewayRequestId);
+    bool needsGatewayCall = m_impl->eventRegistry->AddListener(
+        event, [eventSink](const std::string& message) { eventSink->Dispatch(message); },
+        gatewayRequestId, handleId, gatewayRequestId);
 
     // Open transport if disconnected
     if (!m_impl->IsConnected()) {
@@ -835,7 +898,22 @@ FireboltSubscription FireboltClient::Subscribe(const std::string& event, std::fu
         }
 
         std::string requestJson = BuildJsonRpcRequest(gatewayRequestId, event, true);
-        if (!m_impl->EnqueueSend(requestJson, std::weak_ptr<common::IOperationState>(), gatewayRequestId)) {
+        // On asynchronous send failure the job has no operation state, so roll
+        // back here: drop the request mapping and cancel the subscription so
+        // the listener is notified and a later Subscribe retries the gateway
+        // call. weak_ptr keeps the sender thread from keeping Impl alive.
+        auto weakImplForFailure = std::weak_ptr<Impl>(m_impl);
+        auto registry = m_impl->eventRegistry;
+        auto eventName = event;
+        auto onSendFailure = [weakImplForFailure, registry, eventName, gatewayRequestId]() {
+            if (auto impl = weakImplForFailure.lock()) {
+                std::lock_guard<std::mutex> lock(impl->mutex);
+                impl->subscriptionMethods.erase(gatewayRequestId);
+            }
+            registry->CancelSubscription(eventName);
+        };
+        if (!m_impl->EnqueueSend(requestJson, std::weak_ptr<common::IOperationState>(),
+                                 gatewayRequestId, std::move(onSendFailure))) {
             // Send failed - cancel the subscription and remove mapping
             {
                 std::lock_guard<std::mutex> lock(m_impl->mutex);
@@ -858,7 +936,7 @@ FireboltSubscription FireboltClient::Subscribe(const std::string& event, std::fu
 
     // Return a subscription handle with the unsubscribe callback
     auto subscriptionState = StateFactory::CreateSubscriptionState(
-        m_impl->eventRegistry, event, handleId, unsubscribeCallback);
+        m_impl->eventRegistry, event, handleId, unsubscribeCallback, eventSink);
     return FireboltSubscription(subscriptionState);
 }
 
@@ -882,7 +960,17 @@ void FireboltClient::Impl::SendUnsubscribeRequest(const std::string& event, uint
 
     // Build and queue the unsubscribe request with listen=false
     std::string requestJson = FireboltClient::BuildJsonRpcRequest(gatewayRequestId, event, false);
-    EnqueueSend(requestJson, std::weak_ptr<common::IOperationState>(), gatewayRequestId);
+    // A failed send leaves a stale gateway-side subscription: events keep
+    // arriving and are dropped harmlessly, but the gateway leaks the
+    // subscription until the connection drops. Log it; there is no retry.
+    auto onFailure = [event, gatewayRequestId]() {
+        common::Logging::error("Failed to send unsubscribe request for event '" + event +
+                               "' (requestId " + std::to_string(gatewayRequestId) +
+                               "); gateway-side subscription may remain until disconnect");
+    };
+    if (!EnqueueSend(requestJson, std::weak_ptr<common::IOperationState>(), gatewayRequestId, onFailure)) {
+        onFailure();
+    }
     // Note: We don't track the response for unsubscribe requests
     // The local listener has already been removed, so we're done
 }

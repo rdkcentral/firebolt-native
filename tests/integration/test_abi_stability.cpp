@@ -33,6 +33,7 @@
 
 #include "firebolt/core/FireboltClient.h"
 #include "firebolt/core/Device.h"
+#include "firebolt/common/operations/IntOperation.h"
 
 namespace firebolt {
 namespace core {
@@ -57,6 +58,16 @@ TEST(AbiStability, PublicApiAcrossSharedLibraryBoundary) {
     EXPECT_EQ(name, "LivingRoomTV");
 }
 
+TEST(AbiStability, CommonOperationResolvesFromCoreLibrary) {
+    auto transport = std::make_shared<firebolt::test::MockTextTransport>();
+    FireboltClient client(transport);
+
+    transport->SetAutoResponder(firebolt::test::AlwaysResult("42"));
+
+    firebolt::common::IntOperation op(client.Send("test.int", "{}"));
+    EXPECT_EQ(op.Get(std::chrono::milliseconds(500)), 42);
+}
+
 TEST(AbiStability, SubscriptionAcrossSharedLibraryBoundary) {
     auto transport = std::make_shared<firebolt::test::MockTextTransport>();
     FireboltClient client(transport);
@@ -64,20 +75,17 @@ TEST(AbiStability, SubscriptionAcrossSharedLibraryBoundary) {
     transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
 
     auto& device = device::GetDeviceHandle(client);
-    bool eventReceived = false;
-    std::string payload;
+    firebolt::test::PublishedValue<std::string> event;
     auto subscription = device.OnNameChanged(
         [&](const std::string& value, bool) {
-            eventReceived = true;
-            payload = value;
+            event.Publish(value);
         });
     ASSERT_TRUE(subscription.IsActive());
 
     transport->EmitEvent("device.onNameChanged", R"("Bedroom TV")");
-    firebolt::test::WaitFor([&] { return eventReceived; }, std::chrono::milliseconds(500));
+    ASSERT_TRUE(event.Wait());
 
-    EXPECT_TRUE(eventReceived);
-    EXPECT_EQ(payload, "Bedroom TV");
+    EXPECT_EQ(event.value, "Bedroom TV");
 }
 
 } // namespace test

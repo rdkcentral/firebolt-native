@@ -44,7 +44,7 @@ public:
 
     // Enable move
     BoolSubscription(BoolSubscription&&) noexcept = default;
-    BoolSubscription& operator=(BoolSubscription&&) noexcept = default;
+    BoolSubscription& operator=(BoolSubscription&&) noexcept;
 
     /**
      * @brief Checks if the subscription is valid

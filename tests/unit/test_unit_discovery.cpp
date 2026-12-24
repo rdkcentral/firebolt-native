@@ -48,6 +48,21 @@ TEST(UnitDiscovery, WatchedV2_SendsV2Params) {
     EXPECT_NE(sent.find("channel"), std::string::npos);
 }
 
+TEST(UnitDiscovery, DiscoveryV2_InterfacePointerIsAdjusted) {
+    auto transport = std::make_shared<firebolt::test::MockTextTransport>();
+    FireboltClient client(transport);
+    auto& module = GetDiscoveryV2Handle(client);
+
+    // DiscoveryV2 inherits IDiscoveryV2 virtually, so the interface subobject
+    // is not at the complete-object address. Recover the complete object via
+    // dynamic_cast and verify the handle points at the adjusted subobject,
+    // not the unadjusted complete-object address stored by type erasure.
+    auto* viaInterface = &module;
+    auto* complete = dynamic_cast<DiscoveryV2*>(viaInterface);
+    ASSERT_NE(complete, nullptr);
+    EXPECT_EQ(viaInterface, static_cast<IDiscoveryV2*>(complete));
+}
+
 TEST(UnitDiscovery, Watched_Timeout) {
     auto transport = std::make_shared<firebolt::test::MockTextTransport>();
     FireboltClient client(transport);
@@ -68,11 +83,41 @@ TEST(UnitDiscovery, Watched_Error) {
     transport->SetAutoResponder(firebolt::test::AlwaysError("bad request"));
     WatchedParams params;
     params.entityId = "entity-3";
-    bool errorCalled = false;
+    std::atomic<bool> errorCalled{false};
     auto op = module.Watched(params);
-    op.OnError([&](const std::string&) { errorCalled = true; });
+    op.OnError([&](const std::string&) { errorCalled.store(true); });
     op.Then([](const auto&) {});
-    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled; }));
+    EXPECT_TRUE(firebolt::test::WaitFor([&] { return errorCalled.load(); }));
+}
+
+TEST(UnitDiscovery, Discovery_MoveAssignment) {
+    auto transport = std::make_shared<firebolt::test::MockTextTransport>();
+    transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
+    FireboltClient client(transport);
+
+    Discovery first(client);
+    Discovery second(client);
+    second = std::move(first);
+
+    WatchedParams params;
+    params.entityId = "entity-move";
+    second.Watched(params).Get(std::chrono::milliseconds(500));
+    EXPECT_NE(transport->LastSentMessage().find("discovery.watched"), std::string::npos);
+}
+
+TEST(UnitDiscovery, DiscoveryV2_MoveAssignment) {
+    auto transport = std::make_shared<firebolt::test::MockTextTransport>();
+    transport->SetAutoResponder(firebolt::test::AlwaysResult("{}"));
+    FireboltClient client(transport);
+
+    DiscoveryV2 first(client);
+    DiscoveryV2 second(client);
+    second = std::move(first);
+
+    WatchedParamsV2 params;
+    params.entityId = "entity-move-v2";
+    second.WatchedV2(params).Get(std::chrono::milliseconds(500));
+    EXPECT_NE(transport->LastSentMessage().find("discovery.watched"), std::string::npos);
 }
 
 } // namespace test
