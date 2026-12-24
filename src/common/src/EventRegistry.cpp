@@ -17,8 +17,12 @@
  */
 
 #include "firebolt/common/EventRegistry.h"
+#include "CallbackDispatcher.h"
 #include <thread>
 #include <chrono>
+#include <unordered_map>
+#include <mutex>
+#include <atomic>
 
 namespace firebolt {
 namespace common {
@@ -27,12 +31,34 @@ namespace common {
 // Tracks event, handleId, and recursion depth for safe self-unsubscription
 thread_local ThreadCallbackInfo s_currentCallback = {"", 0, 0};
 
+struct EventRegistry::Impl {
+    mutable std::mutex mutex;
+    std::unordered_map<std::string, SharedSubscription> subscriptions;
+    uint64_t nextHandleId;
+
+    Impl() : nextHandleId(1) {}
+};
+
 EventRegistry::EventRegistry()
-    : m_nextHandleId(1) {
+    : m_impl(std::make_unique<Impl>()) {
 }
 
 EventRegistry::~EventRegistry() {
     CancelAll();
+}
+
+EventRegistry::EventRegistry(EventRegistry&& other) noexcept
+    : m_impl(std::move(other.m_impl)) {
+}
+
+EventRegistry& EventRegistry::operator=(EventRegistry&& other) noexcept {
+    if (this != &other) {
+        // Cancel this registry's registrations before replacing them; the
+        // moved-from source is left with a null Impl that is safe to destroy.
+        CancelAll();
+        m_impl = std::move(other.m_impl);
+    }
+    return *this;
 }
 
 bool EventRegistry::AddListener(const std::string& event,
@@ -40,10 +66,10 @@ bool EventRegistry::AddListener(const std::string& event,
                                 uint64_t requestId,
                                 uint64_t& outHandleId,
                                 uint64_t& outGatewayRequestId) {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::mutex> lock(m_impl->mutex);
 
-    auto it = m_subscriptions.find(event);
-    if (it == m_subscriptions.end()) {
+    auto it = m_impl->subscriptions.find(event);
+    if (it == m_impl->subscriptions.end()) {
         // First listener for this event
         SharedSubscription subscription;
         subscription.listenerCount = 1;
@@ -51,11 +77,11 @@ bool EventRegistry::AddListener(const std::string& event,
         subscription.gatewayRequestId = requestId;
         auto active = std::make_shared<std::atomic<bool>>(true);
         auto inflight = std::make_shared<std::atomic<int>>(0);
-        subscription.callbacks.push_back({m_nextHandleId++, std::move(callback), active, inflight});
+        subscription.callbacks.push_back({m_impl->nextHandleId++, std::move(callback), active, inflight});
 
-        m_subscriptions[event] = subscription;
+        m_impl->subscriptions[event] = subscription;
 
-        outHandleId = m_nextHandleId - 1;
+        outHandleId = m_impl->nextHandleId - 1;
         outGatewayRequestId = subscription.gatewayRequestId;
         return true; // Gateway call needed
     } else {
@@ -64,9 +90,9 @@ bool EventRegistry::AddListener(const std::string& event,
         subscription.listenerCount++;
         auto active = std::make_shared<std::atomic<bool>>(true);
         auto inflight = std::make_shared<std::atomic<int>>(0);
-        subscription.callbacks.push_back({m_nextHandleId++, std::move(callback), active, inflight});
+        subscription.callbacks.push_back({m_impl->nextHandleId++, std::move(callback), active, inflight});
 
-        outHandleId = m_nextHandleId - 1;
+        outHandleId = m_impl->nextHandleId - 1;
         outGatewayRequestId = subscription.gatewayRequestId;
         return false; // No gateway call needed
     }
@@ -80,10 +106,10 @@ bool EventRegistry::RemoveListener(const std::string& event,
     int currentDepth = 0;
 
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
+        std::lock_guard<std::mutex> lock(m_impl->mutex);
 
-        auto it = m_subscriptions.find(event);
-        if (it == m_subscriptions.end()) {
+        auto it = m_impl->subscriptions.find(event);
+        if (it == m_impl->subscriptions.end()) {
             return false; // Event not found
         }
 
@@ -115,7 +141,7 @@ bool EventRegistry::RemoveListener(const std::string& event,
         // If this was the last listener, remove the subscription
         if (subscription.listenerCount == 0) {
             outGatewayRequestId = subscription.gatewayRequestId;
-            m_subscriptions.erase(it);
+            m_impl->subscriptions.erase(it);
         } else {
             // A local-only removal must not trigger a gateway unsubscribe.
             activeToWait.reset();
@@ -140,195 +166,224 @@ bool EventRegistry::RemoveListener(const std::string& event,
     return (activeToWait != nullptr);
 }
 
-void EventRegistry::DeliverEvent(const std::string& event, const std::string& eventJson) {
-    // Snapshot callback handles first, then deliver each with immediate counter increment
-    // This prevents deadlocks when one listener unsubscribes another
-    std::vector<std::pair<std::function<void(const std::string&)>, uint64_t>> callbackSnapshot;
-    
-    {
-        std::lock_guard<std::mutex> lock(m_mutex);
+namespace {
 
-        auto it = m_subscriptions.find(event);
-        if (it == m_subscriptions.end()) {
+// Runs a user event callback off the calling (transport) thread on the shared
+// dispatcher, with the thread-local tracking used for self-unsubscribe depth
+// and the in-flight delivery counter maintained around the invocation.
+// When pendingWork is provided it is incremented before posting and
+// decremented when the task finishes, so callers can wait for work that is
+// still queued on the dispatcher rather than only for executing callbacks.
+void DeliverCallback(const std::string& event,
+                     uint64_t handleId,
+                     const std::function<void(const std::string&)>& callback,
+                     const std::string& payload,
+                     std::shared_ptr<std::atomic<bool>> active,
+                     std::shared_ptr<std::atomic<int>> inflight,
+                     bool requireActive,
+                     std::shared_ptr<std::atomic<int>> pendingWork = nullptr) {
+    if (pendingWork) {
+        (*pendingWork)++;
+    }
+    firebolt::common::detail::CallbackDispatcher::instance().postOrRun(
+        [event, handleId, callback, payload, active, inflight, requireActive, pendingWork]() mutable {
+            (*inflight)++;
+            if (!requireActive || *active) {
+                ThreadCallbackInfo prev = s_currentCallback;
+                s_currentCallback = {event, handleId, prev.depth + 1};
+                try {
+                    callback(payload);
+                } catch (...) {
+                    // Log error but don't prevent other callbacks
+                }
+                s_currentCallback = prev;
+            }
+            (*inflight)--;
+            if (pendingWork) {
+                (*pendingWork)--;
+            }
+        });
+}
+
+} // namespace
+
+void EventRegistry::DeliverEvent(const std::string& event, const std::string& eventJson,
+                                 uint64_t expectedGatewayRequestId) {
+    // Snapshot active callback handles under the lock, then deliver each on
+    // the dispatcher thread. The per-handle active flag is rechecked inside
+    // the task so a listener removed between snapshot and delivery is skipped.
+    struct Delivery {
+        std::function<void(const std::string&)> callback;
+        uint64_t handleId;
+        std::shared_ptr<std::atomic<bool>> active;
+        std::shared_ptr<std::atomic<int>> inflight;
+    };
+    std::vector<Delivery> deliveries;
+
+    {
+        std::lock_guard<std::mutex> lock(m_impl->mutex);
+
+        auto it = m_impl->subscriptions.find(event);
+        if (it == m_impl->subscriptions.end()) {
             return; // No listeners for this event
         }
 
-        SharedSubscription& subscription = it->second;
+        // Stale event guard: only deliver while the subscription is still
+        // owned by the expected gateway request (see CancelSubscription).
+        if (expectedGatewayRequestId != 0 &&
+            it->second.gatewayRequestId != expectedGatewayRequestId) {
+            return;
+        }
 
-        // Snapshot all active callback handles (their identities)
-        for (auto& callbackHandle : subscription.callbacks) {
+        for (auto& callbackHandle : it->second.callbacks) {
             if (*callbackHandle.active) {
-                callbackSnapshot.push_back({callbackHandle.callback, callbackHandle.handleId});
+                deliveries.push_back({callbackHandle.callback,
+                                      callbackHandle.handleId,
+                                      callbackHandle.active,
+                                      callbackHandle.inflightDeliveries});
             }
         }
     }
 
-    // Deliver each callback with immediate counter increment
-    for (auto& [callback, handleId] : callbackSnapshot) {
-        std::shared_ptr<std::atomic<int>> inflightCounter;
-        bool shouldDeliver = false;
-
-        // Recheck activity and increment counter under mutex immediately before delivery
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            auto it = m_subscriptions.find(event);
-            if (it == m_subscriptions.end()) {
-                continue; // Event was removed
-            }
-
-            SharedSubscription& subscription = it->second;
-
-            // Find the callback by handleId and recheck activity
-            for (auto& callbackHandle : subscription.callbacks) {
-                if (callbackHandle.handleId == handleId && *callbackHandle.active) {
-                    inflightCounter = callbackHandle.inflightDeliveries;
-                    (*inflightCounter)++;
-                    shouldDeliver = true;
-                    break;
-                }
-            }
-        }
-
-        if (!shouldDeliver) {
-            continue; // Callback was deactivated or removed
-        }
-
-        // Deliver the callback outside lock
-        s_currentCallback = {event, handleId, s_currentCallback.depth + 1};
-
-        try {
-            callback(eventJson);
-        } catch (...) {
-            // Log error but don't prevent other callbacks from receiving the event
-        }
-
-        s_currentCallback.depth--;
-
-        // Decrement in-flight count after callback completes
-        if (inflightCounter) {
-            (*inflightCounter)--;
-        }
+    for (auto& delivery : deliveries) {
+        DeliverCallback(event, delivery.handleId, delivery.callback, eventJson,
+                        delivery.active, delivery.inflight, true);
     }
 }
 
-void EventRegistry::CancelSubscription(const std::string& event) {
-    std::vector<std::shared_ptr<std::atomic<bool>>> activeStates;
-    std::vector<std::function<void(const std::string&)>> callbacks;
-    std::vector<std::shared_ptr<std::atomic<int>>> inflightCounters;
-    std::vector<uint64_t> handleIds;
-    SharedSubscription cancelledSubscription;
+void EventRegistry::CancelSubscription(const std::string& event, bool waitForDelivery,
+                                       uint64_t expectedGatewayRequestId) {
+    struct CancelDelivery {
+        std::function<void(const std::string&)> callback;
+        std::shared_ptr<std::atomic<int>> inflight;
+        uint64_t handleId;
+    };
+    std::vector<CancelDelivery> deliveries;
 
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
+        std::lock_guard<std::mutex> lock(m_impl->mutex);
 
-        auto it = m_subscriptions.find(event);
-        if (it == m_subscriptions.end()) {
+        auto it = m_impl->subscriptions.find(event);
+        if (it == m_impl->subscriptions.end()) {
             return; // Event not found
+        }
+
+        // Stale rollback guard: only cancel when the subscription is still
+        // owned by the expected gateway request. A send job from a previous
+        // connection must not tear down a subscription re-registered under a
+        // new request ID after reconnect.
+        if (expectedGatewayRequestId != 0 &&
+            it->second.gatewayRequestId != expectedGatewayRequestId) {
+            return;
         }
 
         // Detach the subscription from the registry before invoking callbacks
         // This prevents new listeners from joining this subscription during cancellation
-        cancelledSubscription = std::move(it->second);
-        m_subscriptions.erase(it);
+        SharedSubscription cancelledSubscription = std::move(it->second);
+        m_impl->subscriptions.erase(it);
 
         // Deactivate all callbacks in the detached subscription
         for (auto& callbackHandle : cancelledSubscription.callbacks) {
             if (*callbackHandle.active) {
                 *callbackHandle.active = false;
-                activeStates.push_back(callbackHandle.active);
-                callbacks.push_back(callbackHandle.callback);
-                inflightCounters.push_back(callbackHandle.inflightDeliveries);
-                handleIds.push_back(callbackHandle.handleId);
+                deliveries.push_back({callbackHandle.callback,
+                                      callbackHandle.inflightDeliveries,
+                                      callbackHandle.handleId});
             }
         }
     }
 
-    // Deliver cancelled=true to all callbacks outside lock
-    for (size_t i = 0; i < callbacks.size(); i++) {
-        s_currentCallback = {event, handleIds[i], s_currentCallback.depth + 1};
-        (*inflightCounters[i])++;
-
-        try {
-            callbacks[i](""); // Empty JSON with cancelled=true indication
-        } catch (...) {
-            // Log error but don't prevent other callbacks
-        }
-
-        (*inflightCounters[i])--;
-        s_currentCallback.depth--;
+    // Deliver cancelled=true to all callbacks on the dispatcher thread.
+    // pendingWork is counted before posting so a waiting caller cannot return
+    // while cancellation callbacks are still queued; when invoked on the
+    // dispatcher thread itself, postOrRun executes them inline and the count
+    // is already zero, so the barrier cannot deadlock. Callers on the
+    // transport-callback path pass waitForDelivery=false: the posted tasks
+    // are fully self-owning, and blocking here can deadlock against
+    // shutdown()'s in-flight transport-callback barrier.
+    auto pendingWork = std::make_shared<std::atomic<int>>(0);
+    for (auto& delivery : deliveries) {
+        DeliverCallback(event, delivery.handleId, delivery.callback, "",
+                        nullptr, delivery.inflight, false, pendingWork);
     }
 
-    // Wait for all in-flight callbacks to complete
-    for (size_t i = 0; i < inflightCounters.size(); i++) {
-        while (inflightCounters[i]->load() > 0) {
-            std::this_thread::sleep_for(std::chrono::microseconds(100));
-        }
+    if (!waitForDelivery) {
+        return;
+    }
+
+    // Wait for all queued and in-flight cancellation callbacks to complete
+    while (pendingWork->load() > 0) {
+        std::this_thread::sleep_for(std::chrono::microseconds(100));
     }
 }
 
-void EventRegistry::CancelAll() {
-    std::vector<std::shared_ptr<std::atomic<bool>>> activeStates;
-    std::vector<std::function<void(const std::string&)>> callbacks;
-    std::vector<std::shared_ptr<std::atomic<int>>> inflightCounters;
-    std::vector<std::string> events;
-    std::vector<uint64_t> handleIds;
-    std::vector<SharedSubscription> cancelledSubscriptions;
+void EventRegistry::CancelAll(bool waitForDelivery) {
+    // A moved-from registry has no Impl; destruction must be a safe no-op.
+    if (!m_impl) {
+        return;
+    }
+
+    struct CancelDelivery {
+        std::function<void(const std::string&)> callback;
+        std::shared_ptr<std::atomic<int>> inflight;
+        uint64_t handleId;
+    };
+    std::vector<CancelDelivery> deliveries;
 
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
+        std::lock_guard<std::mutex> lock(m_impl->mutex);
 
         // Detach all subscriptions from the registry before invoking callbacks
         // This prevents new listeners from joining during cancellation
-        cancelledSubscriptions.reserve(m_subscriptions.size());
-        for (auto& [event, subscription] : m_subscriptions) {
+        std::vector<SharedSubscription> cancelledSubscriptions;
+        cancelledSubscriptions.reserve(m_impl->subscriptions.size());
+        for (auto& [event, subscription] : m_impl->subscriptions) {
             cancelledSubscriptions.push_back(std::move(subscription));
         }
-        m_subscriptions.clear();
+        m_impl->subscriptions.clear();
 
         // Collect and deactivate all callbacks from detached subscriptions
         for (auto& subscription : cancelledSubscriptions) {
             for (auto& callbackHandle : subscription.callbacks) {
                 if (*callbackHandle.active) {
                     *callbackHandle.active = false;
-                    activeStates.push_back(callbackHandle.active);
-                    callbacks.push_back(callbackHandle.callback);
-                    inflightCounters.push_back(callbackHandle.inflightDeliveries);
-                    events.push_back("");  // Event name not needed for CancelAll
-                    handleIds.push_back(callbackHandle.handleId);
+                    deliveries.push_back({callbackHandle.callback,
+                                          callbackHandle.inflightDeliveries,
+                                          callbackHandle.handleId});
                 }
             }
         }
     }
 
-    // Deliver cancelled=true to all callbacks outside lock
-    for (size_t i = 0; i < callbacks.size(); i++) {
-        s_currentCallback = {events[i], handleIds[i], s_currentCallback.depth + 1};
-        (*inflightCounters[i])++;
-
-        try {
-            callbacks[i](""); // Empty JSON with cancelled=true indication
-        } catch (...) {
-            // Log error but don't prevent other callbacks
-        }
-
-        (*inflightCounters[i])--;
-        s_currentCallback.depth--;
+    // Deliver cancelled=true to all callbacks on the dispatcher thread.
+    // pendingWork is counted before posting so a waiting caller cannot return
+    // while cancellation callbacks are still queued; when invoked on the
+    // dispatcher thread itself, postOrRun executes them inline and the count
+    // is already zero, so the barrier cannot deadlock. Callers on the
+    // transport-callback path pass waitForDelivery=false: the posted tasks
+    // are fully self-owning, and blocking here can deadlock against
+    // shutdown()'s in-flight transport-callback barrier.
+    auto pendingWork = std::make_shared<std::atomic<int>>(0);
+    for (auto& delivery : deliveries) {
+        DeliverCallback("", delivery.handleId, delivery.callback, "",
+                        nullptr, delivery.inflight, false, pendingWork);
     }
 
-    // Wait for all in-flight callbacks to complete
-    for (size_t i = 0; i < inflightCounters.size(); i++) {
-        while (inflightCounters[i]->load() > 0) {
-            std::this_thread::sleep_for(std::chrono::microseconds(100));
-        }
+    if (!waitForDelivery) {
+        return;
+    }
+
+    // Wait for all queued and in-flight cancellation callbacks to complete
+    while (pendingWork->load() > 0) {
+        std::this_thread::sleep_for(std::chrono::microseconds(100));
     }
 }
 
 bool EventRegistry::IsHandleActive(const std::string& event, uint64_t handleId) const {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::mutex> lock(m_impl->mutex);
 
-    auto it = m_subscriptions.find(event);
-    if (it == m_subscriptions.end()) {
+    auto it = m_impl->subscriptions.find(event);
+    if (it == m_impl->subscriptions.end()) {
         return false; // Event not found
     }
 
@@ -343,10 +398,10 @@ bool EventRegistry::IsHandleActive(const std::string& event, uint64_t handleId) 
 }
 
 uint64_t EventRegistry::GetGatewayRequestId(const std::string& event) const {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::mutex> lock(m_impl->mutex);
 
-    auto it = m_subscriptions.find(event);
-    if (it == m_subscriptions.end()) {
+    auto it = m_impl->subscriptions.find(event);
+    if (it == m_impl->subscriptions.end()) {
         return 0; // Event not found
     }
 

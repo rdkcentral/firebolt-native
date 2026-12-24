@@ -19,25 +19,24 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
-#include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
+#include <firebolt/common/operations/BoolOperation.h>
 
 namespace firebolt {
 namespace core {
 namespace appsession {
 
 using common::FireboltObject;
-using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
+using common::BoolOperation;
 
 // Primitive type definition
 using FireboltString = std::string;
@@ -53,70 +52,28 @@ enum class RefreshRate {
     _60,  // 60 Hz
 };
 
-inline static std::string RefreshRateToString(RefreshRate value) {
-    switch (value) {
-        case RefreshRate::_23_976: return "23.976";
-        case RefreshRate::_24: return "24";
-        case RefreshRate::_25: return "25";
-        case RefreshRate::_29_97: return "29.97";
-        case RefreshRate::_30: return "30";
-        case RefreshRate::_50: return "50";
-        case RefreshRate::_59_94: return "59.94";
-        case RefreshRate::_60: return "60";
-    }
-    return "23.976";  // default
-}
-
-inline static RefreshRate RefreshRateFromString(const std::string& str) {
-    if (str == "23.976") return RefreshRate::_23_976;
-    if (str == "24") return RefreshRate::_24;
-    if (str == "25") return RefreshRate::_25;
-    if (str == "29.97") return RefreshRate::_29_97;
-    if (str == "30") return RefreshRate::_30;
-    if (str == "50") return RefreshRate::_50;
-    if (str == "59.94") return RefreshRate::_59_94;
-    if (str == "60") return RefreshRate::_60;
-    return RefreshRate::_23_976;  // default
-}
+std::string RefreshRateToString(RefreshRate value);
+RefreshRate RefreshRateFromString(const std::string& str);
 
 struct SetOutputRefreshRateParams {
     RefreshRate rate;
 
-    void write(FireboltObject& object) const {
-        object.set<std::string>("rate", RefreshRateToString(rate));
-    }
-
-    void read(const FireboltObject& object) {
-        if (object.has("rate")) {
-            rate = RefreshRateFromString(object.get<std::string>("rate"));
-        }
-    }
+    void write(FireboltObject& object) const;
+    void read(const FireboltObject& object);
 };
+
 struct SetAtmosLockParams {
     bool atmosLock;
 
-    void write(FireboltObject& object) const {
-        object.set<bool>("atmosLock", atmosLock);
-    }
-
-    void read(const FireboltObject& object) {
-        if (object.has("atmosLock")) {
-            atmosLock = object.get<bool>("atmosLock");
-        }
-    }
+    void write(FireboltObject& object) const;
+    void read(const FireboltObject& object);
 };
+
 struct SetLowLatencyModeParams {
     bool lowLatencyMode;
 
-    void write(FireboltObject& object) const {
-        object.set<bool>("lowLatencyMode", lowLatencyMode);
-    }
-
-    void read(const FireboltObject& object) {
-        if (object.has("lowLatencyMode")) {
-            lowLatencyMode = object.get<bool>("lowLatencyMode");
-        }
-    }
+    void write(FireboltObject& object) const;
+    void read(const FireboltObject& object);
 };
 
 
@@ -124,50 +81,34 @@ class IAppSession {
 public:
     virtual ~IAppSession() = default;
 
-    virtual FireboltOperation<void> Setoutputrefreshrate(RefreshRate rate) = 0;
+    virtual BoolOperation Setoutputrefreshrate(RefreshRate rate) = 0;
 
-    virtual FireboltOperation<void> Setatmoslock(bool atmosLock) = 0;
+    virtual BoolOperation Setatmoslock(bool atmosLock) = 0;
 
-    virtual FireboltOperation<void> Setlowlatencymode(bool lowLatencyMode) = 0;
+    virtual BoolOperation Setlowlatencymode(bool lowLatencyMode) = 0;
 
 };
+
 
 class AppSession : public IAppSession {
 public:
-    explicit AppSession(core::FireboltClient& client)
-        : m_client(client)
-    {
-    }
+    explicit AppSession(core::FireboltClient& client);
 
-    FireboltOperation<void> Setoutputrefreshrate(RefreshRate rate) override
-    {
-        FireboltObject request;
-        request.set<std::string>("rate", RefreshRateToString(rate));
-        return m_client.Send<void>("appsession.setOutputRefreshRate", request);
-    }
+    ~AppSession();
 
-    FireboltOperation<void> Setatmoslock(bool atmosLock) override
-    {
-        FireboltObject request;
-        request.set<bool>("atmosLock", atmosLock);
-        return m_client.Send<void>("appsession.setAtmosLock", request);
-    }
+    BoolOperation Setoutputrefreshrate(RefreshRate rate);
 
-    FireboltOperation<void> Setlowlatencymode(bool lowLatencyMode) override
-    {
-        FireboltObject request;
-        request.set<bool>("lowLatencyMode", lowLatencyMode);
-        return m_client.Send<void>("appsession.setLowLatencyMode", request);
-    }
+    BoolOperation Setatmoslock(bool atmosLock);
+
+    BoolOperation Setlowlatencymode(bool lowLatencyMode);
 
 private:
-    core::FireboltClient& m_client;
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
-inline IAppSession& AppSessionInterface(core::FireboltClient& client)
-{
-    return client.GetInterface<AppSession>();
-}
+
+IAppSession& GetAppSessionHandle(core::FireboltClient& client);
 
 } // namespace appsession
 } // namespace core

@@ -19,13 +19,13 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
@@ -37,7 +37,6 @@ namespace shared {
 using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
 
 // Primitive type definition
 using FireboltString = std::string;
@@ -48,21 +47,8 @@ enum class AgePolicy {
     App_teen,  // Teen content classification
 };
 
-inline static std::string AgePolicyToString(AgePolicy value) {
-    switch (value) {
-        case AgePolicy::App_adult: return "app:adult";
-        case AgePolicy::App_child: return "app:child";
-        case AgePolicy::App_teen: return "app:teen";
-    }
-    return "app:adult";  // default
-}
-
-inline static AgePolicy AgePolicyFromString(const std::string& str) {
-    if (str == "app:adult") return AgePolicy::App_adult;
-    if (str == "app:child") return AgePolicy::App_child;
-    if (str == "app:teen") return AgePolicy::App_teen;
-    return AgePolicy::App_adult;  // default
-}
+std::string AgePolicyToString(AgePolicy value);
+AgePolicy AgePolicyFromString(const std::string& str);
 
 
 class IShared {
@@ -71,21 +57,20 @@ public:
 
 };
 
+
 class Shared : public IShared {
 public:
-    explicit Shared(core::FireboltClient& client)
-        : m_client(client)
-    {
-    }
+    explicit Shared(core::FireboltClient& client);
+
+    ~Shared();
 
 private:
-    core::FireboltClient& m_client;
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
-inline IShared& SharedInterface(core::FireboltClient& client)
-{
-    return client.GetInterface<Shared>();
-}
+
+IShared& GetSharedHandle(core::FireboltClient& client);
 
 } // namespace shared
 } // namespace core

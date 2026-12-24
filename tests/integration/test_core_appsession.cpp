@@ -19,7 +19,7 @@ TEST(AppSessionIntegration, Instantiation)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    AppSession appsession(client);
+    auto& appsession = GetAppSessionHandle(client);
 
     ASSERT_TRUE(true);
 }

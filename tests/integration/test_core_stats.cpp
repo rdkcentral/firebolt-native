@@ -19,7 +19,7 @@ TEST(StatsIntegration, Instantiation)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Stats stats(client);
+    auto& stats = GetStatsHandle(client);
 
     ASSERT_TRUE(true);
 }

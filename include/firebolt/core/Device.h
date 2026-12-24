@@ -23,12 +23,18 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <memory>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
+#include <firebolt/common/operations/BoolOperation.h>
+#include <firebolt/common/operations/StringOperation.h>
+#include <firebolt/common/operations/UInt64Operation.h>
+#include <firebolt/common/operations/DoubleOperation.h>
+#include <firebolt/common/subscriptions/BoolSubscription.h>
+#include <firebolt/common/subscriptions/StringSubscription.h>
 
 namespace firebolt {
 namespace core {
@@ -37,7 +43,12 @@ namespace device {
 using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
+using common::BoolOperation;
+using common::StringOperation;
+using common::UInt64Operation;
+using common::DoubleOperation;
+using common::BoolSubscription;
+using common::StringSubscription;
 
 // Primitive type definition
 using FireboltString = std::string;
@@ -48,49 +59,66 @@ enum class DeviceClass {
     Tv,  // Possibly tuner/demod, with integrated display
 };
 
-inline static std::string DeviceClassToString(DeviceClass value) {
-    switch (value) {
-        case DeviceClass::Ott: return "ott";
-        case DeviceClass::Stb: return "stb";
-        case DeviceClass::Tv: return "tv";
-    }
-    return "ott";  // default
-}
+std::string DeviceClassToString(DeviceClass value);
+DeviceClass DeviceClassFromString(const std::string& str);
 
-inline static DeviceClass DeviceClassFromString(const std::string& str) {
-    if (str == "ott") return DeviceClass::Ott;
-    if (str == "stb") return DeviceClass::Stb;
-    if (str == "tv") return DeviceClass::Tv;
-    return DeviceClass::Ott;  // default
-}
-
-struct HdrCapabilities : public FireboltModel<HdrCapabilities> {
+struct HdrCapabilities {
     bool hdr10;
     bool hdr10Plus;
     bool dolbyVision;
     bool hlg;
 
-    void write(FireboltObject& object) const {
-        object.set<bool>("hdr10", hdr10);
-        object.set<bool>("hdr10Plus", hdr10Plus);
-        object.set<bool>("dolbyVision", dolbyVision);
-        object.set<bool>("hlg", hlg);
-    }
+    void write(FireboltObject& object) const;
+    void read(const FireboltObject& object);
+};
 
-    void read(const FireboltObject& object) {
-        if (object.has("hdr10")) {
-            hdr10 = object.get<bool>("hdr10");
-        }
-        if (object.has("hdr10Plus")) {
-            hdr10Plus = object.get<bool>("hdr10Plus");
-        }
-        if (object.has("dolbyVision")) {
-            dolbyVision = object.get<bool>("dolbyVision");
-        }
-        if (object.has("hlg")) {
-            hlg = object.get<bool>("hlg");
-        }
-    }
+// Custom operation for HdrCapabilities
+class HdrCapabilitiesOperation {
+public:
+    explicit HdrCapabilitiesOperation(FireboltOperation op);
+    ~HdrCapabilitiesOperation();
+
+    HdrCapabilitiesOperation(const HdrCapabilitiesOperation&) = delete;
+    HdrCapabilitiesOperation& operator=(const HdrCapabilitiesOperation&) = delete;
+
+    HdrCapabilitiesOperation(HdrCapabilitiesOperation&&) noexcept = default;
+    HdrCapabilitiesOperation& operator=(HdrCapabilitiesOperation&&) noexcept = default;
+
+    HdrCapabilities Get(std::chrono::milliseconds timeout = std::chrono::milliseconds(5000));
+    void Then(std::function<void(const HdrCapabilities&)> callback);
+
+private:
+    struct Impl;
+    std::shared_ptr<Impl> m_impl;
+};
+
+/**
+ * @brief Wrapper for a FireboltSubscription that provides typed HdrCapabilities event callbacks
+ *
+ * Wraps FireboltSubscription to provide type-safe event callbacks for HdrCapabilities event data.
+ * Internally parses JSON-RPC event payload and dispatches to typed callback.
+ */
+class HdrCapabilitiesSubscription {
+public:
+    explicit HdrCapabilitiesSubscription(FireboltSubscription subscription);
+    ~HdrCapabilitiesSubscription();
+
+    // Disable copy
+    HdrCapabilitiesSubscription(const HdrCapabilitiesSubscription&) = delete;
+    HdrCapabilitiesSubscription& operator=(const HdrCapabilitiesSubscription&) = delete;
+
+    // Enable move
+    HdrCapabilitiesSubscription(HdrCapabilitiesSubscription&&) noexcept;
+    HdrCapabilitiesSubscription& operator=(HdrCapabilitiesSubscription&&) noexcept;
+
+    bool IsValid() const;
+    bool IsActive() const;
+    bool Unsubscribe();
+    void OnEvent(std::function<void(const HdrCapabilities&, bool)> callback);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 
@@ -98,148 +126,64 @@ class IDevice {
 public:
     virtual ~IDevice() = default;
 
-    virtual FireboltOperation<HdrCapabilities> GetHdr() = 0;
-
-    virtual FireboltOperation<bool> GetDolbyatmosexperienceavailable() = 0;
-
-    virtual FireboltOperation<std::string> GetName() = 0;
-
-    virtual FireboltOperation<std::string> Uid() = 0;
-
-    virtual FireboltOperation<std::string> Deviceclass() = 0;
-
-    virtual FireboltOperation<double> Uptime() = 0;
-
-    virtual FireboltOperation<std::string> Brandname() = 0;
-
-    virtual FireboltOperation<std::string> Modelid() = 0;
-
-    virtual FireboltOperation<std::string> Osname() = 0;
-
-    virtual FireboltOperation<std::string> Osversion() = 0;
-
-    virtual FireboltOperation<std::string> Firmware() = 0;
-
-    virtual FireboltOperation<uint64_t> Timeinactivestate() = 0;
-
-    virtual FireboltOperation<std::string> Chipsetid() = 0;
-
-    virtual FireboltOperation<std::string> Manufacturer() = 0;
-
-    virtual FireboltSubscription OnNameChanged(std::function<void(const std::string&, bool cancelled)> listener) = 0;
-
-    virtual FireboltSubscription OnHdrChanged(std::function<void(const HdrCapabilities&, bool cancelled)> listener) = 0;
-
-    virtual FireboltSubscription OnDolbyAtmosExperienceAvailableChanged(std::function<void(const bool&, bool cancelled)> listener) = 0;
-
+    virtual HdrCapabilitiesOperation GetHdr() = 0;
+    virtual BoolOperation GetDolbyatmosexperienceavailable() = 0;
+    virtual StringOperation GetName() = 0;
+    virtual StringOperation Uid() = 0;
+    virtual StringOperation Deviceclass() = 0;
+    virtual DoubleOperation Uptime() = 0;
+    virtual StringOperation Brandname() = 0;
+    virtual StringOperation Modelid() = 0;
+    virtual StringOperation Osname() = 0;
+    virtual StringOperation Osversion() = 0;
+    virtual StringOperation Firmware() = 0;
+    virtual UInt64Operation Timeinactivestate() = 0;
+    virtual StringOperation Chipsetid() = 0;
+    virtual StringOperation Manufacturer() = 0;
+    virtual StringSubscription OnNameChanged(std::function<void(const std::string&, bool)> listener) = 0;
+    virtual HdrCapabilitiesSubscription OnHdrChanged(std::function<void(const HdrCapabilities&, bool)> listener) = 0;
+    virtual BoolSubscription OnDolbyAtmosExperienceAvailableChanged(std::function<void(bool, bool)> listener) = 0;
 };
+
 
 class Device : public IDevice {
 public:
-    explicit Device(core::FireboltClient& client)
-        : m_client(client)
-    {
-    }
+    explicit Device(core::FireboltClient& client);
+    ~Device();
 
-    FireboltOperation<HdrCapabilities> GetHdr() override
-    {
-        return m_client.Send<HdrCapabilities>("device.hdr", FireboltObject{});
-    }
+    // Disable copy
+    Device(const Device&) = delete;
+    Device& operator=(const Device&) = delete;
 
-    FireboltOperation<bool> GetDolbyatmosexperienceavailable() override
-    {
-        return m_client.Send<bool>("device.dolbyAtmosExperienceAvailable", FireboltObject{});
-    }
+    // Enable move
+    Device(Device&&) noexcept;
+    Device& operator=(Device&&) noexcept;
 
-    FireboltOperation<std::string> GetName() override
-    {
-        return m_client.Send<std::string>("device.name", FireboltObject{});
-    }
-
-    FireboltOperation<std::string> Uid() override
-    {
-        return m_client.Send<std::string>("device.uid", FireboltObject{});
-    }
-
-    FireboltOperation<std::string> Deviceclass() override
-    {
-        return m_client.Send<std::string>("device.deviceClass", FireboltObject{});
-    }
-
-    FireboltOperation<double> Uptime() override
-    {
-        return m_client.Send<double>("device.uptime", FireboltObject{});
-    }
-
-    FireboltOperation<std::string> Brandname() override
-    {
-        return m_client.Send<std::string>("device.brandName", FireboltObject{});
-    }
-
-    FireboltOperation<std::string> Modelid() override
-    {
-        return m_client.Send<std::string>("device.modelId", FireboltObject{});
-    }
-
-    FireboltOperation<std::string> Osname() override
-    {
-        return m_client.Send<std::string>("device.osName", FireboltObject{});
-    }
-
-    FireboltOperation<std::string> Osversion() override
-    {
-        return m_client.Send<std::string>("device.osVersion", FireboltObject{});
-    }
-
-    FireboltOperation<std::string> Firmware() override
-    {
-        return m_client.Send<std::string>("device.firmware", FireboltObject{});
-    }
-
-    FireboltOperation<uint64_t> Timeinactivestate() override
-    {
-        return m_client.Send<uint64_t>("device.timeInActiveState", FireboltObject{});
-    }
-
-    FireboltOperation<std::string> Chipsetid() override
-    {
-        return m_client.Send<std::string>("device.chipsetId", FireboltObject{});
-    }
-
-    FireboltOperation<std::string> Manufacturer() override
-    {
-        return m_client.Send<std::string>("device.manufacturer", FireboltObject{});
-    }
-
-    FireboltSubscription OnNameChanged(std::function<void(const std::string&, bool cancelled)> listener) override
-    {
-        return m_client.Subscribe<std::string>("device.onNameChanged", [listener](const std::string& value, bool cancelled) {
-            listener(value, cancelled);
-        });
-    }
-
-    FireboltSubscription OnHdrChanged(std::function<void(const HdrCapabilities&, bool cancelled)> listener) override
-    {
-        return m_client.Subscribe<HdrCapabilities>("device.onHdrChanged", [listener](const HdrCapabilities& value, bool cancelled) {
-            listener(value, cancelled);
-        });
-    }
-
-    FireboltSubscription OnDolbyAtmosExperienceAvailableChanged(std::function<void(const bool&, bool cancelled)> listener) override
-    {
-        return m_client.Subscribe<bool>("device.onDolbyAtmosExperienceAvailableChanged", [listener](const bool& value, bool cancelled) {
-            listener(value, cancelled);
-        });
-    }
+    HdrCapabilitiesOperation GetHdr() override;
+    BoolOperation GetDolbyatmosexperienceavailable() override;
+    StringOperation GetName() override;
+    StringOperation Uid() override;
+    StringOperation Deviceclass() override;
+    DoubleOperation Uptime() override;
+    StringOperation Brandname() override;
+    StringOperation Modelid() override;
+    StringOperation Osname() override;
+    StringOperation Osversion() override;
+    StringOperation Firmware() override;
+    UInt64Operation Timeinactivestate() override;
+    StringOperation Chipsetid() override;
+    StringOperation Manufacturer() override;
+    StringSubscription OnNameChanged(std::function<void(const std::string&, bool)> listener) override;
+    HdrCapabilitiesSubscription OnHdrChanged(std::function<void(const HdrCapabilities&, bool)> listener) override;
+    BoolSubscription OnDolbyAtmosExperienceAvailableChanged(std::function<void(bool, bool)> listener) override;
 
 private:
-    core::FireboltClient& m_client;
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
-inline IDevice& DeviceInterface(core::FireboltClient& client)
-{
-    return client.GetInterface<Device>();
-}
+
+IDevice& GetDeviceHandle(core::FireboltClient& client);
 
 } // namespace device
 } // namespace core

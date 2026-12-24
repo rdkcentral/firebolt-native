@@ -19,16 +19,20 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
+#include <firebolt/common/operations/StringOperation.h>
+#include <firebolt/common/operations/StringArrayOperation.h>
+#include <firebolt/common/subscriptions/StringArraySubscription.h>
+#include <firebolt/common/subscriptions/StringSubscription.h>
 
 namespace firebolt {
 namespace core {
@@ -37,98 +41,66 @@ namespace localization {
 using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
+using common::StringOperation;
+using common::StringArrayOperation;
 
 // Primitive type definition
 using FireboltString = std::string;
-
-
+using common::StringArraySubscription;
+using common::StringSubscription;
 
 class ILocalization {
 public:
     virtual ~ILocalization() = default;
 
-    virtual FireboltOperation<std::string> GetCountry() = 0;
+    virtual StringOperation GetCountry() = 0;
 
-    virtual FireboltOperation<std::vector<std::string>> GetPreferredaudiolanguages() = 0;
+    virtual StringArrayOperation GetPreferredaudiolanguages() = 0;
 
-    virtual FireboltOperation<std::string> GetPresentationlanguage() = 0;
+    virtual StringOperation GetPresentationlanguage() = 0;
 
-    virtual FireboltOperation<std::string> GetTimezone() = 0;
+    virtual StringOperation GetTimezone() = 0;
 
-    virtual FireboltSubscription OnCountryChanged(std::function<void(const std::string&, bool cancelled)> listener) = 0;
+    virtual StringSubscription OnCountryChanged(std::function<void(const std::string&, bool)> listener) = 0;
 
-    virtual FireboltSubscription OnPreferredAudioLanguagesChanged(std::function<void(const std::vector<std::string>&, bool cancelled)> listener) = 0;
+    virtual StringArraySubscription OnPreferredAudioLanguagesChanged(std::function<void(const std::vector<std::string>&, bool)> listener) = 0;
 
-    virtual FireboltSubscription OnPresentationLanguageChanged(std::function<void(const std::string&, bool cancelled)> listener) = 0;
+    virtual StringSubscription OnPresentationLanguageChanged(std::function<void(const std::string&, bool)> listener) = 0;
 
-    virtual FireboltSubscription OnTimeZoneChanged(std::function<void(const std::string&, bool cancelled)> listener) = 0;
+    virtual StringSubscription OnTimeZoneChanged(std::function<void(const std::string&, bool)> listener) = 0;
 
 };
+
 
 class Localization : public ILocalization {
 public:
-    explicit Localization(core::FireboltClient& client)
-        : m_client(client)
-    {
-    }
+    explicit Localization(core::FireboltClient& client);
 
-    FireboltOperation<std::string> GetCountry() override
-    {
-        return m_client.Send<std::string>("localization.country", FireboltObject{});
-    }
+    ~Localization();
 
-    FireboltOperation<std::vector<std::string>> GetPreferredaudiolanguages() override
-    {
-        return m_client.Send<std::vector<std::string>>("localization.preferredAudioLanguages", FireboltObject{});
-    }
+    StringOperation GetCountry() override;
 
-    FireboltOperation<std::string> GetPresentationlanguage() override
-    {
-        return m_client.Send<std::string>("localization.presentationLanguage", FireboltObject{});
-    }
+    StringArrayOperation GetPreferredaudiolanguages() override;
 
-    FireboltOperation<std::string> GetTimezone() override
-    {
-        return m_client.Send<std::string>("localization.timeZone", FireboltObject{});
-    }
+    StringOperation GetPresentationlanguage() override;
 
-    FireboltSubscription OnCountryChanged(std::function<void(const std::string&, bool cancelled)> listener) override
-    {
-        return m_client.Subscribe<std::string>("localization.onCountryChanged", [listener](const std::string& value, bool cancelled) {
-            listener(value, cancelled);
-        });
-    }
+    StringOperation GetTimezone() override;
 
-    FireboltSubscription OnPreferredAudioLanguagesChanged(std::function<void(const std::vector<std::string>&, bool cancelled)> listener) override
-    {
-        return m_client.Subscribe<std::vector<std::string>>("localization.onPreferredAudioLanguagesChanged", [listener](const std::vector<std::string>& value, bool cancelled) {
-            listener(value, cancelled);
-        });
-    }
+    StringSubscription OnCountryChanged(std::function<void(const std::string&, bool)> listener) override;
 
-    FireboltSubscription OnPresentationLanguageChanged(std::function<void(const std::string&, bool cancelled)> listener) override
-    {
-        return m_client.Subscribe<std::string>("localization.onPresentationLanguageChanged", [listener](const std::string& value, bool cancelled) {
-            listener(value, cancelled);
-        });
-    }
+    StringArraySubscription OnPreferredAudioLanguagesChanged(std::function<void(const std::vector<std::string>&, bool)> listener) override;
 
-    FireboltSubscription OnTimeZoneChanged(std::function<void(const std::string&, bool cancelled)> listener) override
-    {
-        return m_client.Subscribe<std::string>("localization.onTimeZoneChanged", [listener](const std::string& value, bool cancelled) {
-            listener(value, cancelled);
-        });
-    }
+    StringSubscription OnPresentationLanguageChanged(std::function<void(const std::string&, bool)> listener) override;
+
+    StringSubscription OnTimeZoneChanged(std::function<void(const std::string&, bool)> listener) override;
 
 private:
-    core::FireboltClient& m_client;
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
-inline ILocalization& LocalizationInterface(core::FireboltClient& client)
-{
-    return client.GetInterface<Localization>();
-}
+
+ILocalization& GetLocalizationHandle(core::FireboltClient& client);
 
 } // namespace localization
 } // namespace core

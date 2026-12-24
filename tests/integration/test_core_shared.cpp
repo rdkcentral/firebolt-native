@@ -19,7 +19,7 @@ TEST(SharedIntegration, Instantiation)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Shared shared(client);
+    auto& shared = GetSharedHandle(client);
 
     ASSERT_TRUE(true);
 }

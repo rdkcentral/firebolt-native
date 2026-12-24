@@ -23,9 +23,9 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <memory>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
@@ -38,11 +38,17 @@ namespace discovery {
 using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
 
 // Primitive type definition
 using FireboltString = std::string;
 
+enum class EntityType {
+    Channel,  // Linear channel entity
+    Program,  // VOD program entity (default)
+};
+
+std::string EntityTypeToString(EntityType value);
+EntityType EntityTypeFromString(const std::string& str);
 
 struct WatchedParams {
     std::string entityId;
@@ -51,39 +57,15 @@ struct WatchedParams {
     std::optional<std::string> watchedOn;
     std::optional<shared::AgePolicy> agePolicy;
 
-    void write(FireboltObject& object) const {
-        object.set<std::string>("entityId", entityId);
-        if (progress.has_value()) {
-            object.set<double>("progress", progress.value());
-        }
-        if (completed.has_value()) {
-            object.set<bool>("completed", completed.value());
-        }
-        if (watchedOn.has_value()) {
-            object.set<std::string>("watchedOn", watchedOn.value());
-        }
-        if (agePolicy.has_value()) {
-            object.set<std::string>("agePolicy", shared::AgePolicyToString(agePolicy.value()));
-        }
-    }
+    void write(FireboltObject& object) const;
+    void read(const FireboltObject& object);
+};
 
-    void read(const FireboltObject& object) {
-        if (object.has("entityId")) {
-            entityId = object.get<std::string>("entityId");
-        }
-        if (object.has("progress")) {
-            progress = object.get<double>("progress");
-        }
-        if (object.has("completed")) {
-            completed = object.get<bool>("completed");
-        }
-        if (object.has("watchedOn")) {
-            watchedOn = object.get<std::string>("watchedOn");
-        }
-        if (object.has("agePolicy")) {
-            agePolicy = shared::AgePolicyFromString(object.get<std::string>("agePolicy"));
-        }
-    }
+struct WatchedParamsV2 : public WatchedParams {
+    std::optional<EntityType> entityType;
+
+    void write(FireboltObject& object) const;
+    void read(const FireboltObject& object);
 };
 
 
@@ -91,32 +73,61 @@ class IDiscovery {
 public:
     virtual ~IDiscovery() = default;
 
-    virtual FireboltOperation<void> Watched(const WatchedParams& params) = 0;
-
+    virtual FireboltOperation Watched(const WatchedParams& params) = 0;
 };
+
+class IDiscoveryV2 : public IDiscovery {
+public:
+    virtual ~IDiscoveryV2() = default;
+
+    virtual FireboltOperation WatchedV2(const WatchedParamsV2& params) = 0;
+};
+
 
 class Discovery : public IDiscovery {
 public:
-    explicit Discovery(core::FireboltClient& client)
-        : m_client(client)
-    {
-    }
+    explicit Discovery(core::FireboltClient& client);
+    ~Discovery();
 
-    FireboltOperation<void> Watched(const WatchedParams& params) override
-    {
-        FireboltObject request;
-        params.write(request);
-        return m_client.Send<void>("discovery.watched", request);
-    }
+    // Disable copy
+    Discovery(const Discovery&) = delete;
+    Discovery& operator=(const Discovery&) = delete;
+
+    // Enable move
+    Discovery(Discovery&&) noexcept;
+    Discovery& operator=(Discovery&&) noexcept;
+
+    FireboltOperation Watched(const WatchedParams& params);
 
 private:
-    core::FireboltClient& m_client;
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
-inline IDiscovery& DiscoveryInterface(core::FireboltClient& client)
-{
-    return client.GetInterface<Discovery>();
-}
+class DiscoveryV2 : public Discovery, virtual public IDiscoveryV2 {
+public:
+    explicit DiscoveryV2(core::FireboltClient& client);
+    ~DiscoveryV2();
+
+    // Disable copy
+    DiscoveryV2(const DiscoveryV2&) = delete;
+    DiscoveryV2& operator=(const DiscoveryV2&) = delete;
+
+    // Enable move
+    DiscoveryV2(DiscoveryV2&&) noexcept;
+    DiscoveryV2& operator=(DiscoveryV2&&) noexcept;
+
+    FireboltOperation Watched(const WatchedParams& params) override;
+    FireboltOperation WatchedV2(const WatchedParamsV2& params);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
+};
+
+
+IDiscovery& GetDiscoveryHandle(core::FireboltClient& client);
+IDiscoveryV2& GetDiscoveryV2Handle(core::FireboltClient& client);
 
 } // namespace discovery
 } // namespace core

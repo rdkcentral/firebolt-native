@@ -19,7 +19,7 @@ TEST(SpeechSynthesisIntegration, Instantiation)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    SpeechSynthesis speechsynthesis(client);
+    auto& speechsynthesis = GetSpeechSynthesisHandle(client);
 
     ASSERT_TRUE(true);
 }
@@ -29,7 +29,7 @@ TEST(SpeechSynthesisIntegration, EventInjection_UtteranceEvent)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    SpeechSynthesis speechsynthesis(client);
+    auto& speechsynthesis = GetSpeechSynthesisHandle(client);
 
     // Subscribe to event
     bool event_received = false;

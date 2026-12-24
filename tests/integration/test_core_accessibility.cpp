@@ -19,7 +19,7 @@ TEST(AccessibilityIntegration, Instantiation)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Accessibility accessibility(client);
+    auto& accessibility = GetAccessibilityHandle(client);
 
     ASSERT_TRUE(true);
 }
@@ -29,7 +29,7 @@ TEST(AccessibilityIntegration, EventInjection_AudioDescriptionChanged)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Accessibility accessibility(client);
+    auto& accessibility = GetAccessibilityHandle(client);
 
     // Subscribe to event
     bool event_received = false;
@@ -61,7 +61,7 @@ TEST(AccessibilityIntegration, EventInjection_ClosedCaptionsSettingsChanged)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Accessibility accessibility(client);
+    auto& accessibility = GetAccessibilityHandle(client);
 
     // Subscribe to event
     bool event_received = false;
@@ -94,7 +94,7 @@ TEST(AccessibilityIntegration, EventInjection_HighContrastUIChanged)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Accessibility accessibility(client);
+    auto& accessibility = GetAccessibilityHandle(client);
 
     // Subscribe to event
     bool event_received = false;
@@ -126,7 +126,7 @@ TEST(AccessibilityIntegration, EventInjection_VoiceGuidanceSettingsChanged)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Accessibility accessibility(client);
+    auto& accessibility = GetAccessibilityHandle(client);
 
     // Subscribe to event
     bool event_received = false;

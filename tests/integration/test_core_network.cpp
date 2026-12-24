@@ -19,7 +19,7 @@ TEST(NetworkIntegration, Instantiation)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Network network(client);
+    auto& network = GetNetworkHandle(client);
 
     ASSERT_TRUE(true);
 }
@@ -29,7 +29,7 @@ TEST(NetworkIntegration, EventInjection_ConnectedChanged)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Network network(client);
+    auto& network = GetNetworkHandle(client);
 
     // Subscribe to event
     bool event_received = false;

@@ -19,7 +19,7 @@ TEST(Lifecycle2Integration, Instantiation)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Lifecycle2 lifecycle2(client);
+    auto& lifecycle2 = GetLifecycle2Handle(client);
 
     ASSERT_TRUE(true);
 }
@@ -29,7 +29,7 @@ TEST(Lifecycle2Integration, EventInjection_StateChanged)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Lifecycle2 lifecycle2(client);
+    auto& lifecycle2 = GetLifecycle2Handle(client);
 
     // Subscribe to event
     bool event_received = false;

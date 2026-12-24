@@ -4,7 +4,7 @@
 
 #include "firebolt/transport/ExampleTransport.h"
 #include "firebolt/core/FireboltClient.h"
-#include "firebolt/extension/Larboard/larboard.h"
+#include "firebolt/extension/larboard/Larboard.h"
 #include <gtest/gtest.h>
 #include <thread>
 #include <chrono>
@@ -19,7 +19,7 @@ TEST(LarboardIntegration, Instantiation)
     auto transport = std::make_shared<transport::ExampleTransport>();
     core::FireboltClient client(transport);
 
-    Larboard larboard(client);
+    auto& larboard = GetLarboardHandle(client);
 
     ASSERT_TRUE(true);
 }

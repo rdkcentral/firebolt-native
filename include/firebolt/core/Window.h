@@ -19,13 +19,13 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
@@ -37,7 +37,6 @@ namespace window {
 using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
 
 // Primitive type definition
 using FireboltString = std::string;
@@ -46,28 +45,16 @@ using FireboltString = std::string;
 struct AddKeyInterceptsParams {
     std::vector<std::string> keys;
 
-    void write(FireboltObject& object) const {
-        object.set<std::vector<std::string>>("keys", keys);
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("keys")) {
-            keys = object.get<std::vector<std::string>>("keys");
-        }
-    }
+    void read(const FireboltObject& object);
 };
 struct RemoveKeyInterceptsParams {
     std::vector<std::string> keys;
 
-    void write(FireboltObject& object) const {
-        object.set<std::vector<std::string>>("keys", keys);
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("keys")) {
-            keys = object.get<std::vector<std::string>>("keys");
-        }
-    }
+    void read(const FireboltObject& object);
 };
 
 
@@ -75,41 +62,30 @@ class IWindow {
 public:
     virtual ~IWindow() = default;
 
-    virtual FireboltOperation<void> Addkeyintercepts(std::vector<std::string> keys) = 0;
+    virtual FireboltOperation Addkeyintercepts(std::vector<std::string> keys) = 0;
 
-    virtual FireboltOperation<void> Removekeyintercepts(std::vector<std::string> keys) = 0;
+    virtual FireboltOperation Removekeyintercepts(std::vector<std::string> keys) = 0;
 
 };
+
 
 class Window : public IWindow {
 public:
-    explicit Window(core::FireboltClient& client)
-        : m_client(client)
-    {
-    }
+    explicit Window(core::FireboltClient& client);
 
-    FireboltOperation<void> Addkeyintercepts(std::vector<std::string> keys) override
-    {
-        FireboltObject request;
-        request.set<std::vector<std::string>>("keys", keys);
-        return m_client.Send<void>("window.addKeyIntercepts", request);
-    }
+    ~Window();
 
-    FireboltOperation<void> Removekeyintercepts(std::vector<std::string> keys) override
-    {
-        FireboltObject request;
-        request.set<std::vector<std::string>>("keys", keys);
-        return m_client.Send<void>("window.removeKeyIntercepts", request);
-    }
+    FireboltOperation Addkeyintercepts(std::vector<std::string> keys);
+
+    FireboltOperation Removekeyintercepts(std::vector<std::string> keys);
 
 private:
-    core::FireboltClient& m_client;
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
-inline IWindow& WindowInterface(core::FireboltClient& client)
-{
-    return client.GetInterface<Window>();
-}
+
+IWindow& GetWindowHandle(core::FireboltClient& client);
 
 } // namespace window
 } // namespace core

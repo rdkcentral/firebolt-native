@@ -19,7 +19,7 @@ TEST(LocalizationIntegration, Instantiation)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Localization localization(client);
+    auto& localization = GetLocalizationHandle(client);
 
     ASSERT_TRUE(true);
 }
@@ -29,7 +29,7 @@ TEST(LocalizationIntegration, EventInjection_CountryChanged)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Localization localization(client);
+    auto& localization = GetLocalizationHandle(client);
 
     // Subscribe to event
     bool event_received = false;
@@ -61,7 +61,7 @@ TEST(LocalizationIntegration, EventInjection_PreferredAudioLanguagesChanged)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Localization localization(client);
+    auto& localization = GetLocalizationHandle(client);
 
     // Subscribe to event
     bool event_received = false;
@@ -92,7 +92,7 @@ TEST(LocalizationIntegration, EventInjection_PresentationLanguageChanged)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Localization localization(client);
+    auto& localization = GetLocalizationHandle(client);
 
     // Subscribe to event
     bool event_received = false;
@@ -124,7 +124,7 @@ TEST(LocalizationIntegration, EventInjection_TimeZoneChanged)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Localization localization(client);
+    auto& localization = GetLocalizationHandle(client);
 
     // Subscribe to event
     bool event_received = false;

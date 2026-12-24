@@ -1,5 +1,6 @@
 ---
 module: Stats
+baseline: V1
 version: "9.0"
 platform: native
 stability: stable

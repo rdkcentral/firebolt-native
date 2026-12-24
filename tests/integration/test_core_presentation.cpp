@@ -19,7 +19,7 @@ TEST(PresentationIntegration, Instantiation)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Presentation presentation(client);
+    auto& presentation = GetPresentationHandle(client);
 
     ASSERT_TRUE(true);
 }
@@ -29,7 +29,7 @@ TEST(PresentationIntegration, EventInjection_FocusedChanged)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Presentation presentation(client);
+    auto& presentation = GetPresentationHandle(client);
 
     // Subscribe to event
     bool event_received = false;

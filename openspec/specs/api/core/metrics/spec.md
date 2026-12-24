@@ -1,5 +1,6 @@
 ---
 module: Metrics
+baseline: V1
 version: "9.0"
 platform: both
 stability: stable
@@ -308,13 +309,8 @@ actions:
     since: "9.0.0"
     params:
       - name: build
-        type: object
+        type: string
         required: true
-        properties:
-          - name: build
-            type: string
-            required: true
-            description: Build identifier for the app
         description: Build identifier for the app
 
 types:

@@ -25,9 +25,28 @@ target_include_directories(your_target PRIVATE
 
 # Link against pre-built libraries
 target_link_libraries(your_target PRIVATE
-    /path/to/firebolt-native/build/src/common/${CMAKE_SHARED_LIBRARY_PREFIX}firebolt-common${CMAKE_SHARED_LIBRARY_SUFFIX}
-    /path/to/firebolt-native/build/src/core/client/${CMAKE_SHARED_LIBRARY_PREFIX}firebolt-core-client${CMAKE_SHARED_LIBRARY_SUFFIX}
+    /path/to/firebolt-native/build/src/core/${CMAKE_SHARED_LIBRARY_PREFIX}firebolt-core${CMAKE_SHARED_LIBRARY_SUFFIX}
     /path/to/firebolt-native/build/transports/websocket/${CMAKE_SHARED_LIBRARY_PREFIX}firebolt-core-transport${CMAKE_SHARED_LIBRARY_SUFFIX}
+)
+```
+
+## Extension APIs Setup
+
+Each extension module (NRDP, Larboard) builds as its own shared library,
+`libfirebolt-<module>`, and is opt-in at configure time:
+
+```bash
+cmake -B build -DFIREBOLT_BUILD_NRDP=ON -DFIREBOLT_BUILD_LARBOARD=ON
+```
+
+Link against the per-module library/libraries you need:
+
+```cmake
+# In your project's CMakeLists.txt
+target_link_libraries(your_target PRIVATE
+    ...core libraries...
+    /path/to/firebolt-native/build/src/extension/nrdp/${CMAKE_SHARED_LIBRARY_PREFIX}firebolt-nrdp${CMAKE_SHARED_LIBRARY_SUFFIX}
+    /path/to/firebolt-native/build/src/extension/larboard/${CMAKE_SHARED_LIBRARY_PREFIX}firebolt-larboard${CMAKE_SHARED_LIBRARY_SUFFIX}
 )
 ```
 
@@ -81,21 +100,36 @@ FireboltClient client(transport);
 
 ## Get Module Interface
 
+### Core APIs
+
 Once you have a client instance, get the interface for the module you want to use:
 
 ```cpp
 #include "firebolt/core/Device.h"
 #include "firebolt/core/Metrics.h"
-#include "firebolt/extension/NRDP/nrdp.h"
 
 using namespace firebolt::core::device;
 using namespace firebolt::core::metrics;
-using namespace firebolt::extension::nrdp;
 
 // Get interfaces
-auto& device = DeviceInterface(client);
-auto& metrics = MetricsInterface(client);
-auto& nrdp = NRDPInterface(client);
+auto& device = GetDeviceHandle(client);
+auto& metrics = GetMetricsHandle(client);
+```
+
+### Extension APIs
+
+For extension modules, use the handle function pattern:
+
+```cpp
+#include "firebolt/extension/nrdp/NRDP.h"
+#include "firebolt/extension/larboard/Larboard.h"
+
+using namespace firebolt::extension::nrdp;
+using namespace firebolt::extension::larboard;
+
+// Get extension interfaces
+auto& nrdp = GetNRDPHandle(client);
+auto& larboard = GetLarboardHandle(client);
 ```
 
 ## API Usage Patterns
@@ -104,21 +138,19 @@ auto& nrdp = NRDPInterface(client);
 
 **Async:**
 ```cpp
-device.Uid().Then([](const firebolt::common::FireboltResult<std::string>& result) {
-    if (result.IsSuccess()) {
-        std::string uid = result.Value();
-        // Use uid
-    }
+auto op = device.Uid();
+op.Then([](const std::string& uid) {
+    // Use uid
+});
+op.OnError([](const std::string& error) {
+    // Handle error
 });
 ```
 
 **Sync:**
 ```cpp
-auto result = device.Uid().Get(std::chrono::milliseconds(5000));
-if (result.IsSuccess()) {
-    std::string uid = result.Value();
-    // Use uid
-}
+auto uid = device.Uid().Get(std::chrono::milliseconds(5000));
+// uid is std::string
 ```
 
 ### Event Subscriptions

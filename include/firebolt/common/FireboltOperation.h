@@ -20,107 +20,131 @@
 
 #include <functional>
 #include <chrono>
-#include "FireboltResult.h"
-#include "FireboltModel.h"
+#include <stdexcept>
+#include <string>
+#include <memory>
 #include "IOperationState.h"
-#include "JsonRpcResult.h"
 
 namespace firebolt {
 namespace common {
 
 /**
- * @brief Callback type for operation results
- * @tparam T Type of the result value (model type)
+ * @brief Callback type for operation success
+ * Callback receives the JSON-RPC response as a string
  */
-template<typename T>
-using OperationCallback = std::function<void(const FireboltResult<T>&)>;
+using OperationCallback = std::function<void(const std::string&)>;
 
 /**
- * @brief Header-only wrapper for a pending Firebolt request
+ * @brief Callback type for operation errors
+ * Callback receives the error message string
+ */
+using OperationErrorCallback = std::function<void(const std::string&)>;
+
+/**
+ * @brief Exception thrown by synchronous operation getters on failure
  *
- * Represents a pending request that will eventually complete with a typed
- * response model. Provides both callback-based async consumption and blocking
+ * Thrown by typed operation Get() methods when the operation times out, is
+ * cancelled, returns a JSON-RPC error, or yields an unparseable payload.
+ * Callers may inspect HasError()/GetError() before calling Get() to handle
+ * failures without exceptions.
+ */
+class OperationError : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
+
+/**
+ * @brief Wrapper for a pending Firebolt request
+ *
+ * Represents a pending request that will eventually complete with a JSON-RPC
+ * response string. Provides both callback-based async consumption and blocking
  * sync consumption with timeout.
  *
- * @tparam T Type of the response model (e.g., LifecycleState, DeviceInfo)
+ * Generated interfaces handle conversion from string to typed models.
  */
-template<typename T>
 class FireboltOperation {
 public:
-    explicit FireboltOperation(std::shared_ptr<IOperationState> state)
-        : m_state(state) {
-    }
+    explicit FireboltOperation(std::shared_ptr<IOperationState> state);
 
-    ~FireboltOperation() = default;
+    // Out-of-line: CallbackBox is complete only in the .cpp.
+    ~FireboltOperation();
 
     // Disable copy
     FireboltOperation(const FireboltOperation&) = delete;
     FireboltOperation& operator=(const FireboltOperation&) = delete;
 
-    // Enable move
-    FireboltOperation(FireboltOperation&&) noexcept = default;
-    FireboltOperation& operator=(FireboltOperation&&) noexcept = default;
+    // Enable move. Out-of-line: Impl is complete only in the .cpp, so
+    // defaulted move ops cannot be instantiated by consumers (GCC/libstdc++
+    // rejects unique_ptr<Impl> moves with an incomplete Impl).
+    FireboltOperation(FireboltOperation&&) noexcept;
+    FireboltOperation& operator=(FireboltOperation&&) noexcept;
 
     /**
      * @brief Checks if the operation is valid
      * @return true if valid, false if invalid
      */
-    bool IsValid() const {
-        return m_state != nullptr;
-    }
+    bool IsValid() const;
 
     /**
      * @brief Checks if the operation is completed
      * @return true if completed, false if pending
      */
-    bool IsCompleted() const {
-        return m_state ? m_state->IsCompleted() : false;
-    }
+    bool IsCompleted() const;
+
+    /**
+     * @brief Checks if the operation has an error
+     * @return true if error exists, false otherwise
+     */
+    bool HasError() const;
+
+    /**
+     * @brief Gets the error description if an error exists
+     * @return Error message string, empty if no error
+     */
+    std::string GetError() const;
 
     /**
      * @brief Cancels the operation
      * @return true if cancellation succeeded, false otherwise
      */
-    bool Cancel() {
-        return m_state ? m_state->Cancel() : false;
-    }
+    // Out-of-line: needs the complete callback box to release stored
+    // callbacks on this terminal path.
+    bool Cancel();
 
     /**
-     * @brief Registers a callback for async consumption
-     * @param callback Function to call when operation completes with model T
+     * @brief Registers a callback for async success
+     * @param callback Function to call when operation completes successfully with JSON-RPC response string.
+     *        Runs on an internal dispatcher thread, never on the transport thread.
      */
-    void Then(OperationCallback<T> callback) {
-        if (!m_state) {
-            return;
-        }
+    void Then(OperationCallback callback);
 
-        m_state->OnComplete([callback](const std::string& responseJson) {
-            callback(ParseJsonRpcResult<T>(responseJson));
-        });
-    }
+    /**
+     * @brief Registers a callback for async errors
+     * @param callback Function to call when operation fails with error message.
+     *        Runs on an internal dispatcher thread, never on the transport thread.
+     */
+    void OnError(OperationErrorCallback callback);
+
+    /**
+     * @brief Reports a client-side processing failure through the error channel
+     *
+     * Used by typed operation wrappers when a successful response cannot be
+     * parsed into the expected payload. Dispatches the registered OnError
+     * callback on the internal dispatcher thread; no-op when no error
+     * callback is registered or the operation has not completed.
+     */
+    void ReportLocalError(const std::string& message);
 
     /**
      * @brief Blocks until operation completes or timeout expires
      * @param timeout Maximum time to wait
-     * @return Result containing model T
+     * @return JSON-RPC response string
      */
-    FireboltResult<T> Get(std::chrono::milliseconds timeout) {
-        if (!m_state) {
-            return FireboltResult<T>::Failure("Invalid operation state");
-        }
-
-        // Block on internal state until completion or timeout
-        std::string responseJson = m_state->Get(timeout);
-
-        if (responseJson.empty()) {
-            return FireboltResult<T>::Failure("Operation timed out or was cancelled");
-        }
-
-        return ParseJsonRpcResult<T>(responseJson);
-    }
+    std::string Get(std::chrono::milliseconds timeout);
 
 private:
-    std::shared_ptr<IOperationState> m_state;
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 } // namespace common

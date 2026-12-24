@@ -4,7 +4,7 @@
 
 #include "firebolt/transport/ExampleTransport.h"
 #include "firebolt/core/FireboltClient.h"
-#include "firebolt/extension/NRDP/nrdp.h"
+#include "firebolt/extension/nrdp/NRDP.h"
 #include <gtest/gtest.h>
 #include <thread>
 #include <chrono>
@@ -19,7 +19,7 @@ TEST(NRDPIntegration, Instantiation)
     auto transport = std::make_shared<transport::ExampleTransport>();
     core::FireboltClient client(transport);
 
-    NRDP nrdp(client);
+    auto& nrdp = GetNRDPHandle(client);
 
     ASSERT_TRUE(true);
 }
@@ -29,7 +29,7 @@ TEST(NRDPIntegration, EventInjection_InterfaceStatusChanged)
     auto transport = std::make_shared<transport::ExampleTransport>();
     core::FireboltClient client(transport);
 
-    NRDP nrdp(client);
+    auto& nrdp = GetNRDPHandle(client);
 
     // Subscribe to event
     bool event_received = false;
@@ -64,7 +64,7 @@ TEST(NRDPIntegration, EventInjection_InterfaceConfigChanged)
     auto transport = std::make_shared<transport::ExampleTransport>();
     core::FireboltClient client(transport);
 
-    NRDP nrdp(client);
+    auto& nrdp = GetNRDPHandle(client);
 
     // Subscribe to event
     bool event_received = false;
@@ -89,6 +89,7 @@ TEST(NRDPIntegration, EventInjection_InterfaceConfigChanged)
     ASSERT_TRUE(event_received);
     ASSERT_EQ(received_payload.interfaceName, "eth0");
     ASSERT_EQ(received_payload.ipv4Address, "192.168.1.100");
+    // TODO: Add assertion for ipv4DNSAddresses
 }
 
 
@@ -97,7 +98,7 @@ TEST(NRDPIntegration, EventInjection_InterfaceDetailsChanged)
     auto transport = std::make_shared<transport::ExampleTransport>();
     core::FireboltClient client(transport);
 
-    NRDP nrdp(client);
+    auto& nrdp = GetNRDPHandle(client);
 
     // Subscribe to event
     bool event_received = false;
@@ -121,8 +122,10 @@ TEST(NRDPIntegration, EventInjection_InterfaceDetailsChanged)
 
     ASSERT_TRUE(event_received);
     ASSERT_EQ(received_payload.name, "wlan0");
-    ASSERT_EQ(received_payload.ssid, "MyWiFi");
-    ASSERT_EQ(received_payload.bssid, "00:11:22:33:44:55");
+    ASSERT_TRUE(received_payload.ssid.has_value());
+    ASSERT_EQ(received_payload.ssid.value(), "MyWiFi");
+    ASSERT_TRUE(received_payload.bssid.has_value());
+    ASSERT_EQ(received_payload.bssid.value(), "00:11:22:33:44:55");
 }
 
 } // namespace test

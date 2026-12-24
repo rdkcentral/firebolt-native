@@ -1,5 +1,6 @@
 ---
 module: Discovery
+baseline: V1
 version: "9.0"
 platform: both
 stability: stable
@@ -8,8 +9,21 @@ description: |
   The platform uses these signals for recommendations, parental controls,
   and watch history.
 
+types:
+  - name: EntityType
+    kind: enum
+    version: V2
+    description: |
+      Type of entity being reported - either a linear channel or VOD program.
+    values:
+      - id: "channel"
+        description: Linear channel entity
+      - id: "program"
+        description: VOD program entity (default)
+
 actions:
   - name: watched
+    version: V2
     description: |
       Notify the platform that content has been partially or completely watched.
       watchedOn must be ISO 8601 UTC: "YYYY-MM-DDThh:mm:ss.sssZ"
@@ -21,6 +35,14 @@ actions:
         type: string
         required: true
         description: Platform entity ID of the content being reported
+      - name: entityType
+        type:
+          $ref: "#/types/EntityType"
+        required: false
+        version: V2
+        description: |
+          Type of entity being reported. Default is program.
+          Valid values: "channel" (linear channel), "program" (VOD asset).
       - name: progress
         type: double
         required: false

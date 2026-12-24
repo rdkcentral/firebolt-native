@@ -2,7 +2,7 @@
 
 The core path sends JSON-RPC messages over a text transport (`IFireboltTextTransport`).
 `FireboltClient` correlates responses and events by JSON-RPC `id`, and the generated
-`lifecycle::Lifecycle` interface exposes the typed Lifecycle API on top of it.
+module interfaces (for example `lifecycle2::Lifecycle2`) expose the typed APIs on top of it.
 
 ## Usage
 
@@ -11,23 +11,23 @@ The core path sends JSON-RPC messages over a text transport (`IFireboltTextTrans
 #include <iostream>
 
 #include "firebolt/core/FireboltClient.h"
-#include "firebolt/core/Lifecycle.h"
+#include "firebolt/core/Lifecycle2.h"
 #include "firebolt/transport/ExampleTransport.h"
 
 int main() {
     auto transport = std::make_shared<firebolt::transport::ExampleTransport>();
     firebolt::core::FireboltClient client(transport);
-    firebolt::core::lifecycle::Lifecycle lifecycle(client);
+    auto& lifecycle = firebolt::core::lifecycle2::GetLifecycle2Handle(client);
 
-    auto state = lifecycle.GetLifecycleState().Get(std::chrono::milliseconds(500));
-    if (state.IsSuccess()) {
-        std::cout << "state: " << state.Value().state << "\n";
-    }
+    auto state = lifecycle.State().Get(std::chrono::milliseconds(500));
+    std::cout << "state: " << state << "\n";
 
     auto subscription = lifecycle.OnStateChanged(
-        [](const firebolt::core::lifecycle::LifecycleState& event, bool cancelled) {
+        [](const firebolt::core::lifecycle2::StateChangedEvent& event, bool cancelled) {
             if (!cancelled) {
-                std::cout << "changed: " << event.state << "\n";
+                std::cout << "changed to: "
+                          << firebolt::core::lifecycle2::LifecycleStateToString(event.newState)
+                          << "\n";
             }
         });
 

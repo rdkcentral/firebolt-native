@@ -18,14 +18,15 @@
 
 #pragma once
 
+#include <chrono>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
@@ -37,69 +38,68 @@ namespace stats {
 using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
 
 // Primitive type definition
 using FireboltString = std::string;
 
-struct MemoryUsage : public FireboltModel<MemoryUsage> {
+struct MemoryUsage {
     uint64_t userMemoryUsed;
     uint64_t userMemoryLimit;
     uint64_t gpuMemoryUsed;
     uint64_t gpuMemoryLimit;
 
-    void write(FireboltObject& object) const {
-        object.set<uint64_t>("userMemoryUsed", userMemoryUsed);
-        object.set<uint64_t>("userMemoryLimit", userMemoryLimit);
-        object.set<uint64_t>("gpuMemoryUsed", gpuMemoryUsed);
-        object.set<uint64_t>("gpuMemoryLimit", gpuMemoryLimit);
-    }
+    void write(FireboltObject& object) const;
 
-    void read(const FireboltObject& object) {
-        if (object.has("userMemoryUsed")) {
-            userMemoryUsed = object.get<uint64_t>("userMemoryUsed");
-        }
-        if (object.has("userMemoryLimit")) {
-            userMemoryLimit = object.get<uint64_t>("userMemoryLimit");
-        }
-        if (object.has("gpuMemoryUsed")) {
-            gpuMemoryUsed = object.get<uint64_t>("gpuMemoryUsed");
-        }
-        if (object.has("gpuMemoryLimit")) {
-            gpuMemoryLimit = object.get<uint64_t>("gpuMemoryLimit");
-        }
-    }
+    void read(const FireboltObject& object);
 };
 
+
+
+// Custom operation for MemoryUsage
+class MemoryUsageOperation {
+public:
+    explicit MemoryUsageOperation(FireboltOperation op);
+    ~MemoryUsageOperation();
+
+    MemoryUsageOperation(const MemoryUsageOperation&) = delete;
+    MemoryUsageOperation& operator=(const MemoryUsageOperation&) = delete;
+
+    MemoryUsageOperation(MemoryUsageOperation&&) noexcept = default;
+    MemoryUsageOperation& operator=(MemoryUsageOperation&&) noexcept = default;
+
+    MemoryUsage Get(std::chrono::milliseconds timeout = std::chrono::milliseconds(5000));
+    void Then(std::function<void(const MemoryUsage&)> callback);
+    void OnError(std::function<void(const std::string&)> callback);
+
+private:
+    struct Impl;
+    std::shared_ptr<Impl> m_impl;
+};
 
 class IStats {
 public:
     virtual ~IStats() = default;
 
-    virtual FireboltOperation<MemoryUsage> GetMemoryusage() = 0;
+    virtual MemoryUsageOperation GetMemoryusage() = 0;
 
 };
+
 
 class Stats : public IStats {
 public:
-    explicit Stats(core::FireboltClient& client)
-        : m_client(client)
-    {
-    }
+    explicit Stats(core::FireboltClient& client);
 
-    FireboltOperation<MemoryUsage> GetMemoryusage() override
-    {
-        return m_client.Send<MemoryUsage>("stats.memoryUsage", FireboltObject{});
-    }
+    ~Stats();
+
+    MemoryUsageOperation GetMemoryusage() override;
 
 private:
-    core::FireboltClient& m_client;
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
-inline IStats& StatsInterface(core::FireboltClient& client)
-{
-    return client.GetInterface<Stats>();
-}
+
+IStats& GetStatsHandle(core::FireboltClient& client);
 
 } // namespace stats
 } // namespace core

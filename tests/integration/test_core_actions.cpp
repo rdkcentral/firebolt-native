@@ -19,7 +19,7 @@ TEST(ActionsIntegration, Instantiation)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Actions actions(client);
+    auto& actions = GetActionsHandle(client);
 
     ASSERT_TRUE(true);
 }
@@ -29,14 +29,14 @@ TEST(ActionsIntegration, EventInjection_Intent)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Actions actions(client);
+    auto& actions = GetActionsHandle(client);
 
     // Subscribe to event
     bool event_received = false;
-    IntentPayload received_payload;
-    auto subscription = actions.OnIntent([&event_received, &received_payload](const IntentPayload& payload, bool cancelled) {
+    uint64_t received_intent_id = 0;
+    auto subscription = actions.OnIntent([&event_received, &received_intent_id](const IntentPayload& payload, bool cancelled) {
         event_received = true;
-        received_payload = payload;
+        received_intent_id = payload.intentId;
     });
 
     ASSERT_TRUE(subscription.IsActive());
@@ -52,7 +52,7 @@ TEST(ActionsIntegration, EventInjection_Intent)
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     ASSERT_TRUE(event_received);
-    ASSERT_EQ(received_payload.intentId, 2);
+    ASSERT_EQ(received_intent_id, 2u);
     // TODO: Add assertion for intent
 }
 

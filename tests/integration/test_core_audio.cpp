@@ -19,7 +19,7 @@ TEST(AudioIntegration, Instantiation)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Audio audio(client);
+    auto& audio = GetAudioHandle(client);
 
     ASSERT_TRUE(true);
 }
@@ -29,7 +29,7 @@ TEST(AudioIntegration, EventInjection_VolumeChanged)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Audio audio(client);
+    auto& audio = GetAudioHandle(client);
 
     // Subscribe to event
     bool event_received = false;
@@ -61,7 +61,7 @@ TEST(AudioIntegration, EventInjection_MuteChanged)
     auto transport = std::make_shared<transport::ExampleTransport>();
     FireboltClient client(transport);
 
-    Audio audio(client);
+    auto& audio = GetAudioHandle(client);
 
     // Subscribe to event
     bool event_received = false;

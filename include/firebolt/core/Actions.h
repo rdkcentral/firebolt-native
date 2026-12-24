@@ -18,17 +18,19 @@
 
 #pragma once
 
+#include <chrono>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <firebolt/core/FireboltClient.h>
-#include <firebolt/common/FireboltModel.h>
 #include <firebolt/common/FireboltObject.h>
 #include <firebolt/common/FireboltOperation.h>
 #include <firebolt/common/FireboltSubscription.h>
+#include <firebolt/common/operations/BoolOperation.h>
 
 namespace firebolt {
 namespace core {
@@ -37,98 +39,98 @@ namespace actions {
 using common::FireboltObject;
 using common::FireboltOperation;
 using common::FireboltSubscription;
-using common::FireboltModel;
+using common::BoolOperation;
 
 // Primitive type definition
 using FireboltString = std::string;
 
-struct IntentPayload : public FireboltModel<IntentPayload> {
+struct IntentPayload {
     uint64_t intentId;
     FireboltObject intent;
 
-    void write(FireboltObject& object) const {
-        object.set<uint64_t>("intentId", intentId);
-        object.setObject("intent", intent);
-    }
-
-    void read(const FireboltObject& object) {
-        if (object.has("intentId")) {
-            intentId = object.get<uint64_t>("intentId");
-        }
-        if (object.has("intent")) {
-            intent = object.getObject("intent");
-        }
-    }
+    void write(FireboltObject& object) const;
+    void read(const FireboltObject& object);
 };
 
 struct StartParams {
     FireboltObject intent;
     std::optional<std::string> handlerAppId;
 
-    void write(FireboltObject& object) const {
-        object.setObject("intent", intent);
-        if (handlerAppId.has_value()) {
-            object.set<std::string>("handlerAppId", handlerAppId.value());
-        }
-    }
-
-    void read(const FireboltObject& object) {
-        if (object.has("intent")) {
-            intent = object.getObject("intent");
-        }
-        if (object.has("handlerAppId")) {
-            handlerAppId = object.get<std::string>("handlerAppId");
-        }
-    }
+    void write(FireboltObject& object) const;
+    void read(const FireboltObject& object);
 };
 
+// Custom operation type for IntentPayload
+class IntentPayloadOperation {
+public:
+    explicit IntentPayloadOperation(FireboltOperation op);
+    ~IntentPayloadOperation();
+
+    IntentPayload Get(std::chrono::milliseconds timeout);
+    void Then(std::function<void(const IntentPayload&)> callback);
+    void OnError(std::function<void(const std::string&)> callback);
+
+private:
+    struct Impl;
+    std::shared_ptr<Impl> m_impl;
+};
+
+
+
+// Typed subscription wrapper for intent events
+class IntentPayloadSubscription {
+public:
+    explicit IntentPayloadSubscription(FireboltSubscription subscription);
+    ~IntentPayloadSubscription();
+
+    IntentPayloadSubscription(const IntentPayloadSubscription&) = delete;
+    IntentPayloadSubscription& operator=(const IntentPayloadSubscription&) = delete;
+
+    IntentPayloadSubscription(IntentPayloadSubscription&&) noexcept;
+    IntentPayloadSubscription& operator=(IntentPayloadSubscription&&) noexcept;
+
+    bool IsValid() const;
+    bool IsActive() const;
+    bool Unsubscribe();
+    void OnEvent(std::function<void(const IntentPayload&, bool)> callback);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
+};
 
 class IActions {
 public:
     virtual ~IActions() = default;
 
-    virtual FireboltOperation<IntentPayload> GetIntent() = 0;
+    virtual IntentPayloadOperation GetIntent() = 0;
 
-    virtual FireboltOperation<void> Start(const StartParams& params) = 0;
+    virtual FireboltOperation Start(const StartParams& params) = 0;
 
-    virtual FireboltSubscription OnIntent(std::function<void(const IntentPayload&, bool cancelled)> listener) = 0;
+    virtual IntentPayloadSubscription OnIntent(std::function<void(const IntentPayload&, bool)> listener) = 0;
 
 };
+
 
 class Actions : public IActions {
 public:
-    explicit Actions(core::FireboltClient& client)
-        : m_client(client)
-    {
-    }
+    explicit Actions(core::FireboltClient& client);
 
-    FireboltOperation<IntentPayload> GetIntent() override
-    {
-        return m_client.Send<IntentPayload>("actions.intent", FireboltObject{});
-    }
+    ~Actions();
 
-    FireboltOperation<void> Start(const StartParams& params) override
-    {
-        FireboltObject request;
-        params.write(request);
-        return m_client.Send<void>("actions.start", request);
-    }
+    IntentPayloadOperation GetIntent() override;
 
-    FireboltSubscription OnIntent(std::function<void(const IntentPayload&, bool cancelled)> listener) override
-    {
-        return m_client.Subscribe<IntentPayload>("actions.onIntent", [listener](const IntentPayload& value, bool cancelled) {
-            listener(value, cancelled);
-        });
-    }
+    FireboltOperation Start(const StartParams& params);
+
+    IntentPayloadSubscription OnIntent(std::function<void(const IntentPayload&, bool)> listener) override;
 
 private:
-    core::FireboltClient& m_client;
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
-inline IActions& ActionsInterface(core::FireboltClient& client)
-{
-    return client.GetInterface<Actions>();
-}
+
+IActions& GetActionsHandle(core::FireboltClient& client);
 
 } // namespace actions
 } // namespace core
